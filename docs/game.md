@@ -11,7 +11,52 @@ export default defineGame({
 });
 ```
 
-完整的例子在 `examples/harbor-inn/`。
+完整的例子在 `examples/harbor-inn/`。用 VS Code 之類的編輯器打開，打字時會提示有哪些欄位。
+
+## 整體設定
+
+每一項都可以不寫。
+
+| 欄位 | 作用 | 不寫的話 |
+|---|---|---|
+| `id` | 存檔識別 | 用 `title` |
+| `version` | 存檔格式版本，見[存檔與改版](#存檔與改版) | 0 |
+| `title` | 遊戲名稱 | |
+| `start` | 第一個段落 | 第一個檔案的第一段 |
+| `flow` | `'page'` 翻頁時清掉舊文字；`'log'` 一直往下接 | `'page'` |
+| `undo` | 可以回上一步幾次，`0` 是不能回 | 50 |
+| `strict` | `false` 時，沒宣告過的狀態也能用，讀到的是空的 | `true`，會報錯 |
+| `autosave` | 每幾步自動存一次，`0` 是不存 | 1 |
+| `saves` | `{ slots: 12, autos: 5 }`，手動存檔幾格、自動存檔留幾份 | 12、5 |
+| `clock` | 遊戲時鐘，見下面 | 沒有時鐘 |
+| `groups` | 選項分組的排法：`{ 移動: { order: 9, compact: true } }`。`order` 越大越後面，`compact` 是小一號、排密一點 | |
+| `layout` | `{ columns: '320px 1fr 280px', hide: ['vitals'] }`，改三欄的寬度、藏掉內建面板 | |
+| `theme` | 一開始的顏色，內建 `'light'`；也可以是自己在 `style.css` 寫的名稱 | 深色 |
+| `helpers` | 自己的函式，劇本裡用 `fn.名稱()` | |
+| `setup(E)` | 引擎準備好、還沒開場時執行一次 | |
+| `plugins` | 外掛清單，見[外掛](plugins.md) | |
+| `strings` | 先留著，現在還沒有作用 | |
+
+素材、劇本、版面平常放在資料夾就好。給外掛和模組用的寫法是 `assets: { '圖.png': 網址 }`、`story: ':: 段落\n內文'`、`layouts: { 戰鬥: '<main data-panel="log"></main>' }`。
+
+### 時鐘
+
+```js
+clock: { day: 1, start: '19:00', phases: [['05:00', '清晨'], ['08:00', '白天'], ['17:00', '黃昏'], ['19:00', '夜晚']] },
+```
+
+`day` 是第幾天開始，`phases` 是一天分成哪幾段（上面寫的就是預設值）。劇本裡用 `clock.text`、`clock.phase`、`clock.between('19:00', '21:00')`，全部欄位見 [API](api.md#時鐘)。
+
+### 自己的函式
+
+```js
+helpers: {
+  稱呼: (名字) => `${名字}小姐`,
+  稅: 0.1,
+},
+```
+
+劇本裡寫 `{fn.稱呼($名字)}`、`{$價錢 * fn.稅}`。回傳的字不會再當成劇本解析；要輸出標籤請寫 `{html: fn.名片()}`。
 
 ## 數值與狀態
 
@@ -20,6 +65,7 @@ stats: {
   體力: { min: 0, max: 100, start: 80, perHour: -4, warn: 25, tiers: [[0, '力竭'], [30, '疲倦'], [70, '有精神']] },
   體溫: { min: 33, max: 37, start: 36.6, format: (v) => `${v.toFixed(1)}°C` },
   準備: { computed: (S) => S.清單.filter((x) => x.好).length, max: 4 },
+  天氣: { options: ['晴', '雨'], start: '晴' },
 },
 state: { 包包: [], 人: { 顏: { 交情: 2 } } },
 shape: { 人: { '*': { 交情: { min: 0, max: 5, int: true } } } },
@@ -27,17 +73,27 @@ shape: { 人: { '*': { 交情: { min: 0, max: 5, int: true } } } },
 
 | 欄位 | 作用 |
 |---|---|
+| `label` | 畫面上的名字，不寫就用欄位名 |
+| `start` | 起始值 |
 | `min` `max` | 上下限，可以是函式 |
 | `perHour` | 遊戲時間每小時變多少，可以是函式 |
 | `tiers` | 數值對應的說法 |
-| `warn` | 低於這個值就用警示色 |
+| `format` | 怎麼印 |
+| `warn` | 低於這個值就用警示色，也可以寫函式自己判斷 |
 | `computed` | 由其他數值算出來，不能直接改 |
-| `hidden` `when` `order` `color` `bar` | 左側面板怎麼顯示 |
 | `options` `int` | 限制只能是某幾個值、整數 |
+| `hidden` `when` | 不出現在數值面板；什麼時候才出現 |
+| `order` `color` `bar` | 數值面板的順序、顏色、要不要畫條 |
 
 `state` 放其他要存檔的東西：數字、字串、布林、陣列、一般物件。`shape` 替巢狀的欄位加規則，`'*'` 是「底下每一個」。
 
-讀寫沒宣告過的名稱會報錯，並提示最接近的名字。
+`state` 也可以是函式：`state: () => ({ 房號: 101 })`。要用亂數或要看別的狀態才能決定的起始值，寫在 `start` 事件裡：
+
+```js
+on: { start(_, E) { E.S.房號 = 100 + E.H.random(1, 20); } },
+```
+
+讀寫沒宣告過的名稱會報錯，並提示最接近的名字。不想宣告就設 `strict: false`。
 
 - 不管是改一個數值，還是一次寫入整個物件，規則都會套用。
 - `int` 配 `perHour` 時，零頭會先存著，滿 1 才動。走十二次五分鐘和走一次一小時，結果一樣。
@@ -63,8 +119,10 @@ actor: {
 
 | 欄位 | 作用 |
 |---|---|
+| `id` | 只用在錯誤訊息，方便認 |
+| `src` | 圖片。給清單就用第一個找得到的；也可以是函式 |
 | `z` | 前後順序 |
-| `when` | 什麼時候顯示 |
+| `when(S, vars)` | 什麼時候顯示 |
 | `tint` | 把灰階圖染色，一張圖就能做很多顏色 |
 | `mask` | 用另一張圖裁切 |
 | `alpha` `blend` `x` `y` | 透明度、混合模式、位移 |
@@ -73,7 +131,21 @@ actor: {
 | `sway: { x, y, period }` | 輕微晃動 |
 | `draw(ctx, info)` | 自己用 canvas 畫 |
 
-想改用 Live2D、Spine 或 WebGL，把 `layers` 換成 `mount(stage, api)`，整塊交給你畫。
+`tint` `mask` `alpha` `x` `y` 也可以是函式。整張立繪的欄位：
+
+| 欄位 | 作用 |
+|---|---|
+| `size` | 畫布大小 `[寬, 高]`，不寫是 `[128, 200]` |
+| `pixelated` | 像素風，放大不模糊 |
+| `fps` | 每秒畫幾次，預設 30 |
+| `vars(S)` | 依狀態算出差分 |
+| `looks` | `@look` 用的表情組合 |
+| `describe` | 立繪底下的說明，可以是函式或清單。看不到圖的玩家也聽得到這一句 |
+| `name` | 沒寫 `describe` 時，唸給看不到圖的玩家聽的名字 |
+
+想改用 Live2D、Spine 或 WebGL，把 `layers` 換成 `mount(stage, api)`，整塊交給你畫。回傳 `{ sync() {} }`，狀態變了會叫它。
+
+不只一個人的立繪寫成 `actors: { 顏: { … }, 海: { … } }`，劇本裡用 `@actor 顏` 換人。`actor` 是主角，等於 `actors.hero`。
 
 ## 場景
 
@@ -88,9 +160,29 @@ scenes: {
 },
 ```
 
+- `size` 是畫布大小 `[寬, 高]`，不寫是 `[240, 144]`。
 - 圖層用 `z` 排前後，NPC 的 `z` 就是腳底的 `y`，所以能走到桌子後面。
-- `fx` 有 `rain` `splash` `snow` `dust` `steam`，也能用 `sceneFx` 自己加。
-- `spots` 是站位。`exit` 是出入口，NPC 從那裡進出；`via` 是走過去要經過的點。
+- 圖層也有 `when` `alpha` `x` `y` `blend` `frames` `sway` `draw`，用法和立繪一樣。`glow: true` 畫在燈光之後，不會被壓暗。
+- `spots` 是站位。`face` 是面向；`exit` 是出入口，NPC 從那裡進出；`via` 是走過去要經過的點；`z` 可以指定前後。
+- `light` 是燈光：`ambient` 是整體的顏色，`lamps` 是每盞燈的位置、半徑 `r`、`color`、閃爍程度 `flicker`。可以是函式。
+- `describe` 是場景底下那句話，可以是函式。不寫就列出在場的人在做什麼。
+- `src` `alpha` `light` `describe` 寫成函式時，會拿到 `(S, clock)`。
+
+內建的特效 `fx`：
+
+| 名稱 | 效果 | 可以調的 |
+|---|---|---|
+| `rain` | 雨 | `rect` `count` `color` `slant` `speed` `length` |
+| `splash` | 雨滴落地的水花 | `rect` `count` `color` |
+| `snow` | 雪 | `rect` `count` `color` `speed` |
+| `dust` | 光裡的灰塵 | `rect` `count` `color` |
+| `steam` | 往上飄的白煙 | `x` `y` `count` `rise` `color` |
+
+`rect: [x, y, 寬, 高]` 是範圍，不寫就是整個場景。自己加的寫在 `sceneFx`，收到圖層的設定，回傳每一格怎麼畫：
+
+```js
+sceneFx: { 螢火蟲: ({ count = 8 }, w, h) => (ctx, t, dt) => { … } },
+```
 
 ## NPC
 
@@ -106,7 +198,11 @@ npcs: {
 },
 ```
 
-`schedule` 回傳「在哪個場景、站哪、做什麼」，不在就回 `null`。時間一變，畫面上的人會自己走過去。`present('顏')` 和選項的條件讀的是同一份資料。
+`schedule` 回傳「在哪個場景 `at`、站哪 `spot`、做什麼 `act`」，不在就回 `null`。時間一變，畫面上的人會自己走過去。`present('顏')` 和選項的條件讀的是同一份資料。
+
+- `sprite` 是逐格圖：`w` `h` 是一格的大小，`foot` 是腳底在格子裡的位置，`anims` 的 `row` 是第幾列、`count` 是幾格、`fps` 是速度。
+- `acts` 的 `anim` 可以是清單，會輪流播。`mark` 是頭上的符號，有 `!` `?` `…` `♪` `z`；`label` 會出現在場景底下。`schedule` 也能回傳 `mark` 和 `label`。
+- `idle` 是沒事做時播的動作，`weight` 越大越常出現。
 
 ## 到處都能做的行動
 
@@ -120,7 +216,21 @@ actions: {
 },
 ```
 
-不用每個段落各寫一次。
+不用每個段落各寫一次。也可以放進[自己的版面](layout.md)當按鈕：`<button data-action="歇一下"></button>`。
+
+| 欄位 | 作用 |
+|---|---|
+| `label` `hint` | 選項的字、底下的小字 |
+| `group` | 放進哪一組 |
+| `where` | 在哪些段落、場景或標籤出現；不寫就是到處都有 |
+| `when(S, H)` | 什麼時候出現 |
+| `needs` | `[[(S) => S.體力 > 20, '太累了']]`，不成立時鎖住並顯示原因 |
+| `cost` | 代價，`time` 是分鐘 |
+| `once` | 只能做一次 |
+| `run(o, S)` | 做什麼 |
+| `goto` | 做完去哪一段 |
+
+`label` `hint` `cost` `goto` 和鎖住的原因都可以是函式。
 
 ## 面板
 
@@ -128,10 +238,10 @@ actions: {
 panels: {
   穿著: { region: 'right', order: 20, title: '穿著', mount(el, { E, S, effect, cleanup }) { … } },
 },
-layout: { columns: '320px 1fr 280px', hide: ['vitals'] },
 ```
 
-- `region`：`left` `center` `right` `overlay`。
+- `region`：`left` `center` `right` `overlay`，或[自己版面](layout.md)裡的區。`overlay` 蓋在整個畫面上，任何版面都有。
+- `order`：同一區裡的順序，小的在前。
 - `effect(() => …)` 裡讀到的狀態一變就會重跑。
 - `cleanup(fn)` 在元件收掉時執行。面板會一直掛著，所以主要是給 `mounts` 用的。
 - `signal` 是元件收掉時會觸發的 `AbortSignal`。非同步載入的套件，`await` 回來後先看 `signal.aborted`；收掉後才登記的 `effect` 和 `on` 會自動作廢。
@@ -139,19 +249,52 @@ layout: { columns: '320px 1fr 280px', hide: ['vitals'] },
 - `shadow: true` 放進 Shadow DOM，外面的樣式進不去，裡面的也出不來。
 - 內建面板是 `place` `scene` `vitals` `tools` `log` `choices` `actor`，同名就能換掉，設成 `false` 就是拿掉。
 
-`mounts` 寫法相同，用來做 `@mount` 放進文字裡的元件。
+`mount` 收到的工具還有很多，全部列在 [API](api.md#面板的-api)。
+
+`mounts` 用來做 `@mount` 放進文字裡的元件：`mounts: { 骰子(el, { props, effect }) { … } }`，`props` 是 `@mount` 後面寫的 `key=值`。
+
+`textFx` 是自己的文字特效：`textFx: { 滴血(node, { cleanup }) { … } }`，劇本裡寫 `{fx 滴血}字{/fx}`。
 
 ## 事件
 
 `on: { 'turn:after'({ o }, E) { … } }`
 
-| 事件 | 時機 |
-|---|---|
-| `turn:before` `turn:after` | 每一步前後。在 `turn:after` 可以用 `o.goto()` 改道；改道後會再檢查一次，`first` 只有第一次是 `true` |
-| `enter` | 進入段落 |
-| `time` | 時間前進 |
-| `turn:done` | 這一步確定成立 |
-| `load` `back` `saved` `error` | 讀檔、回上一步、存好、出錯 |
+| 事件 | 時機 | 拿到的 |
+|---|---|---|
+| `start` | 開場或重新開始，第一段還沒跑 | |
+| `turn:before` | 每一步開始 | `input` `o` |
+| `enter` | 進入段落，內文還沒跑。在這裡 `o.goto()` 會改道：原本的段落一個字都不跑，也不算來過 | `passage` `from` `o` |
+| `time` | 時間前進 | `from` `to` `minutes` |
+| `turn:after` | 每一步快結束。也可以 `o.goto()` 改道；改道後會再檢查一次，`first` 只有第一次是 `true` | `input` `o` `first` |
+| `turn:done` | 這一步確定成立 | `input` |
+| `render` | 一段新的文字剛放上畫面。讀檔後也會來 | `el` `passage` `cleanup` |
+| `load` `back` `saved` | 讀檔、回上一步、存好 | `load` 有 `save`，`saved` 有 `slot` |
+| `error` `warn` | 出錯、給作者的提醒 | `error` 有 `error` `where` `soft`，`warn` 有 `message` |
+| `settings` | 玩家改了設定 | |
+| `effect` `emote` `sfx` | 劇本用了 `@effect` `@emote` `@sfx` | 指令後面寫的東西 |
+| `refresh` | 整塊文字要重畫，通常用不到 | |
+
+`input.type` 是這一步怎麼來的：`choice` 選了選項、`go` 點了連結、`act` 面板做的事、`start` 開場。
+
+加工剛出現的文字用 `render`，離開那一段時會執行 `cleanup`：
+
+```js
+on: {
+  render({ el, passage, cleanup }) {
+    if (passage !== '地圖') return;
+    const map = 套件.建立(el.querySelector('.地圖'));
+    cleanup(() => map.destroy());
+  },
+},
+```
+
+禁止進入、改去別的地方用 `enter`：
+
+```js
+on: { enter({ passage, o }, E) { if (passage.tags.includes('夜') && E.S.體力 < 5) o.goto('昏倒'); } },
+```
+
+自己的事件用 `E.emit('名稱', 資料)` 發，寫在 `on` 裡一樣收得到。
 
 任何一步途中出錯，整步都會還原，玩家停在按下去之前的狀態。`turn:done` 之後才出的錯只會跳通知，不影響進度。
 
@@ -168,4 +311,16 @@ migrations: { 2: (state) => { state.金錢 = state.錢; delete state.錢; } },
 
 新增的狀態會自動補預設值，不用寫轉換。玩家用掉、刪掉的東西不會被補回來。
 
+要自己做存檔介面，或在存檔裡多記東西，見 [API](api.md#存檔)。
+
 讀檔時也會檢查規則：超出上下限的會收回範圍內，型別不對或選項已經不存在的，那一格改用預設值。
+
+## 給 `mise check` 的提示
+
+亂走測試只會按選項。面板上的按鈕寫在 `probes`，它才會試：
+
+```js
+probes: { 換衣服: (E, pick) => E.act(() => { E.S.衣服 = ['乾的', '濕的'][pick(2)]; }) },
+```
+
+`pick(n)` 會給 0 到 n−1。

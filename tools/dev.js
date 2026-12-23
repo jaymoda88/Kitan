@@ -16,8 +16,10 @@ export async function serve(project, port) {
   const rebuild = async () => {
     const start = performance.now();
     try {
-      html = toHtml(project, await bundle(project, { inline: false, dev: true }), RELOAD);
+      const built = await bundle(project, { inline: false, dev: true });
+      html = toHtml(project, built, RELOAD);
       console.log(`✓ ${Math.round(performance.now() - start)} ms`);
+      for (const note of built.notes) console.log(`・ ${note}`);
     } catch (error) {
       html = page(error.message);
       console.error(`✗ ${error.friendly ? error.message : error.stack}`);

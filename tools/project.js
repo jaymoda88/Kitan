@@ -36,7 +36,10 @@ export async function openProject(dir) {
 
 /** 編譯全部劇本。一次收齊所有錯誤，不必改一個跑一次。 */
 export async function readStory({ root }) {
-  const files = (await walk(path.join(root, 'story'))).filter((file) => file.endsWith('.mise'));
+  const all = await walk(path.join(root, 'story'));
+  const files = all.filter((file) => file.endsWith('.mise'));
+  const skipped = all.filter((file) => !file.endsWith('.mise'));
+  const notes = skipped.length ? [`story/ 裡只讀 .mise 檔，這些沒有讀進來：${skipped.join('、')}`] : [];
   const errors = [];
   const compiled = [];
   const seen = new Map();
@@ -54,7 +57,16 @@ export async function readStory({ root }) {
       errors.push(error.message);
     }
   }
-  return { errors, passages: compiled.flatMap((c) => c.passages), code: `export default [${compiled.map((c) => `...${c.code}`).join(',\n')}];` };
+  return { errors, notes, passages: compiled.flatMap((c) => c.passages), code: `export default [${compiled.map((c) => `...${c.code}`).join(',\n')}];` };
+}
+
+/** 讀 layouts/ 裡的版面：{ 名稱: HTML }。 */
+export async function readLayouts({ root }) {
+  const files = await walk(path.join(root, 'layouts'));
+  const html = files.filter((file) => file.endsWith('.html'));
+  const skipped = files.filter((file) => !file.endsWith('.html'));
+  const entries = await Promise.all(html.map(async (file) => [file.slice(0, -5), await readFile(path.join(root, 'layouts', file), 'utf8')]));
+  return { layouts: Object.fromEntries(entries), notes: skipped.length ? [`layouts/ 裡只讀 .html 檔，這些沒有讀進來：${skipped.join('、')}`] : [] };
 }
 
 export const listAssets = ({ root }) => walk(path.join(root, 'assets'));
@@ -79,7 +91,7 @@ async function assetModule(project, inline) {
 const DATA_FILES = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.woff', '.woff2', '.ttf', '.otf', '.eot'];
 
 /** 打包設定：npm 套件直接 import；套件的 CSS 一律關進 vendor 圖層。 */
-function plugin(project, { story, inline, dev, entry }) {
+function plugin(project, { story, layouts = {}, inline, dev, entry }) {
   const { root } = project;
   return {
     name: 'mise',
@@ -93,13 +105,14 @@ function plugin(project, { story, inline, dev, entry }) {
           ...css.map((file) => `import ${JSON.stringify(`mise:layer:${path.join(root, 'vendor', file)}`)};`),
           `import game from ${JSON.stringify(path.join(root, 'game.js'))};`,
           existsSync(path.join(root, 'style.css')) ? `import ${JSON.stringify(path.join(root, 'style.css'))};` : '',
-          "import story from 'mise:story'; import assets from 'mise:assets';",
+          "import story from 'mise:story'; import assets from 'mise:assets'; import layouts from 'mise:layouts';",
           "import { boot } from 'mise-engine';",
-          `boot(game, { story, assets, dev: ${dev} });`,
+          `boot(game, { story, assets, layouts, dev: ${dev} });`,
         ];
         return { contents: entry ?? lines.join('\n'), resolveDir: root };
       });
       b.onLoad({ filter: /^mise:story$/, namespace: 'mise' }, () => ({ contents: story.code }));
+      b.onLoad({ filter: /^mise:layouts$/, namespace: 'mise' }, () => ({ contents: `export default ${JSON.stringify(layouts)}` }));
       b.onLoad({ filter: /^mise:assets$/, namespace: 'mise' }, async () => ({ contents: await assetModule(project, inline) }));
 
       // node_modules 裡的 CSS 換成 @import … layer(vendor)，連它自己 import 的檔案也一起包進去。
@@ -121,6 +134,7 @@ function plugin(project, { story, inline, dev, entry }) {
 export async function bundle(project, { inline = true, dev = false, minify = !dev } = {}) {
   const story = await readStory(project);
   if (story.errors.length) throw Object.assign(new Error(story.errors.join('\n')), { friendly: true });
+  const { layouts, notes } = await readLayouts(project);
   const result = await build({
     entryPoints: ['mise:entry'],
     bundle: true,
@@ -135,7 +149,7 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
     logLevel: 'silent',
     loader: Object.fromEntries(DATA_FILES.map((ext) => [ext, 'dataurl'])),
     define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', global: 'globalThis' },
-    plugins: [plugin(project, { story, inline, dev })],
+    plugins: [plugin(project, { story, layouts, inline, dev })],
   }).catch((error) => {
     const text = (error.errors ?? []).map((e) => `${e.location ? `${e.location.file}:${e.location.line}  ` : ''}${e.text}`).join('\n');
     throw Object.assign(new Error(text || error.message), { friendly: true });
@@ -143,11 +157,11 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
   const pick = (ext) => result.outputFiles.find((file) => file.path.endsWith(ext))?.text ?? '';
   const classic = (await walk(path.join(project.root, 'vendor'))).filter((file) => file.endsWith('.js'));
   const vendor = await Promise.all(classic.map(async (file) => ({ file, code: await readFile(path.join(project.root, 'vendor', file), 'utf8') })));
-  return { js: pick('.js'), css: pick('.css'), vendor, story };
+  return { js: pick('.js'), css: pick('.css'), vendor, notes: [...story.notes, ...notes] };
 }
 
 /** 內嵌腳本時，字串裡的 </script 與 <!-- 會讓瀏覽器提早結束標籤。 */
-const safeScript = (code) => code.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '\\x3C!--');
+export const safeScript = (code) => code.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '\\x3C!--');
 const safeStyle = (code) => code.replace(/<\/(style)/gi, '<\\/$1');
 const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -159,7 +173,7 @@ export function toHtml(project, { js, css, vendor }, extra = '') {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(project.title)}</title>
-<style>${safeStyle(css)}</style>
+<style data-mise>${safeStyle(css)}</style>
 </head>
 <body>
 ${scripts}

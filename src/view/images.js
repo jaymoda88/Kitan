@@ -1,6 +1,6 @@
 /** 圖片：路徑比對資產清單、延遲載入、染色與遮罩的快取。 */
 
-const isUrl = (path) => /^(data:|blob:|https?:|\.{0,2}\/)/.test(path);
+const isUrl = (path) => /^(data:|blob:|https?:|\.\.\/|\/)/.test(path);
 
 /** 把 'hero/top-{top}.png' 填好。任何一個變數是空的就回傳 null，代表這層不畫。 */
 export function fillPath(template, vars) {
@@ -37,7 +37,7 @@ export class Images {
     for (const template of [source].flat()) {
       const path = fillPath(template, vars);
       if (path === null) continue;
-      if (isUrl(path) || this.E.assets.has(path)) return path;
+      if (isUrl(path) || this.E.asset(path) !== null) return path;
       tried.push(path);
     }
     if (tried.length) this.E.warn(`${label}找不到圖片：${tried.join(' → ')}`);
@@ -45,7 +45,7 @@ export class Images {
   }
 
   url(path) {
-    return this.E.assets.get(path) ?? path;
+    return this.E.asset(path) ?? path;
   }
 
   /** 已載入就回傳圖片，否則開始載入並回傳 null；載完會通知重畫。 */

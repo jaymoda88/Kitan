@@ -6,6 +6,8 @@
 - 立繪由圖層組成，可以做差分、染色、遮罩、逐格動畫、眨眼。
 - NPC 依作息表自己走動、做事、待機。
 - 數值宣告一次，左側面板、上下限、代價檢查、存檔就都會處理。
+- 整頁的版面是你寫的 HTML，玩到一半可以換；顏色和樣子用 CSS 改，不用寫程式。
+- 圖片、影片、SVG、表格直接寫在劇本裡，存檔讀檔都不會掉。
 - 面板裡可以放任何 JS／CSS 套件，翻頁不會被清掉。
 - 整款遊戲可以打包成一個 HTML，雙擊就能玩。
 
@@ -50,7 +52,8 @@ node tools/cli.js dev ../我的遊戲
 我的遊戲/
   game.js          數值、立繪、NPC、場景、面板
   story/*.mise     劇本
-  assets/          圖片和聲音
+  layouts/*.html   整頁的版面，不寫就用內建的三欄
+  assets/          圖片、影片和聲音
   vendor/          傳統的 .js / .css 套件，丟進來就會載入
   style.css        自己的樣式，一定蓋得過引擎
   mise.json        標題等打包設定
@@ -76,12 +79,28 @@ node tools/cli.js dev ../我的遊戲
 ## 文件
 
 - [劇本語法](docs/story.md)
+- [版面與樣式](docs/layout.md)
 - [game.js：數值、立繪、NPC、場景、面板](docs/game.md)
+- [API：寫面板和外掛時用的](docs/api.md)
 - [外掛、模組與第三方套件](docs/plugins.md)
 - [跟 SugarCube 差在哪](docs/sugarcube.md)
+- [路線圖](docs/roadmap.md)
 
 ## 測試
 
 ```bash
 npm test
+```
+
+瀏覽器裡的檢查要多裝一個 `playwright-core`：
+
+```bash
+npm install --no-save playwright-core
+npm run test:browser
+```
+
+跟 SugarCube 逐項比對的成績：
+
+```bash
+npm run parity
 ```

@@ -46,6 +46,17 @@ export const builtins = {
       this.S._look = {};
     },
 
+    /** @layout 戰鬥：整頁換成 layouts/戰鬥.html；@layout default 換回來 */
+    layout(o, [name = 'default']) {
+      if (name !== 'default' && !this.layouts.has(name)) throw new Error(this.unknown('版面', name, this.layouts.keys()));
+      this.S._layout = name === 'default' ? null : name;
+    },
+
+    /** @theme light：換一組顏色，寫在 style.css 的 [data-theme="名稱"]；@theme default 換回來 */
+    theme(o, [name = 'default']) {
+      this.S._theme = name === 'default' ? null : name;
+    },
+
     /** @advance 30：時間前進 30 分鐘 */
     advance(o, [minutes]) {
       this.advance(Number(minutes));

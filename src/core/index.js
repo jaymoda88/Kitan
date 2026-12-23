@@ -5,3 +5,4 @@ export { Output, escapeHtml } from './output.js';
 export { duration, parseTime } from './clock.js';
 export { Saves, memoryBackend } from './save.js';
 export { cleanHtml } from './sanitize.js';
+export { readLayout } from './layout.js';

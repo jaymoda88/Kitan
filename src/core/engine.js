@@ -19,14 +19,31 @@ const INTERNAL = {
   _cast: {}, // 劇本臨時指定的 NPC 位置與動作
   _actor: null, // 右側顯示哪一個角色
   _look: {}, // 立繪目前的差分
+  _layout: null, // 用哪一個版面；null 是 default
+  _theme: null, // 用哪一組顏色；null 是 game.js 的 theme
   _audio: {}, // 持續播放的聲音
   _rest: {}, // 整數數值隨時間變化時，還沒滿 1 的零頭
 };
 
+/** 不歸素材表管的網址：有協定的、/ 開頭的、# 開頭的。 */
+const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/|#)/i;
 const LOG_LIMIT = 80;
 const HOP_LIMIT = 40;
 /** 這些事件發生時，這一步已經定案。監聽者出錯只回報，不能拖垮遊戲。 */
-const SETTLED = new Set(['start', 'turn:done', 'back', 'saved', 'settings', 'warn', 'refresh', 'effect', 'emote', 'sfx']);
+const SETTLED = new Set(['start', 'turn:done', 'back', 'saved', 'settings', 'warn', 'refresh', 'effect', 'emote', 'sfx', 'layout', 'render']);
+
+/** 場景和立繪沒寫畫布大小時用的。 */
+const CANVAS = { scenes: ['場景', [240, 144]], actors: ['立繪', [128, 200]] };
+
+function sized(kind, id, def) {
+  if (!CANVAS[kind] || def.mount) return def;
+  const [name, fallback] = CANVAS[kind];
+  const size = def.size ?? fallback;
+  if (!Array.isArray(size) || size.length !== 2 || size.some((side) => !(Number.isFinite(side) && side > 0))) {
+    throw new Error(`${name}「${id}」的 size 要寫成 [寬, 高]，例如 [${fallback.join(', ')}]。`);
+  }
+  return { ...def, size };
+}
 
 /** 遊戲定義、外掛、模組都是同一種形狀，差別只在誰先誰後；後面的蓋掉前面的。 */
 export class Engine {
@@ -44,6 +61,8 @@ export class Engine {
     this.sceneFx = new Map();
     this.textFx = new Map();
     this.assets = new Map();
+    /** 版面名稱 → HTML，來自 layouts/ 或定義裡的 layouts。 */
+    this.layouts = new Map();
     /** 選單以外的操作（例如面板按鈕），給 mise check 的亂走測試用。 */
     this.probes = new Map();
     this.migrations = new Map();
@@ -79,7 +98,7 @@ export class Engine {
     if (typeof part === 'function') part = part(this);
     if (!part) return;
     for (const plugin of part.plugins ?? []) this.#install(plugin, setups);
-    for (const key of ['id', 'title', 'version', 'start', 'flow', 'undo', 'strict', 'autosave', 'clock', 'layout', 'groups']) {
+    for (const key of ['id', 'title', 'version', 'start', 'flow', 'undo', 'strict', 'autosave', 'clock', 'layout', 'groups', 'theme']) {
       if (part[key] !== undefined) this.config[key] = part[key];
     }
     Object.assign(this.config.strings, part.strings);
@@ -102,17 +121,17 @@ export class Engine {
 
     const maps = {
       npcs: this.npcs, scenes: this.scenes, actors: this.actors, directives: this.directives, panels: this.panels,
-      mounts: this.mounts, sceneFx: this.sceneFx, textFx: this.textFx, assets: this.assets, actions: this.actions, probes: this.probes,
+      mounts: this.mounts, sceneFx: this.sceneFx, textFx: this.textFx, assets: this.assets, layouts: this.layouts, actions: this.actions, probes: this.probes,
     };
     for (const [key, map] of Object.entries(maps)) {
       for (const [id, value] of Object.entries(part[key] ?? {})) {
         // 內建面板由畫面層提供，這裡沒有東西可刪，要留下「不要這塊」的記號。
         if (value === false && key === 'panels') map.set(id, false);
         else if (value === false) map.delete(id);
-        else map.set(id, typeof value === 'object' ? { id, ...value } : value);
+        else map.set(id, typeof value === 'object' ? sized(key, id, { id, ...value }) : value);
       }
     }
-    if (part.actor) this.actors.set('hero', { id: 'hero', ...part.actor });
+    if (part.actor) this.actors.set('hero', sized('actors', 'hero', { id: 'hero', ...part.actor }));
     Object.assign(this.fn, part.helpers);
     for (const [version, migrate] of Object.entries(part.migrations ?? {})) this.migrations.set(Number(version), migrate);
     for (const [name, listener] of Object.entries(part.on ?? {})) this.on(name, listener);
@@ -223,18 +242,38 @@ export class Engine {
     const S = this.S;
     const passage = this.passage(o.dest);
     const from = S._passage;
+    const before = { passage: o.passage, visits: S._visits[passage.name], local: S._local, log: S._log, look: S._look };
     o.dest = null;
     o.passage = passage;
+    o.path = [];
     S._local = {};
     S._passage = passage.name;
-    S._visits[passage.name] = (S._visits[passage.name] ?? 0) + 1;
+    S._visits[passage.name] = (before.visits ?? 0) + 1;
     // page 模式翻頁時只留這一步的文字，所以選項的結果會接在新段落前面，不會消失。
     if (this.config.flow === 'page' && !passage.tags.includes('接續')) S._log = S._log.filter((entry) => entry.turn === S._turn);
     // 表情只撐到離開這一段；這一步剛設的要留著。
     if (!this.posed && passage.name !== from && !passage.tags.includes('接續') && Object.keys(S._look).length) S._look = {};
     this.emit('enter', { passage, from, o });
-    passage.body(this, S, S._local, this.H, o);
+    if (o.dest === null) passage.body(this, S, S._local, this.H, o);
+    else {
+      // 監聽的人改道了：原本要去的段落一個字都不跑，也不算來過。
+      if (before.visits === undefined) delete S._visits[passage.name];
+      else S._visits[passage.name] = before.visits;
+      S._passage = from;
+      S._local = before.local;
+      S._log = before.log;
+      if (!Object.keys(S._look).length) S._look = before.look;
+      o.passage = before.passage;
+    }
     this.#write(o);
+  }
+
+  /**
+   * 目前段落的 _變數。path 是一路 @include 進來的記號：每次引入各有一份，
+   * 同一段引入兩次，選項才會記得各自的值。找不到那一份（例如舊存檔）就用外面的。
+   */
+  local(path = []) {
+    return path.reduce((scope, key) => scope[key] ?? scope, this.S._local);
   }
 
   #write(o, label) {
@@ -307,8 +346,10 @@ export class Engine {
       // 選項可能是 @include 或 actions 帶進來的，出錯時要指到它自己的位置。
       const here = o.passage;
       o.passage = choice.from ?? here;
-      choice.run?.(this, this.S, this.S._local, this.H, o);
+      o.path = choice.scope ?? [];
+      choice.run?.(this, this.S, this.local(o.path), this.H, o);
       o.passage = here;
+      o.path = [];
     });
   }
 
@@ -394,6 +435,28 @@ export class Engine {
 
   // ---- 工具 -------------------------------------------------------------
 
+  /**
+   * 素材的網址。path 照 assets/ 底下的寫法，前面多寫 assets/ 也認得。
+   * 外部網址或找不到就回傳 null。
+   */
+  asset(path) {
+    const [, name, tail] = /^\s*(.*?)([?#].*)?$/s.exec(String(path));
+    if (!name || EXTERNAL.test(name)) return null;
+    const plain = name.normalize('NFC').replace(/^(?:\.\/)+/, '');
+    const tries = [plain, plain.replace(/^assets\//, '')];
+    if (plain.includes('%')) tries.push(...tries.map(decode));
+    const found = tries.find((key) => this.assets.has(key));
+    if (found === undefined) return null;
+    const url = this.assets.get(found);
+    return tail && !(url.startsWith('data:') && tail.startsWith('?')) ? url + tail : url;
+  }
+
+  /** 內文裡的路徑看起來是素材，卻找不到：回傳說明；沒問題回傳 null。 */
+  lost(path) {
+    if (!path.trim() || EXTERNAL.test(path.trim()) || this.asset(path) !== null) return null;
+    return this.unknown('素材', path.trim(), this.assets.keys());
+  }
+
   roll() {
     const [seed, value] = step(this.S._rng);
     this.S._rng = seed;
@@ -464,6 +527,7 @@ class Menu {
     this.line = 0;
     this.groupName = null;
     this.passage = null;
+    this.path = [];
     this.depth = 0;
   }
 
@@ -478,20 +542,22 @@ class Menu {
     return o.html;
   }
 
-  include(name) {
-    const outer = this.passage;
+  include(name, key) {
+    const { passage, path } = this;
     this.passage = this.E.passage(name);
+    if (key) this.path = [...path, key];
     deeper(this, name);
-    this.passage.menu(this.E, this.E.S, this.E.S._local, this.H, this);
+    this.passage.menu(this.E, this.E.S, this.E.local(this.path), this.H, this);
     this.depth--;
-    this.passage = outer ?? this.passage;
+    this.path = path;
+    this.passage = passage ?? this.passage;
   }
 
   add({ needs = [], ...choice }) {
     if (choice.once && this.E.S._once[choice.id]) return;
     const reasons = needs.filter((need) => !need.ok).map((need) => need.reason);
     if (!reasons.length) reasons.push(...this.E.shortfalls(choice.cost).map(escapeHtml));
-    this.items.push({ group: this.groupName, from: this.passage, ...choice, costs: this.E.describeCost(choice.cost), locked: reasons.length ? reasons : null });
+    this.items.push({ group: this.groupName, from: this.passage, scope: this.path, ...choice, costs: this.E.describeCost(choice.cost), locked: reasons.length ? reasons : null });
   }
 
   /** 用資料定義的行動：條件符合就自動出現，不必寫進每個段落。 */
@@ -519,6 +585,14 @@ class Menu {
         if (def.goto && o.dest === null) o.goto(typeof def.goto === 'function' ? def.goto(state, helpers, engine) : def.goto);
       },
     });
+  }
+}
+
+function decode(path) {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
   }
 }
 

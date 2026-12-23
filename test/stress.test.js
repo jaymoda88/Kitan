@@ -691,7 +691,7 @@ const withFakeDom = (tree, fn) => {
 };
 
 test('清洗（模擬 DOM）：一般的事件屬性會被拿掉', () => {
-  const out = withFakeDom(() => [new FakeNode('nav', {}, [new FakeNode('img', { src: 'x', onerror: 'alert(1)' })]), new FakeNode('a', { href: 'javascript:1' })], () => cleanHtml('<nav>'));
+  const out = withFakeDom(() => [new FakeNode('marquee', {}, [new FakeNode('img', { src: 'x', onerror: 'alert(1)' })]), new FakeNode('a', { href: 'javascript:1' })], () => cleanHtml('<marquee>'));
   assert.equal(out, '<img src="x"></img><a></a>');
 });
 
@@ -1061,7 +1061,7 @@ test('編譯器：除號、正規表示式、結尾標籤分得清楚', () => {
 });
 
 test('編譯器：屬性裡的 > 和表達式不會提早結束標籤', () => {
-  assert.equal(text(boot(':: a\n<b title="a > *b*" class={$n > 1 ? "x" : "y"}>粗*斜*</b>', { state: { n: 2 } })), '<p><b title="a > *b*" class=x>粗<em>斜</em></b></p>');
+  assert.equal(text(boot(':: a\n<b title="a > *b*" class={$n > 1 ? "x" : "y"}>粗*斜*</b>', { state: { n: 2 } })), '<p><b title="a > *b*" class="x">粗<em>斜</em></b></p>');
 });
 
 test('編譯器：合起來才錯的宣告，在巢狀區塊裡也指得到行', () => {

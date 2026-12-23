@@ -36,7 +36,7 @@ export function audioSystem({ E, S, effect, on, settings }) {
         fade(now, volume);
         continue;
       }
-      const audio = new Audio(E.assets.get(want.src) ?? want.src);
+      const audio = new Audio(E.asset(want.src) ?? want.src);
       audio.loop = true;
       audio.volume = 0;
       const track = { src: want.src, audio };
@@ -60,7 +60,7 @@ export function audioSystem({ E, S, effect, on, settings }) {
 
   on('sfx', ({ src, volume }) => {
     if (!unlocked) return;
-    const audio = new Audio(E.assets.get(src) ?? src);
+    const audio = new Audio(E.asset(src) ?? src);
     audio.volume = Math.min(1, level('sfx', volume));
     audio.play().catch(() => E.warn(`音效放不出來：${src}`));
   });

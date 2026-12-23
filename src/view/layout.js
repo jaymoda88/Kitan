@@ -1,0 +1,300 @@
+/**
+ * 版面：把 layouts/ 裡的 HTML 變成畫面骨架，玩到一半也能換。
+ *
+ * 面板一直待在 .m-app 底下不動，骨架放在它的 Shadow DOM 裡，用 <slot> 決定每塊面板出現在哪。
+ * 換版面只換骨架，所以面板裡的捲動位置、輸入到一半的字、iframe、WebGL 畫面都不受影響。
+ */
+
+import { BINDINGS, DEFAULT_LAYOUT, bindName } from '../core/layout.js';
+import { draw } from './draw.js';
+import { make } from './prose.js';
+
+export function layoutSystem(app, api, run) {
+  const { E, S, effect } = api;
+  const root = app.attachShadow({ mode: 'open' });
+  const panels = []; // { el, id, region }
+  const remembered = new Map(); // 版面名稱 → 骨架裡各個捲動框的位置
+  let frame = make('div', 'm-frame');
+  let scope = null;
+  let shown = null;
+  let anchor = null;
+  // 沒有名字的 <slot> 收下面板以外的東西：視窗、通知、開發面板。所以它們在任何版面都看得到。
+  root.append(...styles(), frame, make('slot'));
+
+  const assign = ({ el, id, region }) => {
+    const has = (kind, name) => frame.querySelector(`slot[name="${CSS.escape(`${kind}:${name}`)}"]`);
+    // 這個版面沒有放的面板不顯示，但還活著，換回來時和剛才一樣。
+    el.slot = has('panel', id) ? `panel:${id}` : has('region', region) ? `region:${region}` : 'none';
+  };
+
+  function swap(name) {
+    let html = E.layouts.get(name);
+    if (html === undefined && name !== 'default') E.warn(E.unknown('版面', name, E.layouts.keys()));
+    html ??= E.layouts.get('default') ?? DEFAULT_LAYOUT;
+
+    const next = make('div', 'm-frame');
+    next.append(draw(E, html));
+    if (!next.querySelector('[data-region="overlay"]')) {
+      const overlay = make('div', 'm-region m-overlay');
+      overlay.dataset.region = 'overlay';
+      next.append(overlay);
+    }
+    for (const kind of ['panel', 'region']) {
+      for (const node of next.querySelectorAll(`[data-${kind}]`)) {
+        const slot = make('slot');
+        slot.name = `${kind}:${node.dataset[kind].trim()}`;
+        node.append(slot);
+      }
+    }
+    scope?.dispose();
+    scope = api.child();
+    wire(next, scope, E, S, run);
+
+    // 量位置和換骨架要分開做：中間如果重新排版，暫時沒有位置的輸入框會掉焦點。
+    const again = shown === null ? [] : [keepMotion(), keepPlace(name)];
+    frame.replaceWith(next);
+    frame = next;
+    shown = name;
+    panels.forEach(assign);
+    app.dataset.layout = name;
+    for (const resume of again) resume();
+  }
+
+  /** 換骨架時，瀏覽器會把面板裡的 CSS 動畫全部重播。播完的不要再播，播到一半的接著播。 */
+  function keepMotion() {
+    const key = ({ animationName, effect: { pseudoElement } }) => `${animationName}${pseudoElement ?? ''}`;
+    const playing = () => app.getAnimations({ subtree: true }).filter((one) => one instanceof CSSAnimation);
+    const visible = panels.filter((one) => one.el.slot !== 'none').map((one) => one.el);
+    const before = new Map();
+    for (const one of playing()) {
+      const { target } = one.effect;
+      before.set(target, { ...before.get(target), [key(one)]: one.playState === 'finished' ? 'end' : one.currentTime });
+    }
+    return () => {
+      for (const one of playing()) {
+        const { target } = one.effect;
+        if (!visible.some((el) => el.contains(target))) continue; // 剛出現的面板，讓它播
+        const at = before.get(target)?.[key(one)] ?? 'end';
+        if (at !== 'end') one.currentTime = at;
+        else if (one.effect.getComputedTiming().endTime !== Infinity) one.finish();
+      }
+    };
+  }
+
+  /** 記下玩家正在讀哪一行、每個捲動框捲到哪；回傳換好之後要做的事。 */
+  function keepPlace(name) {
+    const boxes = (from) => [...from.querySelectorAll('*')].filter((node) => node.localName !== 'slot');
+    remembered.set(shown, boxes(frame).map((node) => node.scrollTop));
+    const log = panels.find((one) => one.id === 'log')?.el;
+    const from = log && scrollerOf(log);
+    // 上次換版面之後沒有再捲過，就沿用原本那一行；不然來回切幾次會越跑越遠。
+    if (!(anchor?.node.isConnected && anchor.scroller === from && Math.abs(anchor.top - from.scrollTop) < 2)) {
+      anchor = from?.scrollTop > 0 ? lineAt(log, viewTop(from)) : null;
+    }
+    return () => {
+      const tops = remembered.get(name) ?? [];
+      boxes(frame).forEach((node, i) => {
+        if (tops[i]) node.scrollTop = tops[i];
+      });
+      if (!anchor) return;
+      const to = scrollerOf(log);
+      const { top, height } = anchor.node.getBoundingClientRect();
+      to.scrollTop += top + anchor.part * height + anchor.gap - viewTop(to);
+      Object.assign(anchor, { scroller: to, top: to.scrollTop });
+    };
+  }
+
+  effect(() => {
+    const name = S._layout ?? 'default';
+    if (name !== shown) E.store.untracked(() => swap(name));
+  });
+
+  // 最外層的記號，給 style.css 用：[data-tags~="夜"] { --m-bg: … }
+  effect(() => {
+    const marks = {
+      passage: S._passage ?? '',
+      tags: E.passages.get(S._passage)?.tags.join(' ') ?? '',
+      scene: S._scene ?? '',
+      phase: E.config.clock ? E.clock.phase : '',
+    };
+    Object.assign(app.dataset, marks);
+    const theme = S._theme ?? E.config.theme;
+    for (const node of [app, document.documentElement]) {
+      if (theme) node.dataset.theme = theme;
+      else delete node.dataset.theme;
+    }
+    // 遊戲只改了 .m-app 的底色時，畫面邊緣（手機回彈、捲軸底下）要跟著變。
+    document.documentElement.style.setProperty('--m-page', getComputedStyle(app).getPropertyValue('--m-bg'));
+  });
+
+  return {
+    /** 放一塊面板進來。之後換版面都由這裡決定它出現在哪。 */
+    place(el, id, region) {
+      const panel = { el, id, region };
+      panels.push(panel);
+      assign(panel);
+      app.append(el);
+    },
+  };
+}
+
+/** 骨架在 Shadow DOM 裡，外面的樣式進不來，所以整份複製一份進去。作者不用管這件事。 */
+function styles() {
+  const own = document.querySelectorAll('style[data-mise]');
+  return [...(own.length ? own : document.querySelectorAll('style, link[rel~="stylesheet"]'))].map((source) => {
+    const copy = source.cloneNode(true);
+    copy.addEventListener('load', () => translate(copy.sheet), { once: true });
+    queueMicrotask(() => translate(copy.sheet));
+    return copy;
+  });
+}
+
+/**
+ * 在 Shadow DOM 裡，最外層的 .m-app 要叫做 :host。
+ * 把「[data-tags~="夜"] .fight」改成「:host([data-tags~="夜"]) .fight」，作者就能照平常的寫法寫。
+ */
+const OUTER = /(^|,\s*)((?:\.m-app|\[data-(?:passage|tags|scene|phase|layout|theme|motion)(?:[~|^$*]?=(?:"(?:[^"\\]|\\.)*"|[^\]"]*))?\])+)(?=$|[\s>,:])/g;
+
+const translated = new WeakSet();
+function translate(sheet) {
+  if (!sheet || translated.has(sheet)) return;
+  translated.add(sheet);
+  const visit = (rules) => {
+    for (const rule of rules) {
+      if (rule.selectorText && /\.m-app|\[data-/.test(rule.selectorText)) {
+        const text = rule.selectorText.replace(OUTER, '$1:host($2)');
+        if (text !== rule.selectorText) rule.selectorText = text;
+      }
+      if (rule.cssRules) visit(rule.cssRules);
+    }
+  };
+  try {
+    visit(sheet.cssRules);
+  } catch {
+    // 別的網域來的樣式表不能讀，照原樣用。
+  }
+}
+
+/** 讓版面裡的 data-bind、data-action、data-goto 動起來。 */
+function wire(root, scope, E, S, run) {
+  for (const node of root.querySelectorAll('[data-bind]')) {
+    const name = bindName(node.dataset.bind.trim());
+    if (!(name in BINDINGS) && !E.store.has(name.split('.')[0])) {
+      E.warn(`版面的 data-bind：${E.unknown('狀態', name, Object.keys(E.S).filter((key) => !key.startsWith('_')))}`);
+      continue;
+    }
+    scope.effect(() => {
+      if (name in BINDINGS) {
+        node.textContent = BINDINGS[name](E);
+        return;
+      }
+      const value = E.store.get(name);
+      const rule = E.store.rule(name);
+      if (node.localName === 'progress' || node.localName === 'meter') {
+        const bound = (key) => (typeof rule?.[key] === 'function' ? rule[key](S) : rule?.[key]);
+        if (node.localName === 'meter' && !node.hasAttribute('min')) node.min = bound('min') ?? 0;
+        if (!node.hasAttribute('max') || node.dataset.max) Object.assign(node, { max: bound('max') ?? 100 }).dataset.max = 'auto';
+        node.value = Number(value) || 0;
+        return;
+      }
+      node.textContent = Array.isArray(value) ? value.join('、') : value === null ? '' : E.format(rule, value);
+    });
+  }
+
+  for (const node of root.querySelectorAll('[data-action]')) {
+    const id = node.dataset.action.trim();
+    if (id === 'back') {
+      press(node, () => E.back());
+      scope.effect(() => {
+        void S._turn;
+        node.disabled = !E.canBack;
+      });
+    } else if (id === 'restart') press(node, twice(node, '確定重新開始', run.restart));
+    else if (Object.hasOwn(run, id)) press(node, run[id]);
+    else if (E.actions.has(id)) {
+      press(node, () => E.choose(`action:${id}`));
+      const empty = !node.textContent.trim() && !node.children.length;
+      scope.effect(() => {
+        void S._turn;
+        const item = E.menu().find((one) => one.id === `action:${id}`);
+        node.disabled = !item || Boolean(item.locked);
+        node.title = item?.locked ? plain(item.locked.join('；')) : '';
+        if (empty && item) node.textContent = plain(item.label);
+      });
+    } else E.warn(`版面的 data-action：${E.unknown('按鈕功能', id, [...Object.keys(run), 'back', ...E.actions.keys()])}`);
+  }
+
+  for (const node of root.querySelectorAll('[data-goto]')) {
+    const name = node.dataset.goto.trim();
+    press(node, () => E.go(name));
+    scope.effect(() => {
+      node.disabled = S._passage === name;
+    });
+  }
+}
+
+const plain = (html) => draw({ asset: () => null, lost: () => null }, html).textContent;
+
+/** 按鈕以外的標籤也能按，鍵盤一樣能操作。 */
+function press(node, action) {
+  const go = () => {
+    if (!node.disabled) action();
+  };
+  node.addEventListener('click', go);
+  if (node.localName === 'button') {
+    node.type = 'button';
+    return;
+  }
+  node.setAttribute('role', 'button');
+  node.tabIndex = 0;
+  node.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    go();
+  });
+}
+
+/** 按兩下才會做。第一下先把字換成確認。 */
+function twice(node, ask, action) {
+  let timer = 0;
+  let before = null;
+  const calm = () => {
+    clearTimeout(timer);
+    node.classList.remove('is-armed');
+    if (before) node.replaceChildren(...before);
+    before = null;
+  };
+  return () => {
+    if (before) {
+      calm();
+      action();
+      return;
+    }
+    before = [...node.childNodes];
+    node.replaceChildren(ask);
+    node.classList.add('is-armed');
+    timer = setTimeout(calm, 3500);
+  };
+}
+
+/**
+ * 畫面頂端那條線落在哪個元素上：part 是線切在它的幾成高，gap 是它離線還有多遠。
+ * 要找到最小的那個元素。只記整段文字的話，欄寬一變、折行不同，位置就跑掉了。
+ */
+function lineAt(root, line) {
+  let node = root;
+  for (let next = root; next; next = [...node.children].find((child) => child.getBoundingClientRect().bottom > line)) node = next;
+  if (node === root) return null;
+  const { top, height } = node.getBoundingClientRect();
+  return top < line ? { node, part: (line - top) / height, gap: 0 } : { node, part: 0, gap: line - top };
+}
+
+/** 實際在捲的是哪一層。骨架在 Shadow DOM 裡，要沿著 <slot> 往上找。 */
+export function scrollerOf(node) {
+  for (let at = parentOf(node); at; at = parentOf(at)) {
+    if (at.scrollHeight > at.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+  }
+  return document.scrollingElement;
+}
+const parentOf = (node) => node.assignedSlot ?? node.parentElement ?? node.getRootNode().host ?? null;
+export const viewTop = (scroller) => (scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top);

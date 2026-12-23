@@ -13,7 +13,7 @@ export { Engine, Saves, stat, escapeHtml, make };
 export const defineGame = (definition) => definition;
 
 /** 開機。打包工具會自動呼叫；也可以自己在任何網頁裡呼叫。 */
-export async function boot(definition, { target = document.body, dev = false, story = [], assets = {} } = {}) {
+export async function boot(definition, { target = document.body, dev = false, story = [], assets = {}, layouts = {} } = {}) {
   const id = definition.id ?? definition.title ?? 'game';
   const settings = new Settings(id);
   const problems = [];
@@ -23,7 +23,7 @@ export async function boot(definition, { target = document.body, dev = false, st
   const mods = new Mods(shelf);
   const extra = await mods.load({ stat, escapeHtml, make }, (message) => problems.push(message));
 
-  const E = new Engine(definition, { plugins: [{ story, assets }], mods: extra, dev });
+  const E = new Engine(definition, { plugins: [{ story, assets, layouts }], mods: extra, dev });
   const saves = new Saves(E, { ...definition.saves, backend: await shelf.ready });
   const session = `mise:session:${id}`;
 
@@ -45,7 +45,7 @@ export async function boot(definition, { target = document.body, dev = false, st
   const resume = () => {
     const kept = sessionStorage.getItem(session);
     if (!kept) return false;
-    saves.import(kept);
+    saves.import(kept, { trusted: true }); // 這是自己剛留下的，不是別人給的檔案
     return true;
   };
 

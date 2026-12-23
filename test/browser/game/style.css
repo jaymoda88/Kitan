@@ -1,0 +1,12 @@
+:root { --m-calm: #123456; }
+.fight { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) auto / 300px minmax(0, 1fr); }
+.fight header, .fight footer { grid-column: 1 / -1; }
+.fight main { overflow-y: auto; }
+.tall { max-width: 500px; }
+[data-tags~='夜'] { --m-bg: #05080c; }
+[data-tags~='夜'] .fight header { color: rgb(1, 2, 3); }
+[data-layout='戰鬥'] .m-choice { color: rgb(4, 5, 6); }
+[data-theme='紙'] { --m-bg: #fffff0; }
+.m-link.is-visited { opacity: 0.6; }
+.m-entry[data-from='淡'].is-leaving { animation: 200ms gone both; }
+@keyframes gone { to { opacity: 0; } }

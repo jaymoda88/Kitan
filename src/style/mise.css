@@ -22,8 +22,8 @@
     text-align: start; text-indent: 0; text-shadow: none; text-transform: none; cursor: auto; visibility: visible;
   }
   .m-app :where([class^='m-'], [class*=' m-']) { all: revert; }
-  :where(.m-place, .m-vitals, .m-log, .m-choices, .m-actor, .m-dialog)
-    :where(h1, h2, h3, h4, h5, h6, p, a, b, i, em, strong, small, s, u, mark, ruby, rt, span, div, section, header, blockquote, ul, ol, li, dl, dt, dd, pre, code, kbd, hr, label, button, input, select, textarea, summary, details):not([class], .m-mount *) {
+  :where(.m-frame, .m-place, .m-vitals, .m-log, .m-choices, .m-actor, .m-dialog)
+    :where(h1, h2, h3, h4, h5, h6, p, a, b, i, em, strong, small, s, u, mark, ruby, rt, span, div, section, header, footer, main, nav, aside, article, blockquote, ul, ol, li, dl, dt, dd, pre, code, kbd, hr, label, button, input, select, textarea, summary, details):not([class], .m-mount *) {
     all: revert;
   }
 }
@@ -45,21 +45,37 @@
     --m-gap: 28px;
     color-scheme: dark;
   }
+  :root[data-theme='light'] {
+    --m-bg: #f5f0e6;
+    --m-raise: #ebe4d5;
+    --m-raise-2: #e0d7c5;
+    --m-line: #c4b8a1;
+    --m-text: #2a2620;
+    --m-muted: #5c5447;
+    --m-accent: #a24415;
+    --m-calm: #2b6556;
+    --m-warn: #a02f1c;
+    color-scheme: light;
+  }
 
-  body { margin: 0; background: var(--m-bg); }
+  body { margin: 0; background: var(--m-page, var(--m-bg)); }
 
   .m-app, .m-app *, .m-app *::before { box-sizing: border-box; }
   .m-app {
-    display: grid;
-    grid-template-columns: var(--m-columns);
-    height: 100dvh;
+    display: block;
+    min-height: 100dvh;
     color: var(--m-text);
     background: var(--m-bg);
     font: 400 15px/1.6 var(--m-ui);
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }
-  :where(.m-place, .m-vitals, .m-log, .m-choices, .m-actor, .m-dialog) :where(h1, h2, h3, p, dl, dd, ul, ol):where(:not(.m-mount *)),
+  /* 骨架。最外層只放一個元素時，它會撐滿整頁。這一段在 Shadow DOM 裡生效，見 view/layout.js */
+  .m-frame { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100dvh; }
+  .m-columns { display: grid; grid-template-columns: var(--m-columns); height: 100dvh; }
+  .m-column { max-width: 720px; margin-inline: auto; }
+
+  :where(.m-frame, .m-place, .m-vitals, .m-log, .m-choices, .m-actor, .m-dialog) :where(h1, h2, h3, p, dl, dd, ul, ol):where(:not(.m-mount *)),
   :where(h1, h2, h3, p, dl, dd, ul, ol):where([class^='m-'], [class*=' m-']) { margin: 0; padding: 0; }
   .m-app [hidden] { display: none; }
   .m-app :focus-visible { outline: 2px solid var(--m-accent); outline-offset: 2px; }
@@ -68,9 +84,8 @@
   .m-region { min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--m-line) transparent; }
   .m-left, .m-right { display: flex; flex-direction: column; gap: 20px; padding: 24px; }
   .m-center { padding: 24px var(--m-gap) 48px; border-inline: 1px solid var(--m-line); scrollbar-gutter: stable; }
-  .m-center > .m-panel { max-width: 720px; margin-inline: auto; }
   .m-overlay { position: fixed; inset: 0; pointer-events: none; overflow: visible; z-index: 5; }
-  .m-overlay > * { pointer-events: auto; }
+  .m-panel { pointer-events: auto; }
   .m-panel-title { font-size: 13px; font-weight: 600; color: var(--m-muted); margin-bottom: 8px; }
 
   /* 地點與時間 */
@@ -101,7 +116,7 @@
   @keyframes m-delta { 0% { opacity: 0; translate: 0 6px; } 15%, 65% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -6px; } }
 
   /* 按鈕 */
-  .m-button { font: inherit; font-size: 14px; color: var(--m-text); background: var(--m-raise); border: 1px solid var(--m-line); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+  .m-button, .m-frame :where(button[data-action], button[data-goto]):where(:not([class])) { font: inherit; font-size: 14px; color: var(--m-text); background: var(--m-raise); border: 1px solid var(--m-line); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
   .m-button:hover:not(:disabled) { background: var(--m-raise-2); }
   .m-button:disabled { opacity: .45; cursor: default; }
   .m-button.is-armed { border-color: var(--m-warn); color: var(--m-warn); }
@@ -109,7 +124,7 @@
   .m-tools .m-button { flex: 1 0 auto; }
 
   /* 文字 */
-  .m-log { font: 400 calc(18px * var(--m-size, 1)) / 1.95 var(--m-prose); line-break: strict; text-wrap: pretty; overflow-wrap: anywhere; }
+  .m-log { position: relative; font: 400 calc(18px * var(--m-size, 1)) / 1.95 var(--m-prose); line-break: strict; text-wrap: pretty; overflow-wrap: anywhere; }
   .m-entry { animation: m-in .4s ease-out both; }
   .m-entry > * + * { margin-top: .85em; }
   .m-entry + .m-entry { margin-top: 1.3em; }
@@ -120,9 +135,16 @@
   .m-entry.is-old .m-echo { color: inherit; }
   .m-say { display: grid; grid-template-columns: auto 1fr; column-gap: .9em; align-items: baseline; }
   .m-who { font-weight: 700; color: var(--who, var(--m-calm)); }
+  /* 角色的顏色多半是照深色背景挑的，淺色主題下太亮的要壓暗才看得清楚。 */
+  @supports (color: oklch(from red l c h)) {
+    :root[data-theme='light'] .m-who { color: oklch(from var(--who, var(--m-calm)) min(l, 0.48) c h); }
+  }
   .m-mood { display: none; }
   .m-link { font: inherit; color: var(--m-accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .25em; }
+  .m-log [data-goto]:not([aria-disabled='true'], :disabled) { cursor: pointer; }
   .m-link:hover { text-decoration-thickness: 2px; }
+  .m-link.is-external::after { content: '↗'; font-size: .75em; margin-inline-start: .15em; vertical-align: super; line-height: 0; }
+  .m-link.is-broken { color: var(--m-warn); text-decoration-style: wavy; }
   .m-link:disabled { color: inherit; text-decoration: none; cursor: default; }
   .m-after { animation: m-in .5s ease-out var(--m-delay, 0ms) both; }
   .m-log img { max-width: 100%; height: auto; }
@@ -188,7 +210,7 @@
   .m-notice pre { margin: 6px 0 0; font-size: 12px; white-space: pre-wrap; }
 
   /* 開發面板 */
-  .m-dev { position: fixed; inset: 0 0 0 auto; width: 400px; z-index: 20; padding: 16px; overflow-y: auto; background: #0a1011; border-left: 1px solid var(--m-line); display: grid; align-content: start; gap: 10px; }
+  .m-dev { position: fixed; inset: 0 0 0 auto; width: 400px; z-index: 20; padding: 16px; overflow-y: auto; background: var(--m-bg); border-left: 1px solid var(--m-line); display: grid; align-content: start; gap: 10px; }
   .m-dev label { display: grid; grid-template-columns: 90px 1fr; gap: 8px; font-size: 13px; margin-bottom: 4px; }
   .m-dev textarea { font: 12px/1.5 ui-monospace, monospace; color: inherit; background: var(--m-raise); border: 0; padding: 4px 6px; field-sizing: content; max-height: 160px; min-width: 0; }
   .m-dev-warnings { color: var(--m-warn); font-size: 13px; list-style: none; }
@@ -214,7 +236,7 @@
 
   /* 窄螢幕：場景與立繪並排在上，文字在下，整頁一起捲 */
   @media (max-width: 1023px) {
-    .m-app { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto auto; height: auto; min-height: 100dvh; align-content: start; }
+    .m-columns { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto auto; height: auto; min-height: 100dvh; align-content: start; }
     .m-region { overflow: visible; }
     .m-left { padding: 16px 10px 16px 16px; gap: 14px; }
     .m-right { padding: 16px 16px 16px 0; gap: 14px; }
@@ -223,7 +245,7 @@
   }
   @media (max-width: 1023px) { .m-choice { grid-template-columns: 1fr auto; } .m-choice kbd { display: none; } }
 
-  :root[data-motion='off'] .m-app *,
-  :root[data-motion='off'] .m-app *::before,
-  :root[data-motion='off'] .m-app *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  .m-app[data-motion='off'] *,
+  .m-app[data-motion='off'] *::before,
+  .m-app[data-motion='off'] *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }

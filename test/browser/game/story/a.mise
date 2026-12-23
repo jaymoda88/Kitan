@@ -1,0 +1,76 @@
+:: 影音
+<video id="雨" src="圖/雨.webm" poster="圖/紅.png" autoplay loop muted playsinline></video>
+<svg viewBox="0 0 10 10" width="20" height="20">
+<defs><linearGradient id="漸層"><stop offset="0" stop-color="#f00"/></linearGradient></defs>
+<circle cx="5" cy="5" r="4" fill="url(#漸層)"/>
+<use href="#漸層"/>
+</svg>
+名字 <input id="名" name="名" type="text" placeholder="寫這裡" maxlength="8"> <select name="色"><option value="紅" selected>紅</option><option>藍</option></select> <textarea rows="2">備註</textarea> <canvas width="4" height="4"></canvas>
+
+<img src="圖/{$衣}.png" srcset="圖/紅.png 1x, assets/圖/雨衣.png 2x" alt="衣">
+![紅色](圖/紅.png)
+<i style="background: url(圖/紅.png)">底圖</i>
+<a id="壞連結" href="{$網址}">點我</a>
+
++ 看
+  {html: $簡介}
++ 換衣
+  @set $衣 = "紅"
++ 走 -> 二
+
+:: 二
+第二段 {live: `<img src="圖/${$衣}.png">`} {live: $數}
+@live
+<img class="即時圖" src="圖/{$衣}.png">
+@end
+<svg id="圖表" viewBox="0 0 10 10">
+@live
+<rect width="{$數}" height="1"/>
+@end
+</svg>
+<table id="表"><tr><th>頭</th></tr>
+@live
+<tr><td>{$數}</td></tr>
+@end
+</table>
++ 加
+  @set $數 += 1
++ 回 -> 影音
+
+:: 長文 [夜]
+@for _i of Array.from({ length: 60 }, (_, i) => i + 1)
+<p id="行{_i}">第 {_i} 行。這一行的字要多一點，換了欄寬才會重新折行，位置才容易跑掉。這一行的字要多一點，換了欄寬才會重新折行。</p>
+@end
+[[去二->二]] [[影音]] [[站外->https://example.com/]] [[沒有->沒有這段]]
++ 開打
+  @layout 戰鬥
++ 直的
+  @layout 直式
++ 還原
+  @layout default
++ 白天
+  @theme light
++ 紙
+  @theme 紙
++ 走 -> 淡
+
+:: 淡
+會淡掉。
++ 走 -> 二
+
+:: 介面
+[明 微笑] 早。
+[暗] 晚。
+[[二]] <span id="點我" data-goto="二">去二</span> <a id="點這" data-goto="二">去二</a>
+<map name="圖"><area id="區" shape="rect" coords="0,0,8,8" data-goto="二" alt="去二"></map><img src="圖/紅.png" usemap="#圖" alt="">
+@group 當下
++ 出力
+  @hint 會很累
+  @cost 5m, $體力 -8
+  累了。
++ 不行
+  @need false :: 還不行
+
+:: 續 [接續]
+@scene 屋
+接著說。

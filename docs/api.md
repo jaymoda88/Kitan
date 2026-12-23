@@ -1,0 +1,199 @@
+# API
+
+寫 `game.js`、面板、外掛時會用到的東西。只寫劇本不用看這一頁。
+
+| 名字 | 是什麼 | 哪裡拿得到 |
+|---|---|---|
+| `E` | 引擎 | 幾乎每個函式的最後一個參數；網頁主控台是 `Mise.engine` |
+| `S` | 狀態，劇本裡的 `$名稱` 就是 `S.名稱` | 同上，`E.S` |
+| `H` | 骰子之類的工具，`E.H` | `actions`、面板 |
+| `o` | 這一步的輸出，用來印字、換段落 | 指令、事件、`E.act` |
+| `api` | 面板專用的工具 | `mount(el, api)` |
+| `Mise.saves` | 存檔 | 網頁裡任何地方，開機後才有 |
+| `Mise.settings` | 玩家的設定 | 同上；面板裡是 `settings` |
+
+## 狀態
+
+直接讀寫 `S.體力`、`S.人.顏.交情`。請在一步裡面改，才能回上一步、也才會自動存檔。指令、事件、`actions` 的 `run` 本來就在一步裡面；面板要包在 `E.act()` 裡。
+
+引擎自己的欄位用底線開頭，可以讀，不要改。劇本裡也讀得到，例如 `{$_passage}`、`{$_turn}`：
+
+| 欄位 | 內容 |
+|---|---|
+| `_passage` | 目前的段落 |
+| `_turn` | 第幾步 |
+| `_visits` | 每個段落來過幾次 |
+| `_scene` `_actor` `_layout` `_theme` | 目前的場景、立繪、版面、主題 |
+| `_time` | 遊戲時間，從第 1 天 00:00 起算的分鐘數 |
+| `_rng` | 亂數走到哪裡 |
+
+## `E`：引擎
+
+### 推進遊戲
+
+| 寫法 | 作用 |
+|---|---|
+| `E.go('段落')` | 前往某一段，算一步 |
+| `E.act((o) => { … }, '說明')` | 做一件算一步的事，能回上一步，也會自動存檔。說明會像選過的選項一樣留在文字上方，可以不寫 |
+| `E.choose(id)` | 選一個選項 |
+| `E.menu()` | 現在有哪些選項。每個有 `id` `label` `group` `hint` `costs` `locked` |
+| `E.back()` | 回上一步。`E.canBack` 是能不能回，`E.store.steps` 是還能回幾步 |
+| `E.start()` | 從頭開始。給同一個種子 `E.start(42)`，亂數就會一樣 |
+| `E.advance(30)` | 時間前進 30 分鐘。只能在一步裡面用 |
+| `E.busy` | 正在執行一步。這時不能再叫 `go` `act` `back` `start` |
+
+前面這幾個成功會回傳 `true`。
+
+### 查東西
+
+| 寫法 | 作用 |
+|---|---|
+| `E.passages` | 全部段落。`E.passages.has('廚房')`、`E.passages.get('廚房').tags` |
+| `E.fn` | `helpers` 裡的函式。`E.fn.名稱 = …` 可以再加，`delete E.fn.名稱` 可以拿掉 |
+| `E.clock` | 現在的時間，見[時鐘](#時鐘) |
+| `E.whereabouts('顏')` | 這個人在哪、在做什麼；不在就是 `null` |
+| `E.present()` | 目前場景裡有哪些人 |
+| `E.asset('圖.png')` | 素材的網址；找不到或本來就是外部網址時是 `null` |
+| `E.tier('體力')` | 數值落在 `tiers` 的哪一級 |
+| `E.format(E.store.rule('體力'), 5)` | 照規則印出來的樣子 |
+| `E.shortfalls({ 體力: -18 })` | 付不起的原因；付得起是空的。`E.pay()` 真的扣掉 |
+| `E.roll()` | 0 到 1 的亂數，跟著存檔走。請用它，不要用 `Math.random()`，否則讀檔重來會不一樣 |
+| `E.config` | 整體設定，例如 `E.config.title` |
+| `E.deltas` | 這一步裡每個數值變了多少 |
+| `E.dev` | 是不是 `mise dev` |
+
+`E.actions` `E.npcs` `E.scenes` `E.actors` `E.directives` `E.panels` `E.mounts` `E.sceneFx` `E.textFx` `E.assets` `E.layouts` `E.probes` `E.migrations` 和 `E.passages` 一樣，都是 JavaScript 的 `Map`：用 `.get()` `.has()` `.set()` `.delete()`，要篩選就寫 `[...E.passages.values()].filter((p) => p.tags.includes('夜'))`。
+
+遊戲進行中加段落：
+
+```js
+import { compileNow } from 'mise-engine/core';
+for (const passage of compileNow(':: 新房間\n剛剛才蓋好。')) E.passages.set(passage.name, passage);
+```
+
+### 事件與回報
+
+| 寫法 | 作用 |
+|---|---|
+| `E.on('time', (資料, E) => { … })` | 監聽事件，回傳取消用的函式。有哪些事件見 [game.js](game.md#事件) |
+| `E.emit('名稱', 資料)` | 發一個自己的事件 |
+| `E.warn('說明')` | 給作者看的提醒，出現在開發面板和 `mise check`。全部的在 `E.warnings` |
+| `E.fault(錯誤, '在哪裡')` | 回報不影響進度的錯誤，玩家會看到通知 |
+
+### `E.store`：狀態庫
+
+用路徑讀寫：`E.store.get('人.顏.交情')`、`E.store.set('人.顏.交情', 3)`。`E.store.has('體力')` 是有沒有這個狀態，`E.store.rule('體力')` 是它的規則，`E.store.snapshot()` 是整份狀態的複本。
+
+## `o`：輸出
+
+| 寫法 | 作用 |
+|---|---|
+| `o.w('<p>字</p>')` | 印出 HTML |
+| `o.v(值)` | 印出一個值，會跳脫。玩家輸入的東西一律用這個 |
+| `o.goto('段落')` | 去另一段。`o.dest` 是正要去的那一段，沒有就是 `null` |
+| `o.link('段落', () => o.w('字'))` | 印出連結 |
+| `o.mount('元件', { 大小: 3 })` | 放一個 `mounts` 裡的元件 |
+| `o.say('顏', '微笑', () => o.w('你來了。'))` | 印出台詞 |
+| `o.call('scene', ['廚房'])` | 執行另一個指令。具名的寫在第三個：`o.call('bgm', ['雨.mp3'], { volume: 0.5 })` |
+| `o.passage` | 目前的段落，有 `name` 和 `tags` |
+
+自己的指令：
+
+```js
+directives: {
+  // @獎勵 金錢 30 原因=掃地
+  獎勵(o, [名稱, 數量], { 原因 }) {
+    if (!this.store.has(名稱)) throw new Error(`沒有「${名稱}」這個數值`);
+    this.S[名稱] += Number(數量);
+    o.w(`<p class="獎勵">因為${原因}，${名稱} +${數量}</p>`);
+  },
+},
+```
+
+`this` 就是 `E`。丟出錯誤會讓整步還原，並指出劇本第幾行。
+
+## 面板的 `api`
+
+`mount(el, api)` 的第二個參數，文字特效也收得到。面板收掉時，它開的東西會一起收。
+
+| 成員 | 作用 |
+|---|---|
+| `E` `S` `H` | 引擎、狀態、工具 |
+| `props` | `@mount` 後面寫的 `key=值` |
+| `effect(() => { … })` | 裡面讀到的狀態一變就重跑 |
+| `on('事件', …)` | 和 `E.on` 一樣，但會自動取消 |
+| `cleanup(() => { … })` | 收掉時要做的事 |
+| `signal` | 收掉時觸發的 `AbortSignal` |
+| `asset('圖.png')` | 素材的網址；找不到就原樣還你 |
+| `notify('文字')` | 角落的小訊息。第二個參數給 `true` 是錯誤的樣子，第三個是詳細內容 |
+| `open.saves()` `open.settings()` | 打開存檔、設定視窗 |
+| `settings` | 玩家的設定，見下面 |
+| `images` | 圖片工具：`get(路徑)` 載好了就給圖、沒載好給 `null`，`styled(路徑, { tint, mask })` 是染色過的，`resolve([路徑, 備用])` 找第一個存在的，`url(路徑)` 是網址，`onLoad(…)` 有圖載完就通知 |
+| `ticker` | 共用的動畫迴圈：`ticker.add({ fps: 30, draw(t, dt, moving) { … } })`，回傳 `invalidate()` 和 `stop()`。分頁看不到時會停；玩家關掉動態效果時 `moving` 是 `false` |
+| `isCut()` | 現在是開場、讀檔或回上一步，不要播過場 |
+| `child()` `dispose()` | 開一份可以單獨收掉的工具、把它收掉 |
+
+## 時鐘
+
+`E.clock` 和劇本裡的 `clock` 一樣：
+
+| 欄位 | 內容 |
+|---|---|
+| `day` | 第幾天 |
+| `h` `m` | 幾點、幾分 |
+| `text` | `08:15` |
+| `phase` | 清晨、白天、黃昏、夜晚 |
+| `minutes` | 今天過了幾分鐘 |
+| `total` | 從第 1 天 00:00 起算的分鐘數 |
+| `between('20:00', '02:00')` | 現在在不在這段時間裡，可以跨午夜 |
+
+## 存檔
+
+`Mise.saves`。格子的名字是 `slot-1`、`slot-2`……（手動）和 `auto-0`、`auto-1`……（自動）。
+
+| 寫法 | 作用 |
+|---|---|
+| `await saves.write('slot-1', { 備註: '決戰前' })` | 存檔。第二個可以不寫，寫了會一起存，`list()` 看得到 |
+| `await saves.auto()` | 存一份自動存檔，輪流蓋掉最舊的 |
+| `await saves.read('slot-1')` | 讀檔 |
+| `await saves.remove('slot-1')` | 刪掉 |
+| `await saves.list()` | 全部存檔的摘要：`slot` `when` `place` `clock` `turn` `version`，加上自己存的備註 |
+| `saves.export()` | 目前進度變成一段文字 |
+| `saves.import(文字)` | 讀進一段文字。裡面的 HTML 會先清洗；`saves.import(文字, { trusted: true })` 不清洗，只能用在自己剛匯出的 |
+| `saves.pack()` `saves.apply(存檔)` | 和上面兩個一樣，但用物件，不是文字 |
+| `saves.slots` `saves.autos` | 手動有幾格、自動留幾份 |
+| `(await saves.ready).kind` | 存在哪：`indexeddb` `localstorage`，或 `memory`（這個瀏覽器不讓存，關掉就沒了） |
+
+常用的組合：
+
+```js
+const list = await Mise.saves.list();
+const 有沒有 = list.some((save) => save.slot === 'slot-1');
+const 最新的 = list.sort((a, b) => b.when - a.when)[0];
+const 自動有幾份 = list.filter((save) => save.slot.startsWith('auto')).length;
+```
+
+## 玩家設定
+
+`settings.get('size')`、`settings.set('size', 1.2)`。改了會立刻生效並記住，跟存檔分開。
+
+| 名稱 | 內容 |
+|---|---|
+| `size` | 文字大小，1 是原本 |
+| `motion` | `full` 或 `off` |
+| `volume.master` `volume.bgm` `volume.ambient` `volume.sfx` | 音量，0 到 1 |
+
+也可以存自己的東西，名稱不要跟上面重複。改了會發出 `settings` 事件。
+
+## 從 `mise-engine` 匯入
+
+| 名稱 | 作用 |
+|---|---|
+| `defineGame` | 原樣回傳，只是讓編輯器提示欄位 |
+| `make('div', 'class', '文字')` | 建一個 HTML 元素 |
+| `escapeHtml(字)` | 把 `<` `>` 之類的跳脫 |
+| `stat({ min: 0 })` | 標記成有規則的數值。寫在 `stats` 裡的不用自己加 |
+| `boot(定義, { target })` | 開機。打包工具會自動呼叫，要嵌進別的網頁才會用到 |
+| `Engine` `Saves` | 引擎本體，寫測試時可以不開網頁直接用 |
+
+玩家裝的模組檔不能 `import`，改用 `Mise.mod()`、`Mise.make()`、`Mise.escapeHtml()`、`Mise.stat()`。

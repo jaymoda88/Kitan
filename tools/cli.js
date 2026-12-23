@@ -29,6 +29,10 @@ const commands = {
     await cp(path.join(ENGINE, 'tools/template'), target, { recursive: true });
     await mkdir(path.join(target, 'assets'), { recursive: true });
     await writeFile(path.join(target, 'mise.json'), `${JSON.stringify({ title: path.basename(target) }, null, 2)}\n`);
+    // 讓編輯器認得 mise-engine，打字時會提示有哪些欄位。
+    const types = path.relative(target, path.join(ENGINE, 'src/index.d.ts')).split(path.sep).join('/');
+    const editor = { compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler', paths: { 'mise-engine': [types.startsWith('.') ? types : `./${types}`] } }, exclude: ['dist', 'node_modules'] };
+    await writeFile(path.join(target, 'jsconfig.json'), `${JSON.stringify(editor, null, 2)}\n`);
     console.log(`已建立 ${target}`);
   },
 
@@ -42,7 +46,9 @@ const commands = {
     const total = await assetSize(project);
     // 素材小就塞進單一檔案，方便傳；太大就分開放，開啟才快。
     const inline = flags.inline ? true : flags.folder ? false : (project.config.inline ?? total <= INLINE_LIMIT);
-    const html = toHtml(project, await bundle(project, { inline }));
+    const built = await bundle(project, { inline });
+    for (const note of built.notes) console.log(`・ ${note}`);
+    const html = toHtml(project, built);
     const out = path.join(project.root, 'dist');
     await rm(out, { recursive: true, force: true });
     await mkdir(out, { recursive: true });

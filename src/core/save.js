@@ -1,6 +1,7 @@
 /**
  * 存檔：存在 IndexedDB，沒有 localStorage 的 5 MB 天花板，寫入也不卡畫面。
- * 存檔檔案是純資料。匯入時會清洗 HTML，不會執行檔案裡的任何程式碼。
+ * 存檔檔案是純資料。從檔案匯入時會清洗 HTML，不會執行檔案裡的任何程式碼；
+ * 自己存進瀏覽器的不用洗，讀回來和存進去一模一樣。
  */
 
 import { cleanHtml, cleanStrings } from './sanitize.js';
@@ -98,8 +99,11 @@ export class Saves {
     };
   }
 
-  /** 套用一份存檔。任何一步失敗，目前的遊戲都不會被動到。 */
-  apply(save) {
+  /**
+   * 套用一份存檔。任何一步失敗，目前的遊戲都不會被動到。
+   * trusted：這份是遊戲自己存的，內文不用清洗。來路不明的一律不要傳。
+   */
+  apply(save, { trusted = false } = {}) {
     if (kind(save) !== 'object' || save.format !== FORMAT || kind(save.state) !== 'object') {
       throw new Error('這不是這個引擎的存檔。');
     }
@@ -121,11 +125,8 @@ export class Saves {
     }
     state._log ??= [];
     if (state._log.some((entry) => kind(entry) !== 'object')) throw new Error('存檔內容壞了：文字紀錄讀不出來。');
-    state._log = state._log.map((entry) => ({
-      ...entry,
-      html: cleanHtml(String(entry.html ?? '')),
-      ...(entry.label ? { label: cleanHtml(String(entry.label)) } : {}),
-    }));
+    const text = (html) => (trusted ? String(html) : cleanHtml(String(html)));
+    state._log = state._log.map((entry) => ({ ...entry, html: text(entry.html ?? ''), ...(entry.label ? { label: text(entry.label) } : {}) }));
 
     const restore = this.E.store.replace(state, fresh, Array.isArray(save.gone) ? save.gone : []);
     this.E.deltas.clear();
@@ -168,7 +169,7 @@ export class Saves {
   async read(slot) {
     const save = await (await this.ready).get(slot);
     if (!save) throw new Error('這一格是空的。');
-    this.apply(save);
+    this.apply(save, { trusted: true });
   }
 
   async remove(slot) {
@@ -187,7 +188,8 @@ export class Saves {
     return JSON.stringify(this.pack());
   }
 
-  import(text) {
+  /** 匯入別人給的存檔。trusted 只給自己剛匯出的用，例如重新整理前先留著的那一份。 */
+  import(text, { trusted = false } = {}) {
     let save;
     try {
       // __proto__ 之類的鍵一律丟掉，避免存檔汙染物件原型。
@@ -195,7 +197,7 @@ export class Saves {
     } catch {
       throw new Error('檔案讀不出來，可能不是存檔或已經損壞。');
     }
-    cleanStrings(save?.state);
-    this.apply(save);
+    if (!trusted) cleanStrings(save?.state);
+    this.apply(save, { trusted });
   }
 }

@@ -303,6 +303,11 @@ export class Store {
     }
   }
 
+  /** 現在是不是只准讀。 */
+  get locked() {
+    return this.#locks > 0;
+  }
+
   /** 宣告頂層欄位（已存在就不動）。 */
   declare(defaults) {
     for (const key of Object.keys(defaults)) this.#declared.add(key);
@@ -463,8 +468,9 @@ export class Store {
     return true;
   }
 
+  /** 可以退幾步。關掉「回上一步」時，留著備用的那一步不算。 */
   get steps() {
-    return this.#frames.length;
+    return Math.min(this.#frames.length, this.depth);
   }
 
   /** 最近一步改了多少個欄位（除錯與測試用）。 */

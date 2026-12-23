@@ -7,6 +7,11 @@
  *   menu  純函式，只列出目前有哪些選項；狀態一變就能安全重算。
  */
 
+import { HtmlFlow, hidesBlock, onlyMedia, onlyOpening, tokenize } from './html-flow.js';
+import { unescapeHtml } from './output.js';
+import { candidates } from './sanitize.js';
+import { blank, find, matchBrace, skipRegex, skipString, splitText, splitTop } from './scan.js';
+
 export class CompileError extends Error {
   constructor(message, file, line) {
     super(`${file}:${line}  ${message}`);
@@ -23,62 +28,16 @@ export const HELPERS = ['random', 'chance', 'either', 'visited', 'clock', 'npc',
 const HEADER = /^::\s*(.+?)\s*(?:\[([^\]]*)\])?\s*$/;
 const CHOICE = /^([+*])\s+(.+)$/;
 const IDENT = /[\p{ID_Start}$_][\p{ID_Continue}$]*/uy;
-const BLOCK_HTML = /^<(?:div|figure|img|table|ul|ol|section|aside|hr|h[1-6]|blockquote|video|canvas|details|pre|p)\b/i;
+const SAY = /^\[(?!\[)([^\]\s]+)(?:\s+([^\]]+))?\]\s*(.+)$/s;
+/** 值是網址的屬性。用到變數時，印出前要檢查。 */
+const URL_ATTRS = new Set(['href', 'src', 'poster', 'action', 'formaction', 'data', 'xlink:href']);
+const NEWLINE = 'o.w("\\n");';
+const BREAK = 'o.w("<br>");';
 const str = JSON.stringify;
 
 // ---------------------------------------------------------------------------
 // 表達式：$名稱 → S.名稱（遊戲狀態），_名稱 → T.名稱（本段落暫存）
 // ---------------------------------------------------------------------------
-
-/** 從 code[i] 的引號開始，回傳字串結束後的位置。樣板字串裡的 ${…} 會整段跳過。 */
-function skipString(code, i) {
-  const quote = code[i++];
-  while (i < code.length && code[i] !== quote) {
-    if (code[i] === '\\') i += 2;
-    else if (quote === '`' && code[i] === '$' && code[i + 1] === '{') {
-      const end = matchBrace(code, i + 1);
-      if (end < 0) return code.length + 1;
-      i = end + 1;
-    } else i++;
-  }
-  return i + 1;
-}
-
-const BEFORE_REGEX = new Set(['return', 'typeof', 'case', 'in', 'of', 'void', 'delete', 'else', 'do', 'new', 'instanceof']);
-
-/** 斜線可能是除號，也可能是正規表示式的開頭，要看前面是什麼。是的話回傳它結束後的位置，不是就回傳 i。 */
-function skipRegex(code, i) {
-  const before = code.slice(0, i).trimEnd();
-  const word = /[\p{ID_Continue}$]+$/u.exec(before)?.[0];
-  if (word ? !BEFORE_REGEX.has(word) : /[)\]}"'`]$/.test(before)) return i;
-  let inClass = false;
-  for (let k = i + 1; k < code.length && code[k] !== '\n'; k++) {
-    if (code[k] === '\\') k++;
-    else if (code[k] === '[') inClass = true;
-    else if (code[k] === ']') inClass = false;
-    else if (code[k] === '/' && !inClass) return k + 1 + /^[a-z]*/.exec(code.slice(k + 1))[0].length;
-  }
-  return i;
-}
-
-/** code[i] 如果是字串、樣板或正規表示式的開頭，回傳結束後的位置；不是就回傳 i。 */
-function skipLiteral(code, i) {
-  const c = code[i];
-  if (c === '"' || c === "'" || c === '`') return skipString(code, i);
-  if (c === '/' && !'/*'.includes(code[i + 1] ?? '*')) return skipRegex(code, i);
-  return i;
-}
-
-/** 把字串和正規表示式挖空，只看剩下的程式長什麼樣子。 */
-function blank(code) {
-  let out = '';
-  for (let i = 0; i < code.length; ) {
-    const end = skipLiteral(code, i);
-    out += end > i ? '""' : code[i];
-    i = end > i ? end : i + 1;
-  }
-  return out;
-}
 
 function rewrite(code, scope, vars) {
   let out = '';
@@ -138,59 +97,6 @@ function rewrite(code, scope, vars) {
     }
   }
   return out;
-}
-
-/** text[open] 是 '{'，回傳對應 '}' 的位置；會略過字串。找不到回傳 -1。 */
-function matchBrace(text, open) {
-  const closing = /^\{\/[a-z]+\s*\}/.exec(text.slice(open, open + 12)); // {/if} 的斜線不是正規表示式
-  if (closing) return open + closing[0].length - 1;
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    const c = text[i];
-    const end = skipLiteral(text, i);
-    if (end > i) i = end - 1;
-    else if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return i;
-  }
-  return -1;
-}
-
-/** 切開給人看的文字：引號、括號都只是普通字元，只有 {表達式} 和 \\ 跳脫要略過。 */
-function splitText(text, separator) {
-  const parts = [];
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '\\') i++;
-    else if (text[i] === '{') i = Math.max(i, matchBrace(text, i));
-    else if (text.startsWith(separator, i)) {
-      parts.push(text.slice(start, i));
-      i += separator.length - 1;
-      start = i + 1;
-    }
-  }
-  parts.push(text.slice(start));
-  return parts;
-}
-
-/** 切開程式碼：只認最外層的分隔字元，略過括號、字串與正規表示式裡的。 */
-function splitTop(text, separator) {
-  const parts = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    const end = skipLiteral(text, i);
-    if (end > i) i = end - 1;
-    else if ('([{'.includes(c)) depth++;
-    else if (')]}'.includes(c)) depth--;
-    else if (depth === 0 && text.startsWith(separator, i)) {
-      parts.push(text.slice(start, i));
-      i += separator.length - 1;
-      start = i + 1;
-    }
-  }
-  parts.push(text.slice(start));
-  return parts;
 }
 
 // ---------------------------------------------------------------------------
@@ -295,10 +201,10 @@ function parseDirective(cursor, name, rest, line, inChoice) {
       const branches = [{ test: rest, line, nodes: body('@elseif', '@else', '@end') }];
       for (;;) {
         const { text, line: at } = cursor.next();
-        const stop = /^@(elseif|else|end)\s*(.*)$/.exec(text.trim());
+        const stop = /^@(elseif|else|end)\s*(.*)$/.exec(text.trim().replace(/^@else\s+if\b/, '@elseif'));
         if (stop[1] === 'end') break;
         const isElse = stop[1] === 'else';
-        if (isElse && stop[2]) cursor.fail(`@else 後面不能接東西。要再加條件請寫 @elseif ${stop[2].replace(/^if\s+/, '')}`, at);
+        if (isElse && stop[2]) cursor.fail(`@else 後面不能接東西。要再加條件請寫 @elseif ${stop[2]}`, at);
         if (!isElse && !stop[2]) cursor.fail('@elseif 後面要有條件。', at);
         branches.push({ test: isElse ? null : stop[2], line: at, nodes: isElse ? body('@end') : body('@elseif', '@else', '@end') });
       }
@@ -417,8 +323,12 @@ function parseChoice(cursor, [, mark, head], raw, line) {
 const RANDOM = /\b(?:chance|random|either|Math\s*\.\s*random)\s*\(/;
 
 class Generator {
-  constructor(passage) {
+  /** partial：只編其中幾行來找錯，標籤沒關是正常的。 */
+  constructor(passage, partial = false) {
     this.passage = passage;
+    this.partial = partial;
+    this.flow = this.newFlow();
+    this.assets = []; // 內文用到的圖片與影片
     this.vars = new Map(); // 用到的狀態 → 第一次出現的行號
     this.links = [];
     this.lives = [];
@@ -427,11 +337,37 @@ class Generator {
     this.loops = 0;
     this.indexes = []; // 目前在哪幾層 @for 裡
     this.rolls = 0;
+    this.includes = 0;
     this.inMenu = false;
   }
 
   fail(message, line) {
     throw new CompileError(message, this.passage.file, line);
+  }
+
+  newFlow(holder) {
+    return new HtmlFlow((message, line) => this.fail(message, line), holder);
+  }
+
+  /** 另外算一份標籤有沒有關。給不接在內文裡的部分用：選項的結果、即時區塊。 */
+  isolated(where, holder, run) {
+    const outer = this.flow;
+    this.flow = this.newFlow(holder);
+    const code = run();
+    if (!this.partial) this.flow.settle(where);
+    this.flow = outer;
+    return code;
+  }
+
+  /** @live、@after 的外框要用什麼標籤。<table> 裡放 <div> 會被瀏覽器丟到外面。 */
+  holder(node) {
+    if (this.flow.stack.some((item) => item.name === 'svg')) return 'g';
+    const { name } = this.flow.container;
+    if (name === 'table') return 'tbody';
+    if (['thead', 'tbody', 'tfoot', 'tr', 'colgroup', 'select', 'optgroup', 'datalist'].includes(name)) {
+      this.fail(`@${node.type} 不能直接放在 <${name}> 裡面，瀏覽器會把它丟到外面。請把整個 <${name === 'select' || name === 'optgroup' ? 'select' : 'table'}> 放進 @${node.type}。`, node.line);
+    }
+    return 'div';
   }
 
   noting(line) {
@@ -468,13 +404,23 @@ class Generator {
     return this.inMenu ? `(T[${key}]??${expression})` : `(T[${key}]=${expression})`;
   }
 
+  /** 每個 @include 的記號；在迴圈裡時，每一圈各算一個。內文和選單用同一個。 */
+  includeKey(node) {
+    node.key ??= `@${this.includes++}`;
+    return [str(node.key), ...this.indexes.map((k) => `":"+${k}`)].join('+');
+  }
+
   /** 跳轉目標：一般文字就是段落名稱；{…} 則當成表達式。 */
   target(text, line, scope, kind = 'go') {
     const dynamic = /^\{(.+)\}$/s.exec(text);
     if (dynamic) return this.expr(dynamic[1], line, scope);
-    // @include 在內文和選單各走一遍，只記一次。
-    if (!this.links.some((link) => link.target === text && link.line === line && link.kind === kind)) this.links.push({ target: text, line, kind });
+    this.refer(text, line, kind);
     return str(text);
+  }
+
+  /** 記下「這一行連到哪一段」，給 mise check 對。@include 在內文和選單各走一遍，只記一次。 */
+  refer(target, line, kind = 'go') {
+    if (!this.links.some((link) => link.target === target && link.line === line && link.kind === kind)) this.links.push({ target, line, kind });
   }
 
   // ---- body ---------------------------------------------------------------
@@ -494,17 +440,26 @@ class Generator {
         return `${at}${code}\n;`;
       }
       case 'if':
-        return at + this.branches(node, scope, (nodes) => this.body(nodes, scope));
-      case 'for':
-        return at + this.loop(node, scope, (inner) => this.body(node.nodes, inner));
+        return at + this.bodyIf(node, scope);
+      case 'for': {
+        const base = this.flow.stack;
+        this.flow.stack = [...base];
+        const code = this.loop(node, scope, (inner) => this.body(node.nodes, inner));
+        if (!this.partial) this.flow.settle(' @for 的一圈結束', base);
+        this.flow.stack = base.filter((item) => this.flow.stack.includes(item));
+        return at + code;
+      }
       case 'goto':
         return `${at}return o.goto(${this.target(node.target, node.line, scope)});`;
       case 'include':
-        return `${at}o.include(${this.target(node.target, node.line, scope, 'include')});if(o.dest)return;`;
+        return `${at}o.include(${this.target(node.target, node.line, scope, 'include')},${this.includeKey(node)},{${scope.map((name) => `${str(name.slice(1))}:${name}`)}});if(o.dest)return;`;
       case 'after':
-        return `${at}o.w('<div class="m-after" style="--m-delay:${node.ms}ms">');${this.body(node.nodes, scope)}o.w('</div>');`;
-      case 'live':
-        return `${at}o.live(${this.live(this.body(node.nodes, []), scope, node.line)});`;
+        return this.after(node, scope);
+      case 'live': {
+        const tag = this.holder(node);
+        const code = this.isolated(' @live 結束', tag, () => this.body(node.nodes, []));
+        return `${at}o.live(${this.live(code, scope, node.line, tag)});`;
+      }
       case 'call':
         return at + this.call(node, scope);
       default:
@@ -512,10 +467,31 @@ class Generator {
     }
   }
 
-  live(code, scope, line, inline = false) {
+  /** 各條路打開、關掉的標籤可能不同，走完要併起來。 */
+  bodyIf(node, scope) {
+    const base = this.flow.stack;
+    const ends = [];
+    const code = this.branches(node, scope, (nodes) => {
+      this.flow.stack = [...base];
+      const inner = this.body(nodes, scope);
+      ends.push(this.flow.stack);
+      return inner;
+    });
+    if (node.branches.at(-1).test !== null) ends.push(base);
+    this.flow.merge(base, ends);
+    return code;
+  }
+
+  after(node, scope) {
+    const tag = this.holder(node);
+    const inner = this.isolated(' @after 結束', tag, () => this.body(node.nodes, scope));
+    return `o.line=${node.line};o.w('<${tag} class="m-after" style="--m-delay:${node.ms}ms">');${inner}o.w('</${tag}>');`;
+  }
+
+  live(code, scope, line, tag) {
     if (scope.length) this.fail('即時區塊不能放在 @for 裡面；請把 @for 搬進 @live。', line);
     this.lives.push(code);
-    return `${str(this.passage.name)},${this.lives.length - 1},${inline}`;
+    return `${str(this.passage.name)},${this.lives.length - 1},${str(tag)}`;
   }
 
   call(node, scope) {
@@ -573,7 +549,7 @@ class Generator {
           case 'group':
             return `m.group(${str(node.name)});`;
           case 'include':
-            return `m.include(${this.target(node.target, node.line, scope, 'include')});`;
+            return `m.include(${this.target(node.target, node.line, scope, 'include')},${this.includeKey(node)});`;
           case 'if':
             return hasMenu(node) ? `m.line=${node.line};${this.branches(node, scope, (inner) => this.menu(inner, scope))}` : '';
           case 'for':
@@ -602,7 +578,7 @@ class Generator {
     );
     const names = `const {${HELPERS}}=H;`;
     this.inMenu = false; // 選項的內容是按下去才跑一次，算內文
-    const run = this.body(node.nodes, scope);
+    const run = this.isolated('選項的內容結束', null, () => this.body(node.nodes, scope));
     this.inMenu = true;
     return (
       `m.line=${node.line};m.add({id:${id},line:${node.line},once:${node.once},label:${html({ text: node.label, line: node.line })},` +
@@ -634,38 +610,131 @@ class Generator {
 
   // ---- 行內文字 -------------------------------------------------------------
 
+  /**
+   * 連續幾行文字。平常包成一個 <p>，換行變成 <br>；碰到 <div>、<table> 這類標籤時，
+   * 由 HtmlFlow 決定哪裡要包、哪裡不能包。開頭是 [人名] 的行是台詞，自成一段。
+   */
   paragraph(node, scope) {
-    // 開頭是 [人名] 或 [人名 表情] 的行是台詞，自成一段。
+    const { flow } = this;
     let code = '';
-    let open = [];
-    const close = () => {
-      if (!open.length) return;
-      const raw = BLOCK_HTML.test(open[0].text);
-      let body = '';
-      let tag = null; // 上一行的 HTML 標籤還沒寫完
-      for (const [i, { text, line }] of open.entries()) {
-        if (i) body += raw || tag ? 'o.w("\\n");' : 'o.w("<br>");';
-        body += this.inline(text, line, scope, tag);
-        tag = this.tagLeft;
-      }
-      code += raw ? body : `o.w("<p>");${body}o.w("</p>");`;
-      open = [];
-    };
-    for (const entry of node.lines) {
-      const say = /^\[(?!\[)([^\]\s]+)(?:\s+([^\]]+))?\]\s*(.+)$/.exec(entry.text);
-      if (!say) {
-        open.push(entry);
+    let first = true;
+    for (const item of [flow.root, ...flow.stack]) item.filled = item.tight = false;
+
+    for (const { text, line } of wholeTags(node.lines)) {
+      const say = SAY.exec(text);
+      if (say && !flow.container.solid) {
+        code += `${this.endParagraph()}o.line=${line};o.say(${str(say[1])},${str(say[2] ?? null)},()=>{${this.inline(say[3], line, scope)}});`;
+        first = true;
         continue;
       }
-      close();
-      code += `o.line=${entry.line};o.say(${str(say[1])},${str(say[2] ?? null)},()=>{${this.inline(say[3], entry.line, scope)}});`;
+      const tokens = tokenize(text);
+      if (tokens.unfinished) this.fail(`「${tokens.unfinished}」被當成 HTML 標籤，後面卻一直沒有 >。要印出小於符號本身，請寫 \\<。`, line);
+      const media = onlyMedia(tokens);
+      const wrapper = onlyOpening(tokens) && !flow.paragraph;
+      const thisLine = {}; // 記號：在這一行打開的標籤，裡面的文字不分段
+      const ifs = []; // 句子裡的 {if}、{fx}
+      let gap = !first; // 上一行的換行還沒印
+      let from = null; // 還沒印出來的文字從哪裡開始
+      let started = false;
+      first = false;
+      const write = (start, end) => {
+        code += this.inline(text.slice(start, end), line + lineBreaks(text, start), scope);
+      };
+      const flush = (end) => {
+        if (from === null) return;
+        if (!started && gap) code += NEWLINE;
+        if (!started) gap = false;
+        write(from, end);
+        from = null;
+        started = false;
+      };
+
+      for (const [k, token] of tokens.entries()) {
+        const { type } = token;
+        const at = line + lineBreaks(text, token.from);
+        if (type === 'close' && flow.find(token.name)?.asleep) {
+          flush(token.from); // 上一段結束時已經替它關好了
+          flow.close(token);
+          continue;
+        }
+        if (!ifs.length && (flow.isBlock(token) || (wrapper && type === 'open'))) {
+          flush(token.from);
+          code += this.endParagraph();
+          if (gap) code += NEWLINE;
+          gap = false;
+          if (type === 'open') {
+            write(token.from, token.to);
+            const item = flow.open(token, at, text.slice(token.from, token.to), wrapper);
+            if (item) item.opened = thisLine;
+          } else if (flow.close(token) || token.name !== 'p') write(token.from, token.to);
+          flow.container.filled = false;
+          continue;
+        }
+        from ??= token.from;
+        if (type === 'space' || type === 'comment') continue;
+        if (!started) {
+          started = true;
+          const nested = hidesBlock(tokens, k);
+          if (nested) code += this.endParagraph();
+          const box = flow.container;
+          if (box.opened === thisLine) box.tight = true;
+          const loose = nested || (media && !box.auto); // 不包 <p>，也不用 <br> 接
+          if (!loose && !box.auto && !box.solid && !box.tight) code += (gap ? NEWLINE : '') + this.startParagraph(scope);
+          else if (gap) code += !loose && flow.breaks && box.filled ? BREAK : NEWLINE;
+          if (!loose) flow.container.filled = true;
+          gap = false;
+        }
+        if (type === 'open') flow.open(token, at, text.slice(token.from, token.to), media && !flow.paragraph);
+        else if (type === 'close') flow.close(token);
+        else if (type === 'code') this.follow(token.source, ifs);
+      }
+      if (started) flow.container.filled = true;
+      flush(text.length);
     }
-    close();
-    return code;
+    return code + this.endParagraph();
   }
 
-  /** tag 是上一行沒寫完的 HTML 標籤（null 代表沒有）；這一行結束時還沒寫完就留在 this.tagLeft。 */
-  inline(text, line, scope, tag = null) {
+  /** 跟著句子裡的 {if} 走：每一條路都從同樣的標籤開始，走完併起來。 */
+  follow(source, ifs) {
+    const { flow } = this;
+    const top = ifs.at(-1);
+    if (/^(?:if|fx)\s/.test(source)) {
+      ifs.push({ base: flow.stack, ends: [], isIf: source.startsWith('if'), hasElse: false });
+      flow.stack = [...flow.stack];
+    } else if (/^else\b|^elseif\b/.test(source) && top?.isIf) {
+      top.ends.push(flow.stack);
+      top.hasElse ||= source === 'else';
+      flow.stack = [...top.base];
+    } else if ((source === '/if' || source === '/fx') && top) {
+      ifs.pop();
+      if (!top.isIf) return;
+      flow.merge(top.base, top.hasElse ? [...top.ends, flow.stack] : [...top.ends, flow.stack, top.base]);
+    }
+  }
+
+  startParagraph(scope) {
+    const { flow } = this;
+    const asleep = flow.stack.filter((item) => item.asleep);
+    for (const item of asleep) item.asleep = false;
+    flow.stack = [...flow.stack.filter((item) => !asleep.includes(item)), { name: 'p', auto: true }, ...asleep];
+    return `o.w("<p>");${asleep.map((item) => this.inline(item.source, item.line, scope)).join('')}`;
+  }
+
+  /** 關掉自動加的 <p>。裡面還沒關的 <b>、<span> 先關起來，下一段再接著開。 */
+  endParagraph() {
+    const { flow } = this;
+    const at = flow.stack.findIndex((item) => item.auto);
+    if (at < 0) return '';
+    const inside = flow.stack.slice(at + 1);
+    if (inside.some((item) => item.solid)) return ''; // <select> 之類的還沒關，這一段還沒完
+    for (const item of inside) item.asleep = true;
+    flow.stack = [...flow.stack.slice(0, at), ...inside];
+    return `o.w(${str(`${inside.map((item) => `</${item.name}>`).reverse().join('')}</p>`)});`;
+  }
+
+  /** 一小段文字：處理 {…}、[[連結]]、*強調*，HTML 標籤原樣帶過。 */
+  inline(source, line, scope) {
+    const text = pictures(source);
     const code = [`o.line=${line};`];
     const stack = [];
     let buffer = '';
@@ -675,22 +744,42 @@ class Generator {
     };
     const marks = { '**': 'strong', '*': 'em' };
     const openMarks = new Set();
+    /** 目前在哪個 HTML 標籤裡：quote 是屬性值的引號，url 表示這個值要檢查網址。 */
+    let tag = null;
+    const endValue = () => {
+      if (tag.url) {
+        flush();
+        code.push('o.url();');
+      }
+      if (tag.quote === ' ') buffer += '"';
+      tag.quote = null;
+      tag.url = false;
+    };
 
     for (let i = 0; i < text.length; ) {
       const c = text[i];
       if (tag) {
-        // HTML 標籤原樣帶過，但屬性裡的 {表達式} 仍然有效。引號裡的 > 不算結束。
+        // 標籤原樣帶過，但屬性裡的 {表達式} 仍然有效。引號裡的 > 不算結束。
         if (c === '{') {
           const end = matchBrace(text, i);
           if (end < 0) this.fail('有 { 沒有對應的 }。', line);
           flush();
-          code.push(`o.v(${this.expr(text.slice(i + 1, end), line, scope)});`);
+          code.push(`o.v(${this.expr(text.slice(i + 1, end), line + lineBreaks(text, i), scope)});`);
           i = end + 1;
           continue;
         }
-        if (tag.quote) tag.quote = c === tag.quote ? null : tag.quote;
-        else if ((c === '"' || c === "'") && text[i - 1] === '=') tag.quote = c;
-        else if (c === '>') tag = null;
+        if (tag.quote === ' ' ? /[\s>]/.test(c) : tag.quote === c) {
+          const quoted = tag.quote !== ' ';
+          endValue();
+          if (!quoted) continue;
+        } else if (!tag.quote && c === '=') {
+          i = this.attribute(text, i, line, tag, (part) => (buffer += part));
+          if (tag.url) {
+            flush();
+            code.push('o.from=o.html.length;');
+          }
+          continue;
+        } else if (!tag.quote && c === '>') tag = null;
         buffer += c;
         i++;
       } else if (c === '\\' && i + 1 < text.length) {
@@ -709,8 +798,8 @@ class Generator {
         flush();
         code.push(`o.link(${this.target(target, line, scope)},()=>{${this.inline(label, line, scope)}});`);
         i = end + 2;
-      } else if (c === '<' && /[a-z/]/i.test(text[i + 1] ?? '')) {
-        tag = { quote: null };
+      } else if (/^<\/?[a-z]/i.test(text.slice(i, i + 3))) {
+        tag = { name: /^<\/?([\w:-]+)/.exec(text.slice(i))[1].toLowerCase(), quote: null, url: false };
         buffer += c;
         i++;
       } else if (c === '*') {
@@ -727,10 +816,41 @@ class Generator {
         i++;
       }
     }
+    if (tag) this.fail(`「<${tag.name}」被當成 HTML 標籤，後面卻一直沒有 >。要印出小於符號本身，請寫 \\<。`, line);
     flush();
     if (stack.length) this.fail(`{${stack.at(-1)}} 沒有對應的 {/${stack.at(-1).replace('else', 'if')}}。`, line);
-    this.tagLeft = tag;
     return code.join('');
+  }
+
+  /**
+   * text[i] 是屬性的 =。印出等號和開頭的引號，回傳值開始的位置。
+   * 沒加引號的值用到變數時補上引號，不然值裡的空白會變成別的屬性。
+   */
+  attribute(text, i, line, tag, write) {
+    const name = /([^\s"'<>/=]+)\s*$/.exec(text.slice(0, i))?.[1].toLowerCase();
+    const space = /^=\s*/.exec(text.slice(i))[0];
+    write(space);
+    i += space.length;
+    const quoted = text[i] === '"' || text[i] === "'";
+    const start = quoted ? i + 1 : i;
+    const end = find(text, start, quoted ? text[i] : /[\s>]/);
+    const value = text.slice(start, end);
+    const dynamic = value.includes('{');
+    if (quoted) {
+      tag.quote = text[i];
+      write(text[i]);
+    } else if (dynamic) {
+      tag.quote = ' ';
+      write('"');
+    }
+    tag.url = dynamic && URL_ATTRS.has(name);
+    if (name === 'data-goto' && !dynamic) this.refer(unescapeHtml(value), line + lineBreaks(text, i));
+    if (['img', 'video', 'audio', 'source', 'track', 'image'].includes(tag.name)) {
+      const at = line + lineBreaks(text, i);
+      if (name === 'src' || name === 'poster' || (tag.name === 'image' && name.endsWith('href'))) this.assets.push({ path: value, line: at });
+      if (name === 'srcset' && !dynamic) for (const [path] of candidates(value)) this.assets.push({ path, line: at });
+    }
+    return start;
   }
 
   tag(source, line, scope, stack) {
@@ -742,8 +862,8 @@ class Generator {
       stack.push('if');
       return `if${this.condition(match[1], line, scope)}{`;
     }
-    if (/^else\s*if\b/.test(source) && !/^elseif\s/.test(source)) this.fail('要再加條件請寫 {elseif 條件}。', line);
-    if ((match = /^elseif\s+(.+)$/s.exec(source))) {
+    if (/^else\s*if$/.test(source)) this.fail('{elseif} 後面要有條件。', line);
+    if ((match = /^else\s*if\s+(.+)$/s.exec(source))) {
       if (stack.at(-1) === 'else') this.fail('{elseif} 要寫在 {else} 前面。', line);
       if (stack.at(-1) !== 'if') this.fail('{elseif} 前面沒有 {if}。', line);
       return `}else if${this.condition(match[1], line, scope)}{`;
@@ -768,7 +888,7 @@ class Generator {
       return 'o.w("</span>");';
     }
     if ((match = /^live:\s*(.+)$/s.exec(source))) {
-      return `o.live(${this.live(`o.v(${this.expr(match[1], line, scope)});`, scope, line, true)});`;
+      return `o.live(${this.live(`o.v(${this.expr(match[1], line, scope)});`, scope, line, 'span')});`;
     }
     if ((match = /^html:\s*(.+)$/s.exec(source))) return `o.w(String(${this.expr(match[1], line, scope)}));`;
     return `o.v(${this.expr(source, line, scope)});`;
@@ -795,6 +915,39 @@ function hasMark(text, from, mark) {
     }
   }
   return false;
+}
+
+const lineBreaks = (text, end) => text.slice(0, end).split('\n').length - 1;
+
+/** HTML 標籤可以跨行寫：把還沒寫完的行跟下一行接起來。行數不變，報錯時行號才對。 */
+function wholeTags(lines) {
+  const whole = [];
+  for (const { text: source, line } of lines) {
+    const last = whole.at(-1);
+    const text = pictures(source);
+    if (last && tokenize(last.text).unfinished) last.text += '\n'.repeat(line - last.line - lineBreaks(last.text)) + text;
+    else whole.push({ text, line });
+  }
+  return whole;
+}
+
+/** ![說明](圖片) → <img>。說明和路徑裡都可以用 {表達式}。 */
+function pictures(text) {
+  if (!text.includes('![')) return text;
+  let out = '';
+  for (let i = 0; i < text.length; ) {
+    const middle = text.startsWith('![', i) && text[i + 2] !== '[' ? find(text, i + 2, ']') : text.length;
+    const end = text[middle + 1] === '(' ? find(text, middle + 2, ')') : text.length;
+    if (end < text.length) {
+      const quote = (part) => splitText(part, '"').join('&quot;');
+      out += `<img src="${quote(text.slice(middle + 2, end).trim())}" alt="${quote(text.slice(i + 2, middle))}">`;
+      i = end + 1;
+    } else if (text[i] === '\\') {
+      out += text.slice(i, i + 2);
+      i += 2;
+    } else out += text[i++];
+  }
+  return out;
 }
 
 /** 用執行時同樣的嚴格模式檢查語法。沒問題回傳 null。 */
@@ -844,7 +997,7 @@ function compilePassage(passage) {
 function culprit(passage, nodes, wrap = (list) => list) {
   for (const [i, node] of nodes.entries()) {
     const before = nodes.slice(0, i);
-    if (!syntaxError(`return ${generate(passage, wrap([...before, node])).code}`)) continue;
+    if (!syntaxError(`return ${generate(passage, wrap([...before, node]), true).code}`)) continue;
     if (node.nodes) return culprit(passage, node.nodes, (list) => wrap([...before, { ...node, nodes: list }])) ?? node.line;
     for (const [k, branch] of (node.branches ?? []).entries()) {
       const swap = (list) => wrap([...before, { ...node, branches: [...node.branches.slice(0, k), { ...branch, nodes: list }] }]);
@@ -856,10 +1009,11 @@ function culprit(passage, nodes, wrap = (list) => list) {
   return null;
 }
 
-function generate(passage, nodes) {
-  const g = new Generator(passage);
+/** partial：只拿其中幾行來找錯，不檢查標籤有沒有關。 */
+function generate(passage, nodes, partial = false) {
+  const g = new Generator(passage, partial);
   const names = `const {${HELPERS}}=H;`;
-  const body = g.body(nodes, []);
+  const body = g.isolated('這一段結束', null, () => g.body(nodes, []));
   g.inMenu = true;
   const menu = g.menu(nodes, []);
   const lives = g.lives.map((code) => `(E,S,T,H,o)=>{${names}{${code}}}`);
@@ -867,7 +1021,7 @@ function generate(passage, nodes) {
     `{name:${str(passage.name)},tags:${str(passage.tags)},file:${str(passage.file)},line:${passage.line},` +
     `body(E,S,T,H,o){${names}{${body}}},menu(E,S,T,H,m){${names}{${menu}}},lives:[${lives}]}`;
   const { name, tags, file, line } = passage;
-  return { code, name, tags, file, line, links: g.links, vars: [...g.vars].map(([id, at]) => ({ name: id, line: at })), calls: g.calls };
+  return { code, name, tags, file, line, links: g.links, vars: [...g.vars].map(([id, at]) => ({ name: id, line: at })), calls: g.calls, assets: g.assets };
 }
 
 /** 編譯整個檔案。回傳 { code, passages }；code 是一個 JS 陣列字面值。 */
