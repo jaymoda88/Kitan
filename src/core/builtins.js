@@ -1,0 +1,92 @@
+/** 內建的劇本指令。寫法和外掛完全相同，不喜歡就用同名指令蓋掉。 */
+
+export const builtins = {
+  directives: {
+    /** @scene 大廳 */
+    scene(o, [id]) {
+      if (id !== 'none' && !this.scenes.has(id)) throw new Error(this.unknown('場景', id, this.scenes.keys()));
+      const next = id === 'none' ? null : id;
+      if (this.S._scene === next) return;
+      this.S._scene = next;
+      this.S._cast = {}; // 換場景後，臨時指定的站位就不算數了。
+    },
+
+    /** @cast 顏 spot=吧檯 act=擦吧檯 mark=! ／ @cast 顏 out ／ @cast 顏 auto */
+    cast(o, [id, mode], named) {
+      if (!this.npcs.has(id)) throw new Error(this.unknown('NPC', id, this.npcs.keys()));
+      if (mode === 'auto') delete this.S._cast[id];
+      else if (mode === 'out') this.S._cast[id] = { out: true };
+      else {
+        const { spot, act, mark, label } = named;
+        const now = this.whereabouts(id);
+        const here = now?.at === this.S._scene ? now : null;
+        const next = { spot: spot ?? here?.spot ?? null, act: act ?? here?.act ?? 'idle' };
+        if (mark) next.mark = mark;
+        if (label) next.label = label;
+        this.S._cast[id] = next;
+      }
+    },
+
+    /** @look 微笑 ／ @look mouth=open ／ @look reset */
+    look(o, [preset], named) {
+      const looks = this.actors.get(this.S._actor)?.looks ?? {};
+      if (preset === 'reset') this.S._look = {};
+      else if (preset) {
+        if (!looks[preset]) throw new Error(this.unknown('表情組合', preset, Object.keys(looks)));
+        this.S._look = { ...looks[preset] };
+      }
+      Object.assign(this.S._look, named);
+    },
+
+    /** @actor 顏：右側換成另一個角色的立繪 */
+    actor(o, [id]) {
+      if (!this.actors.has(id)) throw new Error(this.unknown('立繪', id, this.actors.keys()));
+      this.S._actor = id;
+      this.S._look = {};
+    },
+
+    /** @advance 30：時間前進 30 分鐘 */
+    advance(o, [minutes]) {
+      this.advance(Number(minutes));
+    },
+
+    /** @restart：這一步結束後從頭開始 */
+    restart() {
+      this.again = true;
+    },
+
+    /** @mount 元件名 key=value …：把登記在 mounts 的元件放進文字裡 */
+    mount(o, [name], named) {
+      if (!this.mounts.has(name)) throw new Error(this.unknown('元件', name, this.mounts.keys()));
+      o.mount(name, named);
+    },
+
+    /** @emote 顏 !：頭上冒一下符號（不存檔） */
+    emote(o, [id, mark = '!']) {
+      this.emit('emote', { id, mark });
+    },
+
+    /** @effect shake：整個舞台的瞬間效果（不存檔） */
+    effect(o, [name, target = 'app'], named) {
+      this.emit('effect', { name, target, ...named });
+    },
+
+    /** @bgm 檔案 volume=0.5 ／ @bgm stop；@ambient 同理 */
+    bgm(o, args, named) {
+      loop.call(this, 'bgm', args, named);
+    },
+    ambient(o, args, named) {
+      loop.call(this, 'ambient', args, named);
+    },
+
+    /** @sfx 檔案 volume=0.8 */
+    sfx(o, [src], named) {
+      this.emit('sfx', { src, volume: named.volume ?? 1 });
+    },
+  },
+};
+
+function loop(channel, [src], { volume = 1 }) {
+  if (src === 'stop') delete this.S._audio[channel];
+  else this.S._audio[channel] = { src, volume };
+}

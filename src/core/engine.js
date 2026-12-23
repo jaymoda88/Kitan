@@ -1,0 +1,491 @@
+import { Store, nearest, stat, isStat } from './store.js';
+import { Output, escapeHtml } from './output.js';
+import { dice, hash, step } from './random.js';
+import { DAY, PHASES, duration, parseTime, readClock } from './clock.js';
+import { compileNow } from './lang.js';
+import { builtins } from './builtins.js';
+
+/** 引擎自己用的狀態，一律以底線開頭，跟著存檔走。 */
+const INTERNAL = {
+  _passage: null, // 目前段落
+  _visits: {}, // 段落 → 進入次數
+  _once: {}, // 用掉的一次性選項
+  _turn: 0,
+  _time: 0,
+  _rng: 0,
+  _local: {}, // 劇本裡的 _變數，換段落就清空
+  _log: [], // 文字區目前顯示的內容
+  _scene: null,
+  _cast: {}, // 劇本臨時指定的 NPC 位置與動作
+  _actor: null, // 右側顯示哪一個角色
+  _look: {}, // 立繪目前的差分
+  _audio: {}, // 持續播放的聲音
+};
+
+const LOG_LIMIT = 80;
+const HOP_LIMIT = 40;
+
+/** 遊戲定義、外掛、模組都是同一種形狀，差別只在誰先誰後；後面的蓋掉前面的。 */
+export class Engine {
+  constructor(definition, { plugins = [], mods = [], dev = false } = {}) {
+    this.dev = dev;
+    this.config = { flow: 'page', undo: 50, strict: true, autosave: 1, clock: null, strings: {} };
+    this.passages = new Map();
+    this.actions = new Map();
+    this.npcs = new Map();
+    this.scenes = new Map();
+    this.actors = new Map();
+    this.directives = new Map();
+    this.panels = new Map();
+    this.mounts = new Map();
+    this.sceneFx = new Map();
+    this.textFx = new Map();
+    this.assets = new Map();
+    /** 選單以外的操作（例如面板按鈕），給 mise check 的亂走測試用。 */
+    this.probes = new Map();
+    this.migrations = new Map();
+    this.schema = {};
+    this.defaults = structuredClone(INTERNAL);
+    this.fn = {};
+    this.warnings = [];
+    /** 這一步裡有規則的數值變了多少，給畫面做浮動提示。 */
+    this.deltas = new Map();
+    this.busy = false;
+    /** @restart 設的旗標：這一步結束後重新開始。 */
+    this.again = false;
+
+    this.#hooks = new Map();
+    const setups = [];
+    for (const part of [builtins, ...plugins, definition, ...mods]) this.#install(part, setups);
+
+    this.store = new Store({ schema: this.schema, strict: this.config.strict, depth: this.config.undo });
+    this.store.onStat = (id, value, old, rule) => {
+      if (typeof value === 'number') this.deltas.set(id, { rule, change: (this.deltas.get(id)?.change ?? 0) + value - (old ?? 0) });
+    };
+    this.S = this.store.state;
+    this.H = this.#helpers(() => this.roll());
+    this.store.declare(this.initialState());
+    for (const setup of setups) setup(this);
+  }
+
+  #hooks;
+
+  // ---- 註冊 -------------------------------------------------------------
+
+  #install(part, setups) {
+    if (typeof part === 'function') part = part(this);
+    if (!part) return;
+    for (const plugin of part.plugins ?? []) this.#install(plugin, setups);
+    for (const key of ['id', 'title', 'version', 'start', 'flow', 'undo', 'strict', 'autosave', 'clock', 'layout', 'groups']) {
+      if (part[key] !== undefined) this.config[key] = part[key];
+    }
+    Object.assign(this.config.strings, part.strings);
+
+    for (const [id, def] of Object.entries(part.stats ?? {})) {
+      this.schema[id] = stat({ ...this.schema[id], ...def, id, label: def.label ?? this.schema[id]?.label ?? id });
+      if (!def.computed) this.defaults[id] = def.start ?? def.min ?? 0;
+    }
+    if (part.shape) mergeShape(this.schema, part.shape, []);
+    const state = typeof part.state === 'function' ? part.state() : part.state;
+    for (const [key, value] of Object.entries(state ?? {})) {
+      if (key.startsWith('_')) throw new Error(`狀態「${key}」不能用底線開頭，那是引擎保留的。`);
+      const have = this.defaults[key];
+      const mergeable = have && value && typeof have === 'object' && !Array.isArray(have) && !Array.isArray(value);
+      this.defaults[key] = mergeable ? { ...have, ...value } : value;
+    }
+
+    const maps = {
+      npcs: this.npcs, scenes: this.scenes, actors: this.actors, directives: this.directives, panels: this.panels,
+      mounts: this.mounts, sceneFx: this.sceneFx, textFx: this.textFx, assets: this.assets, actions: this.actions, probes: this.probes,
+    };
+    for (const [key, map] of Object.entries(maps)) {
+      for (const [id, value] of Object.entries(part[key] ?? {})) {
+        if (value === false) map.delete(id);
+        else map.set(id, typeof value === 'object' ? { id, ...value } : value);
+      }
+    }
+    if (part.actor) this.actors.set('hero', { id: 'hero', ...part.actor });
+    Object.assign(this.fn, part.helpers);
+    for (const [version, migrate] of Object.entries(part.migrations ?? {})) this.migrations.set(Number(version), migrate);
+    for (const [name, listener] of Object.entries(part.on ?? {})) this.on(name, listener);
+    for (const passage of storyOf(part.story)) this.passages.set(passage.name, passage);
+    if (part.setup) setups.push(part.setup);
+  }
+
+  on(name, listener) {
+    const list = this.#hooks.get(name) ?? [];
+    this.#hooks.set(name, [...list, listener]);
+    return () => this.#hooks.set(name, this.#hooks.get(name).filter((item) => item !== listener));
+  }
+
+  emit(name, payload = {}) {
+    for (const listener of this.#hooks.get(name) ?? []) listener(payload, this);
+  }
+
+  // ---- 開局 -------------------------------------------------------------
+
+  initialState() {
+    const state = structuredClone(this.defaults);
+    if (this.config.clock) state._time = ((this.config.clock.day ?? 1) - 1) * DAY + parseTime(this.config.clock.start ?? '08:00');
+    state._actor = this.actors.keys().next().value ?? null;
+    return state;
+  }
+
+  start(seed = Math.floor(Math.random() * 2 ** 31)) {
+    this.store.replace(this.initialState());
+    this.S._rng = seed;
+    this.deltas.clear();
+    this.emit('start');
+    const ok = this.turn({ type: 'start' }, (o) => o.goto(this.config.start ?? this.passages.keys().next().value));
+    this.store.forget(); // 開場就是起點，不能再往前退。
+    return ok;
+  }
+
+  // ---- 回合 -------------------------------------------------------------
+
+  /**
+   * 遊戲裡每一次推進都走這裡。整步要嘛全部成功，要嘛完全沒發生：
+   * 中途出錯會還原狀態，不會留下改到一半的存檔。
+   */
+  turn(input, run) {
+    if (this.busy) throw new Error('上一步還沒結束，不能在回合裡再開一個回合。請改用 o.goto()。');
+    this.busy = true;
+    this.deltas.clear();
+    this.store.begin();
+    const o = new Output(this);
+    const S = this.S;
+    try {
+      S._turn += 1;
+      o.passage = S._passage ? this.passages.get(S._passage) : null;
+      this.emit('turn:before', { input, o });
+      run(o);
+      this.#write(o, input.label);
+      for (let hops = 0; ; hops++) {
+        if (hops > HOP_LIMIT) throw new Error(`連續跳轉超過 ${HOP_LIMIT} 次，段落之間可能互相跳來跳去。`);
+        if (o.dest === null) {
+          // 規則檢查的時機：時間到了、體力歸零之類的，可以在這裡 o.goto() 改道。
+          this.emit('turn:after', { input, o });
+          this.#write(o);
+          if (o.dest === null) break;
+        }
+        this.#enter(o);
+      }
+    } catch (error) {
+      this.store.undo();
+      this.deltas.clear();
+      const report = { error, where: o.where(), input };
+      this.emit('error', report);
+      if (!this.#hooks.get('error')?.length) throw Object.assign(error, { where: report.where });
+      return false;
+    } finally {
+      this.busy = false;
+    }
+    this.emit('turn:done', { input });
+    if (this.again) {
+      this.again = false;
+      return this.start();
+    }
+    return true;
+  }
+
+  #enter(o) {
+    const S = this.S;
+    const passage = this.passage(o.dest);
+    const from = S._passage;
+    o.dest = null;
+    o.passage = passage;
+    S._local = {};
+    S._passage = passage.name;
+    S._visits[passage.name] = (S._visits[passage.name] ?? 0) + 1;
+    // page 模式翻頁時只留這一步的文字，所以選項的結果會接在新段落前面，不會消失。
+    if (this.config.flow === 'page' && !passage.tags.includes('接續')) S._log = S._log.filter((entry) => entry.turn === S._turn);
+    this.emit('enter', { passage, from, o });
+    passage.body(this, S, S._local, this.H, o);
+    this.#write(o);
+  }
+
+  #write(o, label) {
+    const html = o.finish();
+    o.html = '';
+    if (!html && !label) return;
+    const S = this.S;
+    const entry = { id: (S._log.at(-1)?.id ?? 0) + 1, turn: S._turn, passage: o.passage?.name ?? null, html };
+    if (label) entry.label = label;
+    S._log.push(entry);
+    if (S._log.length > LOG_LIMIT) S._log.splice(0, S._log.length - LOG_LIMIT);
+  }
+
+  /** 直接前往某個段落（給面板、外掛用；劇本裡用 ->）。 */
+  go(name) {
+    this.passage(name);
+    return this.turn({ type: 'go', name }, (o) => o.goto(name));
+  }
+
+  /** 讓面板用程式做一件「算一步」的事，例如換衣服。 */
+  act(run, label) {
+    return this.turn({ type: 'act', label }, run);
+  }
+
+  back() {
+    if (!this.canBack) return false;
+    this.store.undo();
+    this.deltas.clear();
+    this.emit('back');
+    return true;
+  }
+
+  get canBack() {
+    return this.config.undo > 0 && this.store.steps > 0;
+  }
+
+  // ---- 選項 -------------------------------------------------------------
+
+  /** 現在可以做的事。純函式：不改狀態、亂數也固定，所以畫面可以隨時重算。 */
+  menu() {
+    const S = this.S;
+    if (!S._passage) return [];
+    let seed = hash(`${S._turn}|${S._passage}|${S._rng}`);
+    const H = this.#helpers(() => {
+      const [next, value] = step(seed);
+      seed = next;
+      return value;
+    });
+    const m = new Menu(this, H);
+    return this.store.readonly(() => {
+      try {
+        m.include(S._passage);
+        for (const action of this.actions.values()) m.action(action);
+      } catch (error) {
+        error.where ??= `${m.passage?.file}:${m.line}（${m.passage?.name}）`;
+        throw error;
+      }
+      return m.items;
+    });
+  }
+
+  choose(id) {
+    const choice = this.menu().find((item) => item.id === id);
+    if (!choice || choice.locked) return false;
+    return this.turn({ type: 'choice', id, label: choice.label }, (o) => {
+      o.line = choice.line ?? 0;
+      if (choice.once) this.S._once[id] = this.S._turn;
+      this.pay(choice.cost);
+      choice.run?.(this, this.S, this.S._local, this.H, o);
+    });
+  }
+
+  pay(cost) {
+    for (const [key, amount] of Object.entries(cost ?? {})) {
+      if (key === 'time') this.advance(amount);
+      else this.store.set(key, this.store.get(key) + amount);
+    }
+  }
+
+  /** 付不起的原因；付得起回傳空陣列。 */
+  shortfalls(cost) {
+    const reasons = [];
+    for (const [key, amount] of Object.entries(cost ?? {})) {
+      const rule = key === 'time' ? null : this.store.rule(key);
+      if (!rule || amount >= 0) continue;
+      const min = typeof rule.min === 'function' ? rule.min(this.S) : rule.min;
+      const have = this.store.get(key);
+      if (min !== undefined && have + amount < min) reasons.push(`${rule.label}不夠，需要 ${this.format(rule, min - amount)}，現在 ${this.format(rule, have)}`);
+    }
+    return reasons;
+  }
+
+  describeCost(cost) {
+    return Object.entries(cost ?? {}).filter(([, amount]) => amount).map(([key, amount]) => {
+      if (key === 'time') return duration(amount);
+      const rule = this.store.rule(key);
+      return `${rule?.label ?? key} ${amount < 0 ? '−' : '+'}${this.format(rule, Math.abs(amount))}`;
+    });
+  }
+
+  // ---- 時間 -------------------------------------------------------------
+
+  get clock() {
+    return readClock(this.S._time, this.config.clock?.phases ?? PHASES);
+  }
+
+  /** 時間前進。宣告了 perHour 的數值會跟著變。 */
+  advance(minutes) {
+    if (!(minutes >= 0)) throw new Error(`時間不能前進 ${minutes} 分鐘。`);
+    const from = this.S._time;
+    this.S._time += minutes;
+    for (const [id, rule] of Object.entries(this.schema)) {
+      if (!isStat(rule) || !rule.perHour) continue;
+      const rate = typeof rule.perHour === 'function' ? rule.perHour(this.S, this) : rule.perHour;
+      if (rate) this.S[id] += (rate * minutes) / 60;
+    }
+    this.emit('time', { from, to: this.S._time, minutes });
+  }
+
+  // ---- NPC --------------------------------------------------------------
+
+  /** 某個 NPC 現在在哪、在做什麼。劇本的 @cast 優先，其次才是作息表。 */
+  whereabouts(id) {
+    const def = this.npcs.get(id);
+    if (!def) throw new Error(this.unknown('NPC', id, this.npcs.keys()));
+    const cast = this.S._cast[id];
+    if (cast?.out) return null;
+    const planned = def.schedule?.(this.S, this.clock, this) ?? null;
+    const now = cast ? { at: this.S._scene, ...cast } : planned;
+    if (!now) return null;
+    const act = def.acts?.[now.act] ?? {};
+    return { id, name: def.name ?? id, def, at: now.at, spot: now.spot, act: now.act ?? 'idle', mark: now.mark ?? act.mark ?? null, label: now.label ?? act.label ?? null };
+  }
+
+  /** 目前場景裡看得到的 NPC。 */
+  present() {
+    const found = [];
+    for (const id of this.npcs.keys()) {
+      const who = this.whereabouts(id);
+      if (who && who.at === this.S._scene) found.push(who);
+    }
+    return found;
+  }
+
+  // ---- 工具 -------------------------------------------------------------
+
+  roll() {
+    const [seed, value] = step(this.S._rng);
+    this.S._rng = seed;
+    return value;
+  }
+
+  #helpers(next) {
+    const engine = this;
+    // 段落執行到一半時間可能會前進，所以 clock 每次都現讀。
+    const clock = new Proxy({}, { get: (_, key) => engine.clock[key] });
+    return {
+      ...dice(next),
+      clock,
+      visited: (name) => engine.S._visits[name ?? engine.S._passage] ?? 0,
+      npc: (id) => engine.whereabouts(id),
+      present: (id) => (id === undefined ? engine.present() : engine.present().some((who) => who.id === id)),
+      has: (list, item) => (Array.isArray(list) ? list.includes(item) : Boolean(list?.[item])),
+      num: (value, digits = 0) => Number(value).toFixed(digits),
+      fn: engine.fn,
+    };
+  }
+
+  iterate(list) {
+    if (list && typeof list === 'object' && !Array.isArray(list) && typeof list[Symbol.iterator] !== 'function') return Object.keys(list);
+    return typeof list === 'number' ? Array.from({ length: list }, (_, i) => i) : (list ?? []);
+  }
+
+  format(rule, value) {
+    if (value === undefined) return '';
+    if (rule?.format) return rule.format(value, this.S);
+    return typeof value === 'number' ? String(Math.round(value * 10) / 10) : String(value);
+  }
+
+  /** 數值落在哪一級，例如 [[0,'力竭'],[30,'疲倦'],[70,'有精神']]。 */
+  tier(id) {
+    const rule = this.store.rule(id);
+    const value = this.store.get(id);
+    let label = null;
+    for (const [from, name] of rule?.tiers ?? []) if (value >= from) label = name;
+    return label;
+  }
+
+  passage(name) {
+    const passage = this.passages.get(name);
+    if (!passage) throw new Error(this.unknown('段落', name, this.passages.keys()));
+    return passage;
+  }
+
+  unknown(kind, name, candidates) {
+    const hint = nearest(String(name), candidates);
+    return `找不到${kind}「${name}」。${hint ? `是不是要用「${hint}」？` : ''}`;
+  }
+
+  warn(message) {
+    if (this.warnings.includes(message)) return;
+    this.warnings.push(message);
+    this.emit('warn', { message });
+    if (this.dev) console.warn(`[Mise] ${message}`);
+  }
+}
+
+/** 收集選項；每個選項的條件不成立時，保留原因給玩家看。 */
+class Menu {
+  constructor(engine, helpers) {
+    this.E = engine;
+    this.H = helpers;
+    this.items = [];
+    this.line = 0;
+    this.groupName = null;
+    this.passage = null;
+  }
+
+  group(name) {
+    this.groupName = name || null;
+  }
+
+  html(write) {
+    const o = new Output(this.E);
+    o.passage = this.passage;
+    write(o);
+    return o.html;
+  }
+
+  include(name) {
+    const outer = this.passage;
+    this.passage = this.E.passage(name);
+    this.passage.menu(this.E, this.E.S, this.E.S._local, this.H, this);
+    this.passage = outer ?? this.passage;
+  }
+
+  add({ needs = [], ...choice }) {
+    if (choice.once && this.E.S._once[choice.id]) return;
+    const reasons = needs.filter((need) => !need.ok).map((need) => need.reason);
+    if (!reasons.length) reasons.push(...this.E.shortfalls(choice.cost).map(escapeHtml));
+    this.items.push({ group: this.groupName, ...choice, costs: this.E.describeCost(choice.cost), locked: reasons.length ? reasons : null });
+  }
+
+  /** 用資料定義的行動：條件符合就自動出現，不必寫進每個段落。 */
+  action(def) {
+    const { E, H } = this;
+    const S = E.S;
+    if (def.where) {
+      const here = [this.passage.name, S._scene, ...this.passage.tags];
+      if (![def.where].flat().some((place) => here.includes(place))) return;
+    }
+    if (def.when && !def.when(S, H, E)) return;
+    const read = (value) => (typeof value === 'function' ? value(S, H, E) : value);
+    const label = escapeHtml(read(def.label) ?? def.id);
+    this.add({
+      id: `action:${def.id}`,
+      group: def.group ?? null,
+      once: Boolean(def.once),
+      label,
+      hint: def.hint ? escapeHtml(read(def.hint)) : null,
+      cost: read(def.cost) ?? null,
+      needs: (def.needs ?? []).map(([test, reason]) => ({ ok: Boolean(test(S, H, E)), reason: escapeHtml(read(reason)) })),
+      run: (engine, state, local, helpers, o) => {
+        def.run?.(o, state, helpers, engine);
+        if (def.goto && o.dest === null) o.goto(typeof def.goto === 'function' ? def.goto(state, helpers, engine) : def.goto);
+      },
+    });
+  }
+}
+
+function storyOf(story) {
+  if (!story) return [];
+  if (typeof story === 'string') return compileNow(story, '模組.mise');
+  return story.flat();
+}
+
+/** 把巢狀的 { npc: { '*': { 信任: {min,max} } } } 併進規則樹。含 min/max 等鍵的就是葉子。 */
+const LEAF = ['min', 'max', 'label', 'int', 'options', 'computed', 'tiers', 'format'];
+function mergeShape(target, shape, path) {
+  for (const [key, node] of Object.entries(shape)) {
+    const here = [...path, key];
+    const leaf = isStat(node) || LEAF.some((name) => name in node && (typeof node[name] !== 'object' || Array.isArray(node[name])));
+    if (leaf) target[key] = stat({ label: key, ...node, id: here.join('.') });
+    else target[key] = mergeShape(target[key] ?? {}, node, here);
+  }
+  return target;
+}

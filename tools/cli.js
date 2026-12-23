@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { check } from './check.js';
+import { ENGINE, assetSize, bundle, openProject, toHtml } from './project.js';
+
+const HELP = `mise new <資料夾>          開一個新遊戲
+mise dev [資料夾]          開發伺服器，存檔就更新，進度不會掉   --port 4173
+mise build [資料夾]        打包成網頁，放在 dist/              --inline 全部塞進單一 HTML　--folder 素材分開放
+mise check [資料夾]        檢查連結、變數、素材，並亂走劇情找錯   --runs 60 --steps 250`;
+
+const [command, ...rest] = process.argv.slice(2);
+const flags = {};
+const args = [];
+for (let i = 0; i < rest.length; i++) {
+  if (!rest[i].startsWith('--')) args.push(rest[i]);
+  else flags[rest[i].slice(2)] = rest[i + 1] && !rest[i + 1].startsWith('--') && /^\d+$/.test(rest[i + 1]) ? Number(rest[++i]) : true;
+}
+const dir = args[0] ?? '.';
+const size = (bytes) => (bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.round(bytes / 1e3)} KB`);
+const INLINE_LIMIT = 12e6;
+
+const commands = {
+  async new() {
+    if (!args[0]) throw Object.assign(new Error('要給一個資料夾名稱：mise new 我的遊戲'), { friendly: true });
+    const target = path.resolve(dir);
+    if (existsSync(target)) throw Object.assign(new Error(`${target} 已經存在，不會覆蓋。`), { friendly: true });
+    await cp(path.join(ENGINE, 'tools/template'), target, { recursive: true });
+    await mkdir(path.join(target, 'assets'), { recursive: true });
+    await writeFile(path.join(target, 'mise.json'), `${JSON.stringify({ title: path.basename(target) }, null, 2)}\n`);
+    console.log(`已建立 ${target}`);
+  },
+
+  async dev() {
+    const { serve } = await import('./dev.js');
+    await serve(await openProject(dir), flags.port ?? 4173);
+  },
+
+  async build() {
+    const project = await openProject(dir);
+    const total = await assetSize(project);
+    // 素材小就塞進單一檔案，方便傳；太大就分開放，開啟才快。
+    const inline = flags.inline ? true : flags.folder ? false : (project.config.inline ?? total <= INLINE_LIMIT);
+    const html = toHtml(project, await bundle(project, { inline }));
+    const out = path.join(project.root, 'dist');
+    await rm(out, { recursive: true, force: true });
+    await mkdir(out, { recursive: true });
+    const file = path.join(out, `${project.title.replace(/[\\/:*?"<>|]/g, "_")}.html`);
+    await writeFile(file, html);
+    if (!inline) await cp(path.join(project.root, 'assets'), path.join(out, 'assets'), { recursive: true });
+    console.log(`${file}\n${size(Buffer.byteLength(html))}${inline ? '，單一檔案' : `，另有素材 ${size(total)} 在 assets/，要一起搬`}`);
+  },
+
+  async check() {
+    const project = await openProject(dir);
+    const { errors, notes, stats } = await check(project, { runs: flags.runs, steps: flags.steps });
+    for (const error of errors) console.error(`✗ ${error}`);
+    for (const note of notes) console.log(`・ ${note}`);
+    if (stats) console.log(`走過 ${stats.visited}/${stats.passages} 個段落，亂走 ${stats.runs} 輪共 ${stats.taken} 步，最大存檔 ${size(stats.largest)}。`);
+    if (errors.length) process.exitCode = 1;
+    else console.log('✓ 沒有錯誤');
+  },
+};
+
+try {
+  if (!commands[command]) {
+    console.log(HELP);
+    if (command) process.exitCode = 1;
+  } else await commands[command]();
+} catch (error) {
+  console.error(error.friendly ? error.message : error.stack);
+  process.exitCode = 1;
+}

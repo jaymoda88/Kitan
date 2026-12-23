@@ -1,0 +1,430 @@
+/**
+ * 狀態庫：整個遊戲只有一棵純資料樹，所有讀寫都經過 Proxy。
+ *
+ * 做三件事：
+ *  1. 反應式：effect 讀過哪個欄位，那個欄位一變就重跑，畫面不必手動刷新。
+ *  2. 記帳：每次寫入都留下反向補丁，回上一步只還原「變過的」，不複製整棵樹。
+ *  3. 把關：數值可以宣告上下限、整數、選項、衍生公式，不管從哪裡寫都會套用。
+ */
+
+const RAW = Symbol('mise.raw');
+const KEYS = Symbol('mise.keys');
+const STAT = Symbol('mise.stat');
+
+export class StateError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'StateError';
+  }
+}
+
+/** 標記一個欄位是「有規則的數值」。引擎的 stats 區塊會自動套用。 */
+export function stat(def = {}) {
+  return { ...def, [STAT]: true };
+}
+export const isStat = (node) => Boolean(node && node[STAT]);
+
+export const toRaw = (value) =>
+  value !== null && typeof value === 'object' && value[RAW] ? value[RAW] : value;
+
+const isPlain = (value) => {
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null || Array.isArray(value);
+};
+
+/** 剝掉 Proxy，並確認整串都是存得進存檔的純資料。 */
+function clean(value, where, seen = new Set()) {
+  value = toRaw(value);
+  const type = typeof value;
+  if (value === null || type === 'undefined' || type === 'string' || type === 'boolean') return value;
+  if (type === 'number') {
+    if (!Number.isFinite(value)) throw new StateError(`「${where}」被寫入 ${value}，數值必須是有限數字。`);
+    return value;
+  }
+  if (type !== 'object') {
+    throw new StateError(`「${where}」不能放 ${type}。狀態只收純資料，函式請放進 helpers 或外掛。`);
+  }
+  if (!isPlain(value)) {
+    const name = value.constructor?.name ?? '物件';
+    throw new StateError(`「${where}」不能放 ${name} 的實體。請改存純物件或陣列，存檔才讀得回來。`);
+  }
+  if (seen.has(value)) return value;
+  seen.add(value);
+  for (const key of Object.keys(value)) {
+    const before = value[key];
+    const after = clean(before, `${where}.${key}`, seen);
+    if (after !== before) value[key] = after;
+  }
+  return value;
+}
+
+/** 找最像的名字，用在「你是不是要打……」。 */
+export function nearest(word, candidates) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const candidate of candidates) {
+    const score = distance(word, candidate);
+    if (score < bestScore) [best, bestScore] = [candidate, score];
+  }
+  return bestScore <= Math.max(1, Math.floor(word.length / 2)) ? best : null;
+}
+
+function distance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+  return row[b.length];
+}
+
+const PASS_THROUGH = new Set(['toJSON', 'then', 'constructor', 'valueOf', 'toString', 'hasOwnProperty']);
+
+export class Store {
+  #root = {};
+  #proxies = new WeakMap();
+  #deps = new WeakMap();
+  #queue = new Set();
+  #flushing = false;
+  #scheduled = false;
+  #active = null;
+  #frames = [];
+  #locks = 0;
+
+  /**
+   * @param {object} options
+   * @param {object} [options.schema] 形狀與資料樹相同，葉子是 stat()；'*' 代表任何鍵。
+   * @param {boolean} [options.strict] 讀寫沒宣告過的頂層欄位時直接報錯。
+   * @param {number} [options.depth] 最多能回幾步。
+   */
+  constructor({ schema = {}, strict = true, depth = 50 } = {}) {
+    this.schema = schema;
+    this.strict = strict;
+    this.depth = depth;
+    /** 每次寫入有規則的數值時呼叫 (id, 新值, 舊值, 規則)。 */
+    this.onStat = null;
+    this.state = this.#wrap(this.#root, schema);
+  }
+
+  // ---- 讀寫 -------------------------------------------------------------
+
+  #wrap(target, schema) {
+    const known = this.#proxies.get(target);
+    if (known) return known;
+    const isRoot = target === this.#root;
+
+    const proxy = new Proxy(target, {
+      get: (t, key, receiver) => {
+        if (key === RAW) return t;
+        if (typeof key === 'symbol') return Reflect.get(t, key, receiver);
+        const rule = ruleFor(schema, key);
+        if (isStat(rule) && rule.computed) return rule.computed(this.state, receiver);
+        if (isRoot && this.strict && !(key in t) && !PASS_THROUGH.has(key)) throw this.#unknown(key);
+        this.#track(t, key);
+        const value = t[key];
+        return value !== null && typeof value === 'object' ? this.#wrap(value, isStat(rule) ? null : rule) : value;
+      },
+
+      set: (t, key, value) => {
+        this.#assertWritable(key);
+        const rule = ruleFor(schema, key);
+        const name = rule?.id ?? String(key);
+        if (isStat(rule) && rule.computed) throw new StateError(`「${name}」是算出來的數值，不能直接寫入。`);
+        if (isRoot && this.strict && !(key in t)) throw this.#unknown(key);
+        value = clean(value, name);
+        if (isStat(rule)) value = this.#coerce(rule, name, value);
+        this.#write(t, key, value, isStat(rule) ? rule : null);
+        return true;
+      },
+
+      deleteProperty: (t, key) => {
+        this.#assertWritable(key);
+        if (!Object.hasOwn(t, key)) return true;
+        this.#record({ t, key, had: true, old: t[key] });
+        delete t[key];
+        this.#trigger(t, key);
+        this.#trigger(t, KEYS);
+        return true;
+      },
+
+      has: (t, key) => {
+        if (key === RAW) return true;
+        this.#track(t, key);
+        return key in t;
+      },
+
+      ownKeys: (t) => {
+        this.#track(t, KEYS);
+        return Reflect.ownKeys(t);
+      },
+    });
+
+    this.#proxies.set(target, proxy);
+    return proxy;
+  }
+
+  #write(t, key, value, rule) {
+    const had = Object.hasOwn(t, key);
+    const old = t[key];
+    if (had && Object.is(old, value)) return;
+
+    if (Array.isArray(t)) {
+      const length = t.length;
+      if (key === 'length' && value < length) {
+        // 截斷會丟掉尾巴的元素：先記長度、再記元素，還原時順序剛好相反。
+        this.#record({ t, key, had: true, old: length });
+        for (let i = value; i < length; i++) this.#record({ t, key: String(i), had: i in t, old: t[i] });
+        t.length = value;
+        for (let i = value; i < length; i++) this.#trigger(t, String(i));
+        this.#trigger(t, 'length');
+        this.#trigger(t, KEYS);
+        return;
+      }
+      if (!had && /^\d+$/.test(key) && Number(key) >= length) {
+        this.#record({ t, key: 'length', had: true, old: length });
+      }
+    }
+
+    this.#record({ t, key, had, old });
+    t[key] = value;
+    this.#trigger(t, key);
+    if (!had) {
+      this.#trigger(t, KEYS);
+      if (Array.isArray(t)) this.#trigger(t, 'length');
+    }
+    if (rule && this.onStat) this.onStat(rule.id ?? key, value, old, rule);
+  }
+
+  #coerce(rule, name, value) {
+    if (rule.options) {
+      if (!rule.options.includes(value)) {
+        throw new StateError(`「${name}」只能是 ${rule.options.join('、')}，收到的是 ${JSON.stringify(value)}。`);
+      }
+      return value;
+    }
+    if (typeof value !== 'number') {
+      throw new StateError(`「${name}」必須是數字，收到的是 ${JSON.stringify(value) ?? value}。`);
+    }
+    const limit = (bound) => (typeof bound === 'function' ? bound(this.state) : bound);
+    const min = limit(rule.min);
+    const max = limit(rule.max);
+    if (rule.int) value = Math.round(value);
+    if (max !== undefined && value > max) value = max;
+    if (min !== undefined && value < min) value = min;
+    return value;
+  }
+
+  #unknown(key) {
+    const hint = nearest(String(key), Object.keys(this.#root));
+    return new StateError(`沒有宣告過「${String(key)}」這個狀態。${hint ? `是不是要用「${hint}」？` : '請先寫進 state 或 stats。'}`);
+  }
+
+  #assertWritable(key) {
+    if (this.#locks) throw new StateError(`這裡只能讀不能寫，卻有程式要改「${String(key)}」。選項的條件和文字不可以改狀態。`);
+  }
+
+  /** 執行期間禁止寫入。用來保證選單可以隨時重算而沒有副作用。 */
+  readonly(fn) {
+    this.#locks++;
+    try {
+      return fn();
+    } finally {
+      this.#locks--;
+    }
+  }
+
+  /** 宣告頂層欄位（已存在就不動）。 */
+  declare(defaults) {
+    fill(this.#root, clean(structuredClone(defaults), 'state'));
+    this.#trigger(this.#root, KEYS);
+  }
+
+  has(key) {
+    return key in this.#root || isStat(this.schema[key]);
+  }
+
+  /** 用 'npc.yen.trust' 這種路徑讀寫。 */
+  get(path) {
+    return path.split('.').reduce((node, key) => node?.[key], this.state);
+  }
+
+  set(path, value) {
+    const keys = path.split('.');
+    const last = keys.pop();
+    const parent = keys.length ? this.get(keys.join('.')) : this.state;
+    if (parent === null || typeof parent !== 'object') throw new StateError(`找不到「${path}」的上層，無法寫入。`);
+    parent[last] = value;
+  }
+
+  /** 找出某條路徑的數值規則，例如 'npc.yen.trust'。 */
+  rule(path) {
+    let node = this.schema;
+    for (const key of path.split('.')) node = ruleFor(node, key);
+    return isStat(node) ? node : null;
+  }
+
+  // ---- 反應式 -----------------------------------------------------------
+
+  #track(target, key) {
+    if (!this.#active) return;
+    let keys = this.#deps.get(target);
+    if (!keys) this.#deps.set(target, (keys = new Map()));
+    let watchers = keys.get(key);
+    if (!watchers) keys.set(key, (watchers = new Set()));
+    watchers.add(this.#active);
+    this.#active.sources.add(watchers);
+  }
+
+  #trigger(target, key) {
+    const watchers = this.#deps.get(target)?.get(key);
+    if (!watchers) return;
+    for (const watcher of watchers) this.#queue.add(watcher);
+    if (this.#flushing || this.#scheduled || !this.#queue.size) return;
+    this.#scheduled = true;
+    queueMicrotask(() => this.flush());
+  }
+
+  /** 立刻跑一次 fn，之後它讀過的欄位一變就重跑。回傳停止函式。 */
+  effect(fn) {
+    const watcher = { sources: new Set(), dead: false, run: null };
+    watcher.run = () => {
+      if (watcher.dead) return;
+      for (const source of watcher.sources) source.delete(watcher);
+      watcher.sources.clear();
+      const outer = this.#active;
+      this.#active = watcher;
+      try {
+        fn();
+      } finally {
+        this.#active = outer;
+      }
+    };
+    watcher.run();
+    return () => {
+      watcher.dead = true;
+      for (const source of watcher.sources) source.delete(watcher);
+      this.#queue.delete(watcher);
+    };
+  }
+
+  /** 讀取但不建立依賴。 */
+  untracked(fn) {
+    const outer = this.#active;
+    this.#active = null;
+    try {
+      return fn();
+    } finally {
+      this.#active = outer;
+    }
+  }
+
+  /** 把排隊中的 effect 一次跑完。 */
+  flush() {
+    this.#scheduled = false;
+    if (this.#flushing) return;
+    this.#flushing = true;
+    const failures = [];
+    try {
+      for (let round = 0; this.#queue.size; round++) {
+        if (round > 100) {
+          this.#queue.clear();
+          throw new StateError('畫面更新互相觸發，停不下來。請檢查 effect 裡有沒有改到自己讀的狀態。');
+        }
+        const batch = [...this.#queue];
+        this.#queue.clear();
+        for (const watcher of batch) {
+          try {
+            watcher.run();
+          } catch (error) {
+            failures.push(error); // 一塊面板壞掉，不拖垮其他面板。
+          }
+        }
+      }
+    } finally {
+      this.#flushing = false;
+    }
+    if (failures.length) throw failures[0];
+  }
+
+  // ---- 時間旅行 ---------------------------------------------------------
+
+  #record(patch) {
+    this.#frames.at(-1)?.push(patch);
+  }
+
+  /** 開始新的一步。之後的寫入都算在這一步。 */
+  begin() {
+    this.#frames.push([]);
+    // 至少留一步：就算關掉「回上一步」，出錯時還是要能整步還原。
+    if (this.#frames.length > Math.max(1, this.depth)) this.#frames.shift();
+  }
+
+  /** 忘掉過去，把現在當成起點。 */
+  forget() {
+    this.#frames = [];
+  }
+
+  /** 還原最近一步，沒有可還原的就回傳 false。 */
+  undo() {
+    const frame = this.#frames.pop();
+    if (!frame) return false;
+    for (let i = frame.length - 1; i >= 0; i--) {
+      const { t, key, had, old } = frame[i];
+      if (had) t[key] = old;
+      else delete t[key];
+      this.#trigger(t, key);
+      this.#trigger(t, KEYS);
+      if (Array.isArray(t)) this.#trigger(t, 'length');
+    }
+    return true;
+  }
+
+  get steps() {
+    return this.#frames.length;
+  }
+
+  /** 最近一步改了多少個欄位（除錯與測試用）。 */
+  get lastStepSize() {
+    return this.#frames.at(-1)?.length ?? 0;
+  }
+
+  // ---- 存讀 -------------------------------------------------------------
+
+  /** 整棵樹的獨立副本。 */
+  snapshot() {
+    return structuredClone(this.#root);
+  }
+
+  /** 換上另一份資料；存檔裡沒有的新欄位用 defaults 補齊。 */
+  replace(data, defaults = {}) {
+    const next = clean(structuredClone(data), 'state');
+    fill(next, structuredClone(defaults));
+    const keys = new Set([...Object.keys(this.#root), ...Object.keys(next)]);
+    for (const key of Object.keys(this.#root)) delete this.#root[key];
+    Object.assign(this.#root, next);
+    this.#frames = [];
+    for (const key of keys) this.#trigger(this.#root, key);
+    this.#trigger(this.#root, KEYS);
+  }
+}
+
+function ruleFor(schema, key) {
+  if (!schema || isStat(schema) || typeof key === 'symbol') return null;
+  return (Object.hasOwn(schema, key) ? schema[key] : schema['*']) ?? null;
+}
+
+/** 只補缺的鍵，不覆蓋既有的值。陣列視為整體，不逐項補。 */
+export function fill(target, defaults) {
+  for (const key of Object.keys(defaults)) {
+    const have = target[key];
+    const want = defaults[key];
+    if (!Object.hasOwn(target, key)) target[key] = want;
+    else if (have && want && typeof have === 'object' && typeof want === 'object' && !Array.isArray(have) && !Array.isArray(want)) {
+      fill(have, want);
+    }
+  }
+  return target;
+}

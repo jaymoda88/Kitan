@@ -1,0 +1,10 @@
+.inn-wardrobe { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.inn-toggle { font: inherit; font-size: 14px; padding: 7px 10px; color: var(--m-muted); background: none; border: 1px solid var(--m-line); border-radius: 4px; cursor: pointer; }
+.inn-toggle:hover:not(:disabled) { color: var(--m-text); }
+.inn-toggle[aria-pressed='true'] { color: var(--m-text); background: var(--m-raise-2); border-color: var(--m-muted); }
+.inn-toggle:disabled { opacity: .5; cursor: default; }
+
+.inn-ledger { border-collapse: collapse; min-width: min(320px, 100%); font: 15px/1.6 var(--m-ui); }
+.inn-ledger td { padding: 6px 0; border-bottom: 1px solid var(--m-line); }
+.inn-ledger td:last-child { text-align: right; color: var(--m-warn); }
+.inn-ledger .is-done td:last-child { color: var(--m-calm); }

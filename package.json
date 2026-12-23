@@ -1,0 +1,26 @@
+{
+  "name": "mise-engine",
+  "version": "0.1.0",
+  "description": "文字為主、舞台常駐的 HTML 遊戲引擎",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "mise": "tools/cli.js"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./core": "./src/core/index.js"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "demo": "node tools/cli.js dev examples/harbor-inn",
+    "demo:build": "node tools/cli.js build examples/harbor-inn",
+    "demo:check": "node tools/cli.js check examples/harbor-inn"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
