@@ -1,5 +1,6 @@
 /** 段落執行時的輸出端。劇本編譯後的程式只跟這個物件說話。 */
 
+import { joinBlocks } from './markup.js';
 import { runsCode } from './sanitize.js';
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -11,10 +12,16 @@ export const isExternal = (target) => /^(?:https?:\/\/|mailto:)/i.test(target);
 
 const INCLUDE_LIMIT = 40;
 
-/** 數 @include 疊了幾層；互相引用時給看得懂的錯誤。 */
+/** 數 @include 和元件疊了幾層；互相引用時給看得懂的錯誤。 */
 export function deeper(host, name) {
-  if (++host.depth > INCLUDE_LIMIT) throw new Error(`@include 疊了超過 ${INCLUDE_LIMIT} 層，「${name}」可能和別的段落互相引用。`);
+  if (++host.depth > INCLUDE_LIMIT) throw new Error(`@include 和元件疊了超過 ${INCLUDE_LIMIT} 層，「${name}」可能和別的段落互相引用。`);
 }
+
+/** 按鈕和它在文字裡的位置，靠這個代號對上。path 是它在哪幾層 @include、元件裡。 */
+export const placeKey = (path, id) => JSON.stringify([...path, id]);
+
+/** 引擎自己記在 _變數 旁邊的東西，不會帶進 @include。 */
+const isMark = (id) => /^[?@]/.test(id);
 
 export class Output {
   constructor(engine) {
@@ -28,6 +35,13 @@ export class Output {
     /** 目前在哪幾層 @include 裡，見 Engine.local()。 */
     this.path = [];
     this.depth = 0;
+    /** 即時區塊裡不能寫狀態，元件的參數暫時放在這裡。 */
+    this.given = null;
+    /** 正在跑哪些元件，以及使用它的人包在裡面的內容。 */
+    this.frames = [];
+    /** 這一次輸出裡第幾個可以點開的東西。 */
+    this.nth = 0;
+    this.quiet = false;
   }
 
   /** 原樣輸出（作者寫的 HTML）。 */
@@ -38,7 +52,7 @@ export class Output {
   /** 輸出數值，一律跳脫。玩家輸入的名字不會變成標籤。 */
   v(value) {
     if (value === undefined || value === null) {
-      this.E.warn(`${this.where()} 這裡的表達式沒有值，畫面會留空。`);
+      if (!this.quiet) this.E.warn(`${this.where()} 這裡的表達式沒有值，畫面會留空。`);
       return;
     }
     this.html += escapeHtml(value);
@@ -46,7 +60,7 @@ export class Output {
 
   /** 台詞。speaker 是 NPC 的 id；沒登記過就直接當名字顯示。 */
   say(speaker, mood, text) {
-    const who = this.E.npcs.get(speaker);
+    const who = this.E.npcs.get(String(speaker));
     const color = who?.color ? ` style="--who:${escapeHtml(who.color)}"` : '';
     this.html += `<p class="m-say"${color}><b class="m-who">${escapeHtml(who?.name ?? speaker)}</b>`;
     if (mood) this.html += `<i class="m-mood">${escapeHtml(mood)}</i>`;
@@ -76,8 +90,169 @@ export class Output {
     this.html += '</button>';
   }
 
+  /** [[文字->段落][程式]]：點下去時，先做那件事再走。要做什麼寫在選單裡，靠代號找到它。 */
+  act(id, target, label) {
+    this.html += `<button type="button" class="m-link" data-goto="${escapeHtml(target)}" data-act="${escapeHtml(placeKey(this.path, id))}">`;
+    label();
+    this.html += '</button>';
+  }
+
+  /** {+ 選項}：留一個洞，畫面層把選項的按鈕放進來。先印上文字，離開這一段之後看得到原本是什麼。 */
+  hole(id, label) {
+    this.html += `<span class="m-hole" data-hole="${escapeHtml(placeKey(this.path, id))}">`;
+    const { html, quiet } = this;
+    this.quiet = true;
+    try {
+      label();
+    } catch {
+      this.html = html; // 選項的文字要用到後面才設的變數，先留空
+    }
+    this.quiet = quiet;
+    this.html += '</span>';
+  }
+
+  /** {#名稱 參數}：外掛的句中標記，或是放在句子裡的元件。 */
+  tag(name, args = [], named = {}, key = null) {
+    const { E, html } = this;
+    const run = E.tags.get(name);
+    if (run) return void run.call(E, this, args, named);
+    const widget = E.widgets.get(name);
+    if (!widget) throw new Error(E.unknownTag(name));
+    this.html = '';
+    this.#widget(widget, args, named, key);
+    const fresh = inlined(this.finish());
+    if (BLOCKS.test(fresh) && html.lastIndexOf('<p>') > html.lastIndexOf('</p>')) E.warn(`${this.where()} 元件「${name}」裡有整塊的東西，放在句子裡會把段落切斷。請自己站一行，寫 @${name}。`);
+    this.html = html + fresh;
+  }
+
+  /** {fx 名稱 設定=值}：沒有設定的由編譯器直接寫好。 */
+  fx(name, props) {
+    this.html += `<span class="m-fx" data-fx="${escapeHtml(name)}" data-props="${escapeHtml(JSON.stringify(props))}">`;
+  }
+
+  /** {reveal 文字}內容{/reveal}：內容先藏著，點了文字才換上來。 */
+  reveal(label) {
+    this.#lasting('{reveal}');
+    this.html += `<span class="m-reveal" data-reveal="${this.E.S._turn}-${++this.nth}"><button type="button" class="m-link">`;
+    label();
+    this.html += '</button><span hidden>';
+  }
+
+  /** {slot 名稱}：之後可以用 @replace 換掉裡面的東西。 */
+  slot(name, tag) {
+    this.#lasting('{slot}');
+    this.html += `<${tag} class="m-part" data-slot="${escapeHtml(name)}">`;
+  }
+
+  #lasting(what) {
+    if (this.E.store.locked) throw new Error(`${what} 不能放在 @live 裡面：那一塊會一直重畫，改過的地方留不住。`);
+  }
+
+  /** @replace @append @prepend @remove：改已經印出來的文字。改的是文字紀錄，所以重新整理後還在。 */
+  swap(how, name, write) {
+    const { html } = this;
+    this.html = '';
+    write?.();
+    const fresh = this.finish();
+    this.html = html;
+    const next = swapSlot(this.html, how, name, fresh);
+    if (next !== null) this.html = next;
+    else if (!this.E.retouch((text) => swapSlot(text, how, name, fresh))) this.E.warn(`${this.where()} 畫面上現在沒有叫「${name}」的 {slot}，@${how} 沒有作用。`);
+  }
+
+  /** 輸入框。to 是要改哪裡：["S","人物","名字"]；_變數 是 ["T",…]。 */
+  field(kind, to, args, named, of) {
+    const { E } = this;
+    const { label, enter, text, value: saved, once, ...attrs } = named;
+    const spec = { to: this.#place(to), kind };
+    for (const flag of args.filter((arg) => FLAGS.has(arg))) attrs[flag] = true;
+    args = args.filter((arg) => !FLAGS.has(arg));
+    if (kind === 'select' || kind === 'cycle') {
+      const pairs = of && !Array.isArray(of) && typeof of === 'object' ? Object.entries(of) : [...(of ?? args)].map((value) => {
+        if (value === null || typeof value !== 'object') return [String(value), value];
+        if (!text || !saved) throw new Error(`選項是物件時，要寫顯示哪個欄位、存哪個欄位：{${kind} $名稱 of 清單 text=名 value=編號}`);
+        return [String(value[text]), value[saved]];
+      });
+      if (!of) for (const [name, value] of Object.entries(attrs)) if (!FIELD_ATTRS.test(name)) pairs.push([name, value]);
+      if (!of) for (const [name] of pairs) if (!FIELD_ATTRS.test(name)) delete attrs[name];
+      spec.list = pairs;
+      if (once) spec.once = true;
+      if (!pairs.length) E.warn(`${this.where()} {${kind}} 一個選項都沒有。`);
+      else if (!E.store.locked && !pairs.some(([, value]) => Object.is(value, E.read(spec.to)))) E.write(spec.to, pairs[0][1]);
+    } else if (kind === 'input' || kind === 'textarea') {
+      if (args.length && !E.store.locked && (E.read(spec.to) ?? '') === '') E.write(spec.to, String(args[0]));
+    } else if (kind === 'check') {
+      if (args.length === 1) throw new Error(`{check} 要嘛不寫值（存 true、false），要嘛寫兩個：{check $名稱 沒勾的值 勾了的值}`);
+      spec.off = args.length > 1 ? args[0] : false;
+      spec.on = args.length > 1 ? args[1] : true;
+      // 畫面上是沒勾，狀態就要是沒勾的值
+      if (!E.store.locked && ![spec.on, spec.off].some((one) => Object.is(one, E.read(spec.to)))) E.write(spec.to, spec.off);
+    } else if (kind === 'radio') spec.on = args[0];
+    else if (kind === 'number' || kind === 'range') {
+      [attrs.min = attrs.min, attrs.max = attrs.max, attrs.step = attrs.step] = args;
+      for (const key of ['min', 'max', 'step']) {
+        if (attrs[key] === undefined) delete attrs[key];
+        else spec[key] = attrs[key] = Number(attrs[key]);
+      }
+      const now = E.read(spec.to);
+      const fit = E.fit(spec, now ?? spec.min ?? 0);
+      if (!E.store.locked && fit !== now) E.write(spec.to, fit);
+    }
+    if (enter) spec.enter = String(enter);
+
+    const type = { input: 'text', number: 'number', range: 'range', check: 'checkbox', radio: 'radio' }[kind];
+    const className = `m-input is-${kind}${attrs.class ? ` ${attrs.class}` : ''}`;
+    delete attrs.class;
+    if (kind === 'radio') attrs.name = placeKey([], spec.to.join('.'));
+    const list = Object.entries(attrs).map(([name, value]) => {
+      if (/^on/i.test(name)) throw new Error(`輸入框不能寫 ${name}=，要接程式請用面板或元件。`);
+      return value === false || value === null || value === undefined ? '' : ` ${escapeHtml(name)}="${value === true ? '' : escapeHtml(value)}"`;
+    }).join('');
+    const head = `class="${escapeHtml(className)}"${list} data-input="${escapeHtml(JSON.stringify(spec))}"`;
+    const now = spec.list?.findIndex(([, value]) => Object.is(value, E.read(spec.to)));
+    const html =
+      kind === 'textarea' ? `<textarea ${head}></textarea>`
+      : kind === 'cycle' ? `<button type="button" ${head}>${escapeHtml(spec.list[now]?.[0] ?? '')}</button>`
+      : kind === 'select' ? `<select ${head}>${spec.list.map(([name], i) => `<option value="${i}"${i === now ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select>`
+      : `<input type="${type}" ${head}>`;
+    if (label === undefined) this.html += html;
+    else this.html += `<label class="m-ask">${kind === 'check' || kind === 'radio' ? `${html} ${escapeHtml(label)}` : `${escapeHtml(label)} ${html}`}</label>`;
+  }
+
+  /** <input bind="$名稱">：作者自己寫的輸入框，種類由畫面層看標籤決定。 */
+  bind(to) {
+    this.html += ` data-input="${escapeHtml(JSON.stringify({ to: this.#place(to) }))}"`;
+  }
+
+  #place([root, ...keys]) {
+    return root === 'T' ? ['T', ...this.path, ...keys] : ['S', ...keys];
+  }
+
+  /** @timer、@every：時間到了，畫面層會叫引擎跑一步。換段落就全部取消。 */
+  timer(ms, every, index, label = null) {
+    this.E.S._timers.push({ id: `${this.E.S._turn}-${++this.nth}`, at: this.passage.name, index, path: [...this.path], ms, every, label });
+  }
+
+  /** @stop：停掉這一段所有的計時，或只停叫這個名字的。 */
+  stop(label = null) {
+    const { S } = this.E;
+    S._timers = S._timers.filter((one) => label !== null && one.label !== label);
+  }
+
+  endless(line, limit) {
+    this.line = line;
+    throw new Error(`@while 轉了 ${limit} 圈還沒停。條件裡用到的數值，迴圈裡有沒有改到？`);
+  }
+
   /** 即時區塊只留一個佔位，內容由畫面層接手並持續更新。讀檔後也是靠這個佔位復活。 */
   live(passage, index, tag) {
+    if (this.given) {
+      // 元件放在 @live 裡：外面那一塊本來就會整塊重算，這裡直接印。
+      this.html += `<${tag}>`;
+      this.E.piece(passage).lives[index](this.E, this.E.S, this.given, this.E.H, this);
+      this.html += `</${tag}>`;
+      return;
+    }
     const scope = this.path.length ? ` data-scope="${escapeHtml(JSON.stringify(this.path))}"` : '';
     this.html += `<${tag} class="m-live" data-live="${escapeHtml(passage)}|${index}"${scope}></${tag}>`;
   }
@@ -88,7 +263,7 @@ export class Output {
   }
 
   goto(name) {
-    this.dest = String(name);
+    this.dest = String(name) === '@return' ? this.E.returning() : String(name);
   }
 
   /**
@@ -97,10 +272,10 @@ export class Output {
    */
   include(name, key, given = {}) {
     const { E, passage, path } = this;
-    const outer = E.local(path);
+    const outer = this.scope;
     let own = outer;
     if (key && !E.store.locked) {
-      outer[key] = { ...Object.fromEntries(Object.entries(outer).filter(([id]) => !/^[?@]/.test(id))), ...given };
+      outer[key] = { ...Object.fromEntries(Object.entries(outer).filter(([id]) => !isMark(id))), ...given, '?of': name };
       this.path = [...path, key];
       own = outer[key];
     }
@@ -111,13 +286,78 @@ export class Output {
     this.passage = passage;
     this.path = path;
     if (own === outer) return;
-    for (const [id, value] of Object.entries(own)) if (!/^[?@]/.test(id) && !(id in given) && outer[id] !== value) outer[id] = value;
+    for (const [id, value] of Object.entries(own)) if (!isMark(id) && !(id in given) && outer[id] !== value) outer[id] = value;
   }
 
-  call(name, args, named) {
-    const run = this.E.directives.get(name);
-    if (!run) throw new Error(this.E.unknown('指令', `@${name}`, [...this.E.directives.keys()].map((k) => `@${k}`)));
-    run.call(this.E, this, args, named);
+  /** 目前的 _變數。 */
+  get scope() {
+    return this.given ?? this.E.local(this.path);
+  }
+
+  /** @名稱。依序找：指令、外掛的區塊、劇本裡的元件。content 是包在 @名稱 和 @/名稱 中間的內容。 */
+  call(name, args, named, key, content) {
+    const { E } = this;
+    const run = E.directives.get(name);
+    if (run && !content) return void run.call(E, this, args, named);
+    const block = E.blocks.get(name);
+    if (block) {
+      if (!content) throw new Error(`@${name} 是一整塊的，要用 @/${name} 收尾。`);
+      return void (block.body ?? block).call(E, this, args, named, () => {
+        if (this.dest !== null) return;
+        // 內容真的印出來過，裡面的選項才算數。
+        if (!E.store.locked) this.scope[`?${key}`] = true;
+        content();
+      });
+    }
+    const widget = E.widgets.get(name);
+    if (widget) return this.#widget(widget, args, named, key, content);
+    if (run) throw new Error(`@${name} 不能包內容，後面不用寫 @/${name}。`);
+    const known = [...E.directives.keys(), ...E.blocks.keys(), ...E.widgets.keys()].map((id) => `@${id}`);
+    throw new Error(`${E.unknown('指令', `@${name}`, known)}${content ? '它有自己的收尾，可能是外掛的區塊，少裝了外掛？' : ''}`);
+  }
+
+  /** 元件有自己的一份 _變數，只看得到參數；改了不會影響外面。 */
+  #widget(widget, args, named, key, content) {
+    const { E, passage, path, line, given } = this;
+    const own = { args, '?of': widget.name };
+    const params = widget.params ?? [];
+    const names = params.map(([id]) => id);
+    for (const id of Object.keys(named)) if (!names.includes(id.replace(/^_/, ''))) throw new Error(`元件 @${widget.name} 沒有叫「${id}」的參數。${names.length ? `它有：${names.join('、')}。` : '它沒有寫 @args。'}`);
+    for (const [i, [id, fallback]] of params.entries()) {
+      if (id in named || `_${id}` in named) own[id] = named[id] ?? named[`_${id}`];
+      else if (i < args.length) own[id] = args[i];
+      else if (fallback) own[id] = fallback(E, E.S, own, E.H);
+      else throw new Error(`元件 @${widget.name} 少了參數 _${id}。`);
+    }
+    // 一次性選項用「哪個元件、給了什麼」來認，跟放在第幾個無關。
+    own['?id'] = `(${args.map((value) => (value !== null && typeof value === 'object' ? '' : String(value))).join()})`;
+    if (E.store.locked || key === null) this.given = own;
+    else {
+      this.scope[key] = own;
+      this.path = [...path, key];
+    }
+    this.frames.push({ content, passage, path, given, line });
+    this.passage = widget;
+    deeper(this, widget.name);
+    widget.body(E, E.S, this.scope, E.H, this);
+    this.depth--;
+    this.frames.pop();
+    this.passage = passage;
+    this.path = path;
+    this.given = given;
+    this.line = line;
+  }
+
+  /** @content：放進使用元件的人包在裡面的內容。內容看到的是他那邊的變數。 */
+  content() {
+    const frame = this.frames.pop();
+    if (frame?.content) {
+      const { passage, path, given, line } = this;
+      Object.assign(this, { passage: frame.passage, path: frame.path, given: frame.given, line: frame.line });
+      frame.content();
+      Object.assign(this, { passage, path, given, line });
+    }
+    if (frame) this.frames.push(frame);
   }
 
   where() {
@@ -128,8 +368,81 @@ export class Output {
 
   /** 收成一段 HTML，順便拿掉條件不成立而留下的空段落。 */
   finish() {
-    return this.html.replace(/<p>(?:\s|<br>)*<\/p>/g, '');
+    return joinBlocks(this.html.replace(/<p>(?:\s|<br>)*<\/p>/g, ''));
   }
+}
+
+/** 輸入框後面單獨寫的這幾個字，是開關，不是值。 */
+const FLAGS = new Set(['autofocus', 'required', 'disabled', 'readonly']);
+
+/** 這些寫在 {select} 後面時是屬性，其他的 名字=值 是選項。 */
+const FIELD_ATTRS = /^(?:id|class|title|style|disabled|required|size|autofocus|aria-.+|data-.+)$/;
+
+// ---------------------------------------------------------------------------
+// 改已經印出來的文字
+// ---------------------------------------------------------------------------
+
+/** 不能放進 <p> 的標籤。 */
+const BLOCKS = /<(?:div|p|h[1-6]|[uod]l|table|blockquote|pre|hr|section|article|aside|figure|form|details|header|footer|main|nav|fieldset)\b/i;
+const ATTRS = `(?:"[^"]*"|'[^']*'|[^>"'])*`;
+
+/** html[from] 是一個開頭標籤，回傳 { inner, end }：內容從哪裡開始、整個標籤到哪裡結束。 */
+export function element(html, from) {
+  const name = /^<([\w-]+)/.exec(html.slice(from, from + 40))[1];
+  const tags = new RegExp(`<(/?)${name}\\b${ATTRS}>`, 'gi');
+  tags.lastIndex = from;
+  let depth = 0;
+  let inner = from;
+  for (let match = tags.exec(html); match; match = tags.exec(html)) {
+    if (match.index === from) inner = tags.lastIndex;
+    depth += match[1] ? -1 : 1;
+    if (depth === 0) return { inner, close: match.index, end: tags.lastIndex };
+  }
+  return { inner, close: html.length, end: html.length };
+}
+
+/** 換掉所有叫 name 的 {slot}。一個都沒有就回傳 null。 */
+export function swapSlot(html, how, name, fresh) {
+  const mark = `data-slot="${escapeHtml(name)}"`;
+  let found = false;
+  for (let at = html.indexOf(mark); at >= 0; at = html.indexOf(mark, at)) {
+    found = true;
+    const from = html.lastIndexOf('<', at);
+    const { inner, close, end } = element(html, from);
+    if (how === 'remove') {
+      html = html.slice(0, from) + html.slice(end);
+      at = from;
+      continue;
+    }
+    const text = html.startsWith('<span', from) ? inlined(fresh) : fresh;
+    const old = html.slice(inner, close);
+    const next = how === 'append' ? old + text : how === 'prepend' ? text + old : text;
+    html = html.slice(0, inner) + next + html.slice(close);
+    at = inner + next.length;
+  }
+  return found ? html : null;
+}
+
+/** 放進句子裡的內容不能有 <p>，換成換行。 */
+function inlined(html) {
+  const open = [];
+  return html.trim().replace(/<\/p>\s*<p>/g, '<br>').replace(/<p(\s[^>]*)?>|<\/p>/g, (tag, attrs) => {
+    if (tag === '</p>') return open.pop() ? '</span>' : '';
+    open.push(attrs);
+    return attrs ? `<span${attrs}>` : '';
+  });
+}
+
+/** 點開 {reveal}：把藏著的內容換上來。找不到就回傳 null。 */
+export function openReveal(html, id) {
+  const at = html.indexOf(`data-reveal="${escapeHtml(id)}"`);
+  if (at < 0) return null;
+  const from = html.lastIndexOf('<', at);
+  const whole = element(html, from);
+  const hidden = html.indexOf('<span hidden>', element(html, whole.inner).end);
+  if (hidden < 0) return null;
+  const { inner, close } = element(html, hidden);
+  return `${html.slice(0, from)}<span class="m-revealed" data-revealed="${escapeHtml(id)}">${html.slice(inner, close)}</span>${html.slice(whole.end)}`;
 }
 
 /**
@@ -138,7 +451,7 @@ export class Output {
  */
 export function renderLive(engine, { live, scope }) {
   const at = live.lastIndexOf('|');
-  const passage = engine.passages.get(live.slice(0, at));
+  const passage = engine.piece(live.slice(0, at));
   const render = passage?.lives[Number(live.slice(at + 1))];
   if (!render) return null;
   const o = new Output(engine);
@@ -146,4 +459,26 @@ export function renderLive(engine, { live, scope }) {
   o.path = scope ? JSON.parse(scope) : [];
   engine.store.readonly(() => render(engine, engine.S, engine.local(o.path), engine.H, o));
   return o.finish();
+}
+
+/**
+ * 目前這一段看得到的文字，即時區塊也算進去。
+ * 即時區塊平常由畫面層執行；要知道「洞」在不在畫面上，或檢查工具要看全文時，就在這裡跑一遍。
+ */
+export function visibleText(engine) {
+  const { S } = engine;
+  let html = '';
+  let broken = null;
+  const add = (text) => {
+    html += text;
+    for (const [, live, scope] of text.matchAll(/data-live="([^"]+)"(?: data-scope="([^"]+)")?/g)) {
+      try {
+        add(renderLive(engine, { live: unescapeHtml(live), scope: scope && unescapeHtml(scope) }) ?? '');
+      } catch (error) {
+        broken = error;
+      }
+    }
+  };
+  for (const entry of S._log) if (entry.passage === S._passage) add(entry.html);
+  return { html, broken };
 }

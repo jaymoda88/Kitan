@@ -10,6 +10,8 @@ export interface State {
   readonly _passage: string;
   /** 第幾步，從 1 開始 */
   readonly _turn: number;
+  /** 上一個段落 */
+  readonly _previous: string | null;
   /** 每個段落來過幾次 */
   readonly _visits: Record<string, number>;
   /** 遊戲時間，從第 1 天 00:00 起算的分鐘數 */
@@ -306,7 +308,7 @@ export interface Definition {
   flow?: 'page' | 'log';
   /** 可以回上一步幾次；0 是不能回 */
   undo?: number;
-  /** false：沒宣告過的狀態也能用 */
+  /** true：讀寫沒宣告過的狀態會報錯。不寫就是寫過就算宣告 */
   strict?: boolean;
   /** 每幾步自動存一次；0 是不存 */
   autosave?: number;
@@ -338,6 +340,10 @@ export interface Definition {
   mounts?: Record<string, ((el: HTMLElement, api: Api) => any) | false>;
   /** 劇本裡的 @名稱。this 是引擎 */
   directives?: Record<string, ((this: Engine, o: Output, args: any[], named: Record<string, any>) => void) | false>;
+  /** 包住內容的 @名稱 … @/名稱。content() 印出包在裡面的東西 */
+  blocks?: Record<string, Block | { body: Block } | false>;
+  /** 句子裡的 {#名稱 參數} */
+  tags?: Record<string, ((this: Engine, o: Output, args: any[], named: Record<string, any>) => void) | false>;
   /** 劇本裡的 fn.名稱() */
   helpers?: Record<string, any>;
   sceneFx?: Record<string, ((layer: SceneLayer, w: number, h: number) => (ctx: CanvasRenderingContext2D, t: number, dt: number) => void) | false>;
@@ -358,6 +364,8 @@ export interface Definition {
 }
 
 // ---- 引擎 ------------------------------------------------------------------
+
+export type Block = (this: Engine, o: Output, args: any[], named: Record<string, any>, content: () => void) => void;
 
 export interface Passage {
   readonly name: string;
@@ -384,14 +392,35 @@ export interface Clock {
 /** 劇本裡不用加前綴就能叫的函式。 */
 export interface Helpers {
   random(min?: number, max?: number): number;
+  randomFloat(min?: number, max?: number): number;
   chance(percent: number): boolean;
   either<T>(...items: T[]): T;
-  visited(passage?: string): number;
+  /** 抽，清單不變。沒寫 count 就回傳一個，不是清單 */
+  pick<T>(list: T[]): T;
+  pick<T>(list: T[], count: number): T[];
+  /** 抽走，清單會少掉 */
+  pluck<T>(list: T[]): T;
+  pluck<T>(list: T[], count: number): T[];
+  /** 洗好的新清單 */
+  shuffle<T>(list: T[]): T[];
+  /** 來過幾次；給好幾個就回傳最少的那個 */
+  visited(...passages: string[]): number;
+  /** 上一個段落的名稱，沒有就是空字串 */
+  previous(): string;
+  /** 幾步之前去過；沒去過是 -1 */
+  lastVisited(...passages: string[]): number;
+  /** 同時有這些標籤的段落一共來過幾次 */
+  visitedTags(...tags: string[]): number;
   readonly clock: Clock;
   npc(id: string): Whereabouts | null;
   present(): Whereabouts[];
   present(id: string): boolean;
   has(list: any, item: any): boolean;
+  count<T>(list: T[], item: T | ((one: T) => boolean)): number;
+  /** 拿掉第一個符合的；有拿到就是 true */
+  removeOne<T>(list: T[], item: T | ((one: T) => boolean)): boolean;
+  clamp(value: number, min: number, max: number): number;
+  copy<T>(value: T): T;
   num(value: number, digits?: number): string;
   readonly fn: Record<string, any>;
 }
@@ -404,6 +433,8 @@ export interface Choice {
   costs: string[];
   /** 鎖住的原因；可以選就是 null */
   locked: string[] | null;
+  /** 已經用 {+ 名稱} 放進文字裡了 */
+  placed?: boolean;
 }
 
 /** 段落執行時的輸出端：directives、事件、E.act 裡的 o。 */
@@ -422,6 +453,8 @@ export interface Output {
   say(speaker: string, mood: string | null, text: () => void): void;
   /** 執行另一個指令 */
   call(name: string, args: any[], named?: Record<string, any>): void;
+  /** 印出 {#名稱}：外掛的句中標記，或劇本元件 */
+  tag(name: string, args?: any[], named?: Record<string, any>): void;
   readonly passage: Passage;
   /** 正要去的段落；沒有要換段落就是 null */
   readonly dest: string | null;
@@ -453,6 +486,10 @@ export class Engine {
   readonly scenes: Map<string, Scene>;
   readonly actors: Map<string, Actor>;
   readonly directives: Map<string, Function>;
+  readonly blocks: Map<string, Function | { body: Function }>;
+  readonly tags: Map<string, Function>;
+  /** 劇本裡標了 [元件] 的段落 */
+  readonly widgets: Map<string, Passage>;
   readonly panels: Map<string, Panel | false>;
   readonly mounts: Map<string, Function>;
   readonly sceneFx: Map<string, Function>;

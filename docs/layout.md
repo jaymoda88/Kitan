@@ -112,6 +112,10 @@
 | `.m-choice` `.m-group` `.m-locked` | 選項、一組選項、鎖住的選項 |
 | `.m-cost` `.m-hint` | 選項的代價、小字 |
 | `.m-link` | 內文連結。去過的多一個 `.is-visited`，站外的 `.is-external`，指到不存在段落的 `.is-broken`，不能按的是 `:disabled` |
+| `.m-inline` | 放進文字裡的選項按鈕。鎖住的是 `:disabled`，原因在旁邊的 `.m-locked-why` |
+| `.m-input` | 輸入框。種類是 `.is-input` `.is-textarea` `.is-number` `.is-range` `.is-check` `.is-radio` `.is-select` `.is-cycle`。包著 `label=` 文字的是 `.m-ask` |
+| `.m-list` `.m-table` `.m-quote` `.m-raw` | 短寫法排出來的清單、表格、引用、原樣區塊。自己寫的 HTML 標籤不帶這些 |
+| `.m-revealed` `.m-part` | 點開的內容、`{slot}`。剛換上來時多一個 `.is-fresh` |
 | `.m-say` `.m-who` `.m-line` `.m-mood` | 台詞、名字、說的話、表情（預設藏起來） |
 | `.m-vital` `.m-bar` `.m-delta` | 一條數值、長條、變化的數字。太低時多一個 `.is-low` |
 | `.m-button` `.m-tools` | 介面按鈕、工具列 |

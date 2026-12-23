@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile } from '../src/core/lang.js';
+import { bareNames, legacy } from '../src/core/legacy.js';
 
 export const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -28,24 +29,47 @@ async function walk(dir, base = dir) {
 
 export async function openProject(dir) {
   const root = path.resolve(dir);
-  if (!existsSync(path.join(root, 'game.js'))) throw new Error(`${root} 裡沒有 game.js，這不是一個 Mise 專案。`);
+  if (!existsSync(path.join(root, 'game.js')) && !(await storyFiles({ root })).length) {
+    throw Object.assign(new Error(`${root} 裡沒有劇本。放一個 .mise 檔進去就能玩，或用 mise new 開一個新遊戲。`), { friendly: true });
+  }
   const configFile = path.join(root, 'mise.json');
   const config = existsSync(configFile) ? JSON.parse(await readFile(configFile, 'utf8')) : {};
   return { root, config, title: config.title ?? path.basename(root) };
 }
 
+/** 劇本檔：story/ 底下全部，加上直接放在專案最外層的 .mise。file 是報錯時顯示的名字。 */
+export async function storyFiles({ root }) {
+  const names = existsSync(root) ? await readdir(root, { withFileTypes: true }) : [];
+  const outer = names.filter((entry) => entry.isFile() && entry.name.endsWith('.mise') && !entry.name.startsWith('.')).map(({ name }) => name).sort();
+  const inner = (await walk(path.join(root, 'story'))).filter((file) => file.endsWith('.mise'));
+  return [
+    ...outer.map((file) => ({ file: inner.includes(file) ? `./${file}` : file.normalize('NFC'), full: path.join(root, file) })),
+    ...inner.map((file) => ({ file, full: path.join(root, 'story', file) })),
+  ];
+}
+
+/** 沒有 game.js 時用的定義。 */
+const plainGame = ({ root, config, title }) => ({ id: config.id ?? path.basename(root), title });
+
 /** 編譯全部劇本。一次收齊所有錯誤，不必改一個跑一次。 */
-export async function readStory({ root }) {
-  const all = await walk(path.join(root, 'story'));
-  const files = all.filter((file) => file.endsWith('.mise'));
-  const skipped = all.filter((file) => !file.endsWith('.mise'));
+export async function readStory(project) {
+  const skipped = (await walk(path.join(project.root, 'story'))).filter((file) => !file.endsWith('.mise'));
   const notes = skipped.length ? [`story/ 裡只讀 .mise 檔，這些沒有讀進來：${skipped.join('、')}`] : [];
   const errors = [];
   const compiled = [];
   const seen = new Map();
-  for (const file of files) {
+  /** 編譯沒過的檔案裡，裸寫的 $名稱。 */
+  const bare = [];
+  for (const { file, full } of await storyFiles(project)) {
+    const source = await readFile(full, 'utf8');
+    const old = legacy(source);
+    const flagged = new Set();
+    for (const { line, text, sure } of old) {
+      if (sure) flagged.add(line);
+      (sure ? errors : notes).push(`${file}:${line}  ${text}`);
+    }
     try {
-      const result = compile(await readFile(path.join(root, 'story', file), 'utf8'), file);
+      const result = compile(source, file);
       for (const passage of result.passages) {
         const twin = seen.get(passage.name);
         if (twin) errors.push(`${file}:${passage.line}  段落「${passage.name}」重複了，另一個在 ${twin.file}:${twin.line}。`);
@@ -54,10 +78,12 @@ export async function readStory({ root }) {
       compiled.push(result);
     } catch (error) {
       if (error.name !== 'CompileError') throw error;
-      errors.push(error.message);
+      // 這一行已經說過是舊寫法了，再講一次括號對不上沒有幫助
+      if (!flagged.size || !old.some(({ line }) => line === error.line)) errors.push(error.message);
+      bare.push(...bareNames(source).map((one) => ({ ...one, file })));
     }
   }
-  return { errors, notes, passages: compiled.flatMap((c) => c.passages), code: `export default [${compiled.map((c) => `...${c.code}`).join(',\n')}];` };
+  return { errors, notes, bare, passages: compiled.flatMap((c) => c.passages), code: `export default [${compiled.map((c) => `...${c.code}`).join(',\n')}];` };
 }
 
 /** 讀 layouts/ 裡的版面：{ 名稱: HTML }。 */
@@ -67,6 +93,18 @@ export async function readLayouts({ root }) {
   const skipped = files.filter((file) => !file.endsWith('.html'));
   const entries = await Promise.all(html.map(async (file) => [file.slice(0, -5), await readFile(path.join(root, 'layouts', file), 'utf8')]));
   return { layouts: Object.fromEntries(entries), notes: skipped.length ? [`layouts/ 裡只讀 .html 檔，這些沒有讀進來：${skipped.join('、')}`] : [] };
+}
+
+/** 作者自己寫的 JavaScript，全部接在一起。檢查名稱有沒有在程式裡用到時用。 */
+export async function readScripts({ root }) {
+  const outside = /^(?:node_modules|dist|assets|vendor|story)$/;
+  const parts = [];
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (entry.name.startsWith('.') || outside.test(entry.name)) continue;
+    const files = entry.isDirectory() ? (await walk(path.join(root, entry.name))).map((file) => path.join(entry.name, file)) : [entry.name];
+    for (const file of files) if (/\.(?:m?js|ts|html)$/.test(file)) parts.push(await readFile(path.join(root, file), 'utf8'));
+  }
+  return parts.join('\n');
 }
 
 export const listAssets = ({ root }) => walk(path.join(root, 'assets'));
@@ -103,7 +141,7 @@ function plugin(project, { story, layouts = {}, inline, dev, entry }) {
         const lines = [
           `import ${JSON.stringify(path.join(ENGINE, 'src/style/mise.css'))};`,
           ...css.map((file) => `import ${JSON.stringify(`mise:layer:${path.join(root, 'vendor', file)}`)};`),
-          `import game from ${JSON.stringify(path.join(root, 'game.js'))};`,
+          `import game from ${JSON.stringify(existsSync(path.join(root, 'game.js')) ? path.join(root, 'game.js') : 'mise:game')};`,
           existsSync(path.join(root, 'style.css')) ? `import ${JSON.stringify(path.join(root, 'style.css'))};` : '',
           "import story from 'mise:story'; import assets from 'mise:assets'; import layouts from 'mise:layouts';",
           "import { boot } from 'mise-engine';",
@@ -111,6 +149,7 @@ function plugin(project, { story, layouts = {}, inline, dev, entry }) {
         ];
         return { contents: entry ?? lines.join('\n'), resolveDir: root };
       });
+      b.onLoad({ filter: /^mise:game$/, namespace: 'mise' }, () => ({ contents: `export default ${JSON.stringify(plainGame(project))}` }));
       b.onLoad({ filter: /^mise:story$/, namespace: 'mise' }, () => ({ contents: story.code }));
       b.onLoad({ filter: /^mise:layouts$/, namespace: 'mise' }, () => ({ contents: `export default ${JSON.stringify(layouts)}` }));
       b.onLoad({ filter: /^mise:assets$/, namespace: 'mise' }, async () => ({ contents: await assetModule(project, inline) }));
@@ -185,6 +224,7 @@ ${scripts}
 
 /** 在 Node 裡讀出 game.js 的定義（給檢查工具用）。 */
 export async function loadDefinition(project) {
+  if (!existsSync(path.join(project.root, 'game.js'))) return plainGame(project);
   const result = await build({
     entryPoints: [path.join(project.root, 'game.js')],
     bundle: true,

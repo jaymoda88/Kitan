@@ -65,7 +65,8 @@ export async function boot(definition, { target = document.body, dev = false, st
   if (!resumed) restart();
 
   let count = 0;
-  E.on('turn:done', () => {
+  E.on('turn:done', ({ input }) => {
+    if (input.type === 'timer' && input.from === E.S._passage) return; // 每秒都在動的計時不用每秒存
     if (E.config.autosave && ++count % E.config.autosave === 0) saves.auto().catch((error) => app.notify(`自動存檔失敗：${error.message}`, true));
   });
   document.addEventListener('visibilitychange', () => document.hidden && keep());

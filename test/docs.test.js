@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
-import { Engine, HELPERS, Output, Saves, memoryBackend } from '../src/core/index.js';
+import { compileNow, Engine, HELPERS, Output, Saves, memoryBackend } from '../src/core/index.js';
 import { BINDINGS, BUILTIN_ACTIONS, BUILTIN_PANELS, readLayout } from '../src/core/layout.js';
 import { apiFactory } from '../src/view/api.js';
 import { Images } from '../src/view/images.js';
@@ -121,18 +121,28 @@ test('CSS 變數都有文件', () => {
 
 test('劇本的每個指令和函式都有文件', () => {
   const words = [...source['lang.js'].matchAll(/^ {6}case '([a-z]+)':/gm)].map((match) => match[1]);
-  const block = source['lang.js'].slice(source['lang.js'].indexOf("    case 'if': {"));
-  const keywords = new Set([...block.slice(0, block.indexOf('default:')).matchAll(/^ {4}case '([a-z]+)':/gm)].map((match) => match[1]));
-  assert.ok(keywords.size > 10 && words.length > 5);
-  keywords.delete('do'); // @set 的別名
+  const block = source['parse.js'].slice(source['parse.js'].indexOf("    case 'if': {"));
+  const keywords = new Set([...block.slice(0, block.indexOf('    default: {')).matchAll(/^ {4}case '([a-z]+)':/gm)].map((match) => match[1]));
+  assert.ok(keywords.size > 25 && words.length > 5, `${keywords.size} ${words.length}`);
   const directives = [...boot().directives.keys()];
   documented([...keywords, ...directives].map((name) => `@${name}`), ['story'], '指令');
   documented(HELPERS, ['story'], '函式');
   same(HELPERS, members('Helpers'), '函式');
+  const field = /^const FIELD = \/\^\(([a-z|]+)\)/m.exec(source['lang.js'])[1].split('|');
+  for (const kind of field) assert.ok(code(doc.story).includes(`{${kind} `), `輸入框 {${kind} …} 沒寫到`);
+});
+
+test('劇本文件裡的每一段範例都編得過', () => {
+  const samples = [doc.story, doc.plugins].flatMap((text) => [...text.matchAll(/^(`{3,})(\w*)\n([\s\S]*?)\n\1$/gm)]).filter((match) => !match[2]).map((match) => match[3]);
+  assert.ok(samples.length > 15);
+  for (const sample of samples) {
+    const text = sample.startsWith('::') ? sample : `:: 範例\n${sample}`;
+    assert.doesNotThrow(() => compileNow(text, '文件.mise'), `這一段範例編不過：\n${sample}`);
+  }
 });
 
 test('狀態裡引擎自己的欄位：給作者讀的都有文件', () => {
-  const inside = ['_once', '_local', '_log', '_cast', '_look', '_audio', '_rest']; // 引擎記帳用
+  const inside = ['_once', '_local', '_log', '_cast', '_look', '_audio', '_rest', '_seen', '_return', '_timers']; // 引擎記帳用
   const all = Object.keys(boot().S).filter((name) => name.startsWith('_'));
   same(all.filter((name) => !inside.includes(name)), [...members('State')].filter((name) => name.startsWith('_')), '狀態');
   documented(all.filter((name) => !inside.includes(name)), ['api'], '狀態');
@@ -142,9 +152,9 @@ test('E、E.store、o 的公開成員都有文件和型別', () => {
   let o;
   const E = boot({ on: { enter: (payload) => void (o = payload.o) } });
   const inside = {
-    Engine: ['initialState', 'turn', 'local', 'iterate', 'passage', 'unknown', 'lost', 'describeCost', 'schema', 'defaults', 'again', 'posed'],
-    Store: ['readonly', 'locked', 'declare', 'effect', 'untracked', 'flush', 'begin', 'abort', 'forget', 'undo', 'lastStepSize', 'replace'],
-    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth'],
+    Engine: ['initialState', 'turn', 'local', 'iterate', 'passage', 'unknown', 'lost', 'describeCost', 'schema', 'defaults', 'again', 'posed', 'returning', 'read', 'write', 'fit', 'put', 'reveal', 'retouch', 'tick', 'piece', 'openings', 'guessed', 'unknownTag'],
+    Store: ['readonly', 'locked', 'declare', 'effect', 'untracked', 'flush', 'begin', 'abort', 'forget', 'undo', 'lastStepSize', 'replace', 'merge'],
+    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet'],
   };
   const check = (Type, all, page) => {
     for (const name of inside[Type]) assert.ok(all.includes(name), `${Type}.${name} 已經不在了，可以從內部清單拿掉`);

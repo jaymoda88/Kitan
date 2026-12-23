@@ -22,6 +22,7 @@
 |---|---|
 | `_passage` | 目前的段落 |
 | `_turn` | 第幾步 |
+| `_previous` | 上一個段落 |
 | `_visits` | 每個段落來過幾次 |
 | `_scene` `_actor` `_layout` `_theme` | 目前的場景、立繪、版面、主題 |
 | `_time` | 遊戲時間，從第 1 天 00:00 起算的分鐘數 |
@@ -33,10 +34,10 @@
 
 | 寫法 | 作用 |
 |---|---|
-| `E.go('段落')` | 前往某一段，算一步 |
+| `E.go('段落')` | 前往某一段，算一步。`E.go('@return')` 是回到上一個段落 |
 | `E.act((o) => { … }, '說明')` | 做一件算一步的事，能回上一步，也會自動存檔。說明會像選過的選項一樣留在文字上方，可以不寫 |
 | `E.choose(id)` | 選一個選項 |
-| `E.menu()` | 現在有哪些選項。每個有 `id` `label` `group` `hint` `costs` `locked` |
+| `E.menu()` | 現在有哪些選項。每個有 `id` `label` `group` `hint` `costs` `locked`。`placed` 是已經用 `{+ 名稱}` 放進文字裡了，自己畫選單時要跳過 |
 | `E.back()` | 回上一步。`E.canBack` 是能不能回，`E.store.steps` 是還能回幾步 |
 | `E.start()` | 從頭開始。給同一個種子 `E.start(42)`，亂數就會一樣 |
 | `E.advance(30)` | 時間前進 30 分鐘。只能在一步裡面用 |
@@ -62,7 +63,7 @@
 | `E.deltas` | 這一步裡每個數值變了多少 |
 | `E.dev` | 是不是 `mise dev` |
 
-`E.actions` `E.npcs` `E.scenes` `E.actors` `E.directives` `E.panels` `E.mounts` `E.sceneFx` `E.textFx` `E.assets` `E.layouts` `E.probes` `E.migrations` 和 `E.passages` 一樣，都是 JavaScript 的 `Map`：用 `.get()` `.has()` `.set()` `.delete()`，要篩選就寫 `[...E.passages.values()].filter((p) => p.tags.includes('夜'))`。
+`E.actions` `E.npcs` `E.scenes` `E.actors` `E.directives` `E.blocks` `E.tags` `E.widgets`（劇本裡做的元件）`E.panels` `E.mounts` `E.sceneFx` `E.textFx` `E.assets` `E.layouts` `E.probes` `E.migrations` 和 `E.passages` 一樣，都是 JavaScript 的 `Map`：用 `.get()` `.has()` `.set()` `.delete()`，要篩選就寫 `[...E.passages.values()].filter((p) => p.tags.includes('夜'))`。
 
 遊戲進行中加段落：
 
@@ -95,6 +96,7 @@ for (const passage of compileNow(':: 新房間\n剛剛才蓋好。')) E.passages
 | `o.mount('元件', { 大小: 3 })` | 放一個 `mounts` 裡的元件 |
 | `o.say('顏', '微笑', () => o.w('你來了。'))` | 印出台詞 |
 | `o.call('scene', ['廚房'])` | 執行另一個指令。具名的寫在第三個：`o.call('bgm', ['雨.mp3'], { volume: 0.5 })` |
+| `o.tag('圖示', ['鑰匙'], { size: 24 })` | 印出外掛的句中標記，或劇本元件 |
 | `o.passage` | 目前的段落，有 `name` 和 `tags` |
 
 自己的指令：
@@ -119,7 +121,7 @@ directives: {
 | 成員 | 作用 |
 |---|---|
 | `E` `S` `H` | 引擎、狀態、工具 |
-| `props` | `@mount` 後面寫的 `key=值` |
+| `props` | `@mount` 後面寫的 `key=值`。文字特效拿到的是 `{fx 名稱 key=值}` 的設定 |
 | `effect(() => { … })` | 裡面讀到的狀態一變就重跑 |
 | `on('事件', …)` | 和 `E.on` 一樣，但會自動取消 |
 | `cleanup(() => { … })` | 收掉時要做的事 |

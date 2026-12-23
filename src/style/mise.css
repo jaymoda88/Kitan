@@ -148,6 +148,38 @@
   .m-link:disabled { color: inherit; text-decoration: none; cursor: default; }
   .m-after { animation: m-in .5s ease-out var(--m-delay, 0ms) both; }
   .m-log img { max-width: 100%; height: auto; }
+  .m-log :is(h1, h2, h3, h4, h5, h6) { font-family: var(--m-prose); font-weight: 700; line-height: 1.4; }
+  .m-log h1 { font-size: 1.5em; }
+  .m-log h2 { font-size: 1.3em; }
+  .m-log h3 { font-size: 1.15em; }
+  .m-log :is(h4, h5, h6) { font-size: 1em; }
+  .m-log hr { border: 0; border-top: 1px solid var(--m-line); margin-block: 1.6em; }
+  .m-list { padding-inline-start: 1.6em; }
+  .m-quote { padding-inline-start: 1em; border-inline-start: 2px solid var(--m-line); }
+  .m-quote > * + * { margin-top: .6em; }
+  .m-table { border-collapse: collapse; line-height: 1.6; }
+  .m-table :is(th, td) { padding: 6px 14px 6px 0; text-align: start; border-bottom: 1px solid var(--m-line); }
+  .m-table th { font: 600 14px/1.6 var(--m-ui); color: var(--m-muted); }
+  .m-log code { font: .88em/1.6 ui-monospace, monospace; }
+  .m-raw { overflow-x: auto; padding: 10px 14px; background: var(--m-raise); border-radius: 4px; }
+  :is(.m-part, .m-revealed).is-fresh { animation: m-fresh .5s ease-out both; }
+  .m-revealed:focus, .m-part:focus { outline: none; }
+  @keyframes m-fresh { from { opacity: 0; } }
+
+  /* 文字裡的按鈕和輸入框 */
+  .m-inline { font: 500 .88em/1.5 var(--m-ui); color: var(--m-text); background: var(--m-raise); border: 1px solid var(--m-line); border-radius: 4px; padding: .1em .7em; cursor: pointer; }
+  .m-inline:hover:not(:disabled) { background: var(--m-raise-2); border-color: var(--m-accent); }
+  .m-inline:disabled { color: var(--m-muted); background: none; border-style: dashed; cursor: default; }
+  .m-hole .m-locked-why { font: 400 14px/1.5 var(--m-ui); }
+  .m-input { accent-color: var(--m-accent); }
+  .m-input:is(.is-input, .is-textarea, .is-number, .is-select, .is-cycle) { font: 400 .9em/1.5 var(--m-ui); color: var(--m-text); background: var(--m-raise); border: 1px solid var(--m-line); border-radius: 4px; padding: .2em .6em; max-width: 100%; }
+  .m-input.is-textarea { display: block; width: 100%; field-sizing: content; min-height: 5em; }
+  .m-input.is-number { width: 6em; }
+  .m-input:is(.is-check, .is-radio) { width: 1.05em; height: 1.05em; vertical-align: -.12em; }
+  .m-input.is-range { vertical-align: middle; }
+  .m-input.is-cycle { cursor: pointer; }
+  .m-input:disabled { opacity: .6; cursor: default; }
+  .m-ask { cursor: pointer; }
   .m-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   /* 選項 */
@@ -219,7 +251,8 @@
   .m-fx > span:not(.m-sr) { display: inline-block; white-space: pre; }
   .fx-wave span { animation: fx-wave 1.6s ease-in-out calc(var(--i) * 70ms) infinite; }
   .fx-shake span { animation: fx-shake .32s steps(2) calc(var(--i) * 37ms) infinite; }
-  .fx-type span { animation: fx-type 1ms linear calc(var(--i) * 45ms) both; }
+  .fx-type span { animation: fx-type 1ms linear calc(var(--start, 0ms) + var(--i) * var(--speed, 45ms)) both; }
+  .fx-type.is-done span { animation: none; }
   .fx-glow { color: var(--m-accent); text-shadow: 0 0 .7em color-mix(in srgb, var(--m-accent) 70%, transparent); }
   .fx-whisper { font-size: .86em; color: var(--m-muted); letter-spacing: .06em; }
   .fx-blur { animation: fx-blur 1.6s ease-out both; }

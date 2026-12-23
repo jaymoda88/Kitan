@@ -8,9 +8,13 @@
  * 只在編譯時用。這裡不產生程式碼，只回答問題；產生的部分在 lang.js。
  */
 
-import { matchBrace } from './scan.js';
+import { matchBrace, readLink, skipRaw } from './scan.js';
 
 const set = (names) => new Set(names.split(' '));
+
+/** 句子裡成對的寫法：{if …}…{/if}。裡面可以藏一整塊的標籤。 */
+export const PAIRED = /^(?:if|fx|reveal|slot)\s/;
+export const PAIR_END = /^\/(?:if|fx|reveal|slot)$/;
 
 /** 裡面的文字要自動分段的標籤。 */
 const FLOW = set('div section article aside main header footer nav blockquote li td th dd details fieldset figure form dialog center search hgroup');
@@ -35,7 +39,7 @@ const ENDS = {
 const isBlock = (name) => FLOW.has(name) || SOLID.has(name);
 
 /**
- * 把一行切成一塊一塊：HTML 標籤、{…}、[[連結]]、文字。
+ * 把一行切成一塊一塊：HTML 標籤、{…}、[[連結]]、`原樣`、文字。
  * 標籤到行尾還沒寫完時，回傳陣列的 unfinished 是那個標籤的名字。
  */
 export function tokenize(text) {
@@ -53,7 +57,8 @@ export function tokenize(text) {
       const end = matchBrace(text, i);
       i = end < 0 ? text.length : end + 1;
       token = { type: 'code', source: text.slice(from + 1, i - 1).trim() };
-    } else if (text.startsWith('[[', i)) skipTo(']]');
+    } else if (text.startsWith('[[', i)) i = readLink(text, i)?.end ?? text.length;
+    else if (skipRaw(text, i) > i) i = skipRaw(text, i);
     else if (text.startsWith('<!--', i)) {
       skipTo('-->');
       token = { type: 'comment' };
@@ -91,8 +96,9 @@ export class HtmlFlow {
   constructor(fail, holder) {
     this.fail = fail;
     this.root = { name: null, flow: true };
-    /** holder：@live、@after 自己產生的外框，不是作者寫的，不用檢查有沒有關。 */
-    this.stack = holder === 'g' || holder === 'tbody' ? [{ name: holder === 'g' ? 'svg' : holder, solid: true, given: true }] : [];
+    /** holder：@live、@after 自己產生的外框，或外掛區塊外面的標籤。不是在這裡面開的，不用檢查有沒有關。 */
+    const name = holder === 'g' ? 'svg' : holder;
+    this.stack = name && (SOLID.has(name) || SEALED.has(name)) ? [{ name, solid: true, given: true }] : [];
   }
 
   /** 決定文字怎麼處理的那一層。夾在文字裡的 <b>、<span> 不算。 */
@@ -188,7 +194,7 @@ export function onlyOpening(tokens) {
 export function hidesBlock(tokens, k) {
   let depth = 0;
   for (const { type, name, source } of tokens.slice(k)) {
-    if (type === 'code') depth += /^(?:if|fx)\s/.test(source) ? 1 : /^\/(?:if|fx)$/.test(source) ? -1 : 0;
+    if (type === 'code') depth += PAIRED.test(source) ? 1 : PAIR_END.test(source) ? -1 : 0;
     else if ((type === 'open' || type === 'close') && isBlock(name)) return depth > 0;
   }
   return false;

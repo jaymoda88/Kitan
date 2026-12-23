@@ -13,7 +13,10 @@
 | 立繪、場景、NPC | 沒有，要自己寫 | 內建 |
 | 存檔位置 | localStorage，容量小 | IndexedDB |
 | 存檔內容 | 讀檔會 `eval` 還原程式碼，別人給的存檔能執行程式 | 只有資料，內文讀進來會先清洗 |
-| 寫錯變數名 | 變成 `undefined` 繼續跑 | 報錯，並提示最接近的名字 |
+| 寫錯變數名 | 變成 `undefined` 繼續跑 | `mise check` 指出是哪一行，並提示最接近的名字 |
+| 按鈕 | `<<link>>` `<<button>>` 只管執行，錢夠不夠要自己判斷 | 寫上代價和條件，不夠時自動鎖住並說明原因 |
+| 換掉畫面上的字 | `<<replace>>` 改的是網頁，存檔後就沒了 | `@replace` 改的是文字紀錄，讀檔和重新整理後都在 |
+| 限時選擇 | 開著存檔視窗時照樣倒數 | 開視窗、切分頁時暫停 |
 | 一步執行到一半出錯 | 改到一半的狀態會留著 | 整步還原 |
 | 找錯 | 靠自己玩 | `mise check` 自動亂走劇情 |
 
@@ -23,12 +26,46 @@
 - 可以用 Twine 的圖形介面排段落，Mise 只有文字檔。
 - 不會寫程式也能做完一款遊戲。Mise 的立繪、NPC 和場景要寫 `game.js`。
 - 很多玩家和模組作者已經熟悉它的格式。
-- 文字裡能直接放輸入框、勾選、下拉選單並綁到變數，Mise 還沒有。
-- 變數不用先宣告就能用，寫法也寬鬆；Mise 會直接報錯。
-
+- 可以直接寫 `$金錢` 印出數值，Mise 一定要寫 `{$金錢}`。中文沒有空白，`$金錢不夠` 分不出名字到哪裡結束。
+- 存檔會連之前的步驟一起存，讀檔後還能回上一步。Mise 只存當下的狀態，讀檔後要再走一步才能退。
 - 側欄、頁首頁尾能用劇本語法寫。Mise 的版面只能印數值和放按鈕，要有條件就得寫 JavaScript。
 
-現有的 SugarCube 遊戲不能直接搬過來，劇本語法不同，也還沒有轉換工具。
+現有的 SugarCube 遊戲不能直接搬過來，劇本語法不同，也還沒有轉換工具。照舊的寫法寫，`mise check` 會指出行號和 Mise 的寫法。
+
+## 寫法對照
+
+| SugarCube | Mise |
+|---|---|
+| `$gold`、`<<print $gold>>` | `{$gold}` |
+| `<<set $gold to 5>>` | `@set $gold to 5` |
+| `<<run …>>`、`<<script>>` | `@do …`、`@js` … `@end` |
+| `<<if $gold gte 3>>…<</if>>` | `{if $gold gte 3}…{/if}`，或 `@if` … `@end` |
+| `<<switch $x>>` `<<case "a" "b">>` | `@switch $x` `@case 'a' 'b'` |
+| `<<for _i to 0; _i lt 5; _i++>>` | `@for _i of 5` |
+| `<<for _i, _v range $list>>` | `@for _v, _i of $list`。物件是 `@for _k of $obj`，值用 `$obj[_k]` |
+| `[[文字\|段落]]`、`[[文字\|段落][$x to 1]]` | 一樣 |
+| `<<link "文字" "段落">>…<</link>>` | `[[文字->段落][程式]]`，或一行 `+ 文字 -> 段落` |
+| `<<button "買">>…<</button>>` | 一行 `+ 買`，在句子裡放 `{+ 買}` |
+| `<<return>>`、`<<goto "段落">>` | `-> @return`、`-> 段落` |
+| `<<include "段落">>` | `@include 段落` |
+| `<<widget "名字">>`，`_args[0]`、`_contents` | `:: 名字 [元件]`，`@args _甲`、`@content` |
+| `<<名字 參數>>` | 自己站一行 `@名字 參數`，在句子裡 `{#名字 參數}` |
+| `<<textbox "$x" "預設" "段落">>` | `{input $x 預設 enter=段落}` |
+| `<<checkbox "$x" false true>>` | `{check $x}` |
+| `<<listbox "$x">><<optionsfrom $list>>` | `{select $x of $list}` |
+| `<<cycle "$x">><<option "甲">>` | `{cycle $x 甲 乙}` |
+| `<<linkreplace "信">>…<</linkreplace>>` | `{reveal 信}…{/reveal}` |
+| `<span id="門">…</span>`、`<<replace "#門">>` | `{slot 門}…{/slot}`、`@replace 門` |
+| `<<timed 2s>>`、`<<repeat 1s>>`、`<<stop>>` | `@timer 2s`、`@every 1s`、`@stop` |
+| `<<type 30ms>>…<</type>>` | `{fx type speed=30ms}…{/fx}` |
+| `<<audio "a" play>>` | `@bgm a.mp3`、`@sfx a.mp3` |
+| `''粗''`、`//斜//`、`==刪除==` | `**粗**`、`*斜*`、`~~刪除~~` |
+| `! 標題`、`* 清單`、`# 編號` | `# 標題`、`- 清單`、`1. 編號` |
+| `{{{原樣}}}`、`/% 註解 %/` | `` `原樣` ``、`/* 註解 */` |
+| `[img[圖.png]]`、`[img[圖.png][段落]]` | `![說明](圖.png)`、`[[![說明](圖.png)->段落]]` |
+| `StoryInit` | 標 `[初始]` 的段落 |
+| `StoryInterface` | [`layouts/default.html`](layout.md#換掉整頁) |
+| `StoryCaption`、`PassageHeader` | 還沒有用劇本寫的方法，要寫[面板](game.md#面板)或[事件](game.md#事件) |
 
 ## 逐項計分
 
@@ -38,7 +75,7 @@ SugarCube 的功能拆成 665 項，每一項 Mise 做到沒有，記在 [`parit
 npm run parity
 ```
 
-0.0.3 完整做到 219 項，佔 34%；0.0.2 是 120 項，佔 18%。比例不算 14 項「不需要」的。
+0.0.4 完整做到 302 項，佔 46%；0.0.3 是 219 項，佔 34%。差最多的是給程式呼叫的 API、聲音、介面文字換語言。比例不算 14 項「不需要」的。
 
 標「有」的每一項都附了測試的名稱，測試不在了就會失敗，不能自己說了算。項目怎麼來的，見[盤點](research/B-SugarCube全功能盤點.md)。
 

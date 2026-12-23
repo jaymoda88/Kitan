@@ -1,12 +1,13 @@
 import { Engine } from '../src/core/engine.js';
 import { compileNow } from '../src/core/lang.js';
-import { renderLive } from '../src/core/output.js';
+import { startValues } from '../src/core/expr.js';
+import { element, isExternal, unescapeHtml as unescape, visibleText } from '../src/core/output.js';
+import { isWidget } from '../src/core/parse.js';
 import { candidates } from '../src/core/sanitize.js';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { BINDINGS, BUILTIN_ACTIONS, BUILTIN_PANELS, DEFAULT_LAYOUT, OVERLAY, bindName, currentLayout, holds, readLayout } from '../src/core/layout.js';
-import { isExternal } from '../src/core/output.js';
-import { listAssets, loadDefinition, readLayouts, readStory } from './project.js';
+import { listAssets, loadDefinition, readLayouts, readScripts, readStory, storyFiles } from './project.js';
 
 /** 靜態檢查加上亂走測試。回傳 { errors, notes, stats }。 */
 export async function check(project, { runs = 60, steps = 250 } = {}) {
@@ -15,7 +16,8 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   const { layouts, notes: skipped } = await readLayouts(project);
   const notes = [...story.notes, ...skipped];
   const remark = (text) => notes.includes(text) || notes.push(text);
-  if (errors.length) return { errors, notes, stats: null };
+  for (const { file, name, line } of story.bare) remark(bareText(`${file}:${line}  `, name));
+  if (errors.length) return { errors: sorted(errors), notes, stats: null };
 
   let definition;
   try {
@@ -23,31 +25,106 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   } catch (error) {
     notes.push(`game.js 沒辦法在瀏覽器外執行（${error.message.split('\n')[0]}），只檢查了劇本的連結。`);
   }
-  const names = new Set(story.passages.map((p) => p.name));
+  const names = new Set(story.passages.filter((p) => !isWidget(p.tags)).map((p) => p.name));
   if (!definition) {
     for (const p of story.passages) for (const { target, line } of p.links) if (!names.has(target) && !isExternal(target)) errors.push(`${p.file}:${line}  連到不存在的段落「${target}」。`);
     return { errors, notes, stats: null };
   }
 
-  const files = [...new Set(story.passages.map((p) => p.file))];
-  const live = await Promise.all(files.map(async (file) => compileNow(await readFile(path.join(project.root, 'story', file), 'utf8'), file)));
+  const live = await Promise.all((await storyFiles(project)).map(async ({ file, full }) => compileNow(await readFile(full, 'utf8'), file)));
   const assets = Object.fromEntries((await listAssets(project)).map((file) => [file, file]));
   const create = () => new Engine(definition, { plugins: [{ story: live, assets, layouts }] });
   const E = create();
+  const scripts = await readScripts(project);
 
   const say = (kind, id, list) => E.unknown(kind, id, list);
   const firstArg = { layout: ['版面', new Map([['default', ''], ...E.layouts])], scene: ['場景', E.scenes], cast: ['NPC', E.npcs], actor: ['立繪', E.actors], mount: ['元件', E.mounts], emote: ['NPC', E.npcs] };
-  const declared = Object.keys(E.store.snapshot()).filter((name) => !name.startsWith('_'));
+  checkVars();
+  const slots = story.passages.flatMap((p) => p.slots.map(({ name }) => name));
   for (const p of story.passages) {
     const at = (line) => `${p.file}:${line}  `;
-    for (const { target, line } of p.links) if (!E.passages.has(target) && !isExternal(target)) errors.push(at(line) + say('段落', target, E.passages.keys()));
-    for (const { name, line } of p.vars) if (!E.store.has(name)) errors.push(at(line) + say('狀態', name, declared));
-    for (const { name, args, line } of p.calls) {
-      if (!E.directives.has(name)) errors.push(at(line) + say('指令', `@${name}`, [...E.directives.keys()].map((k) => `@${k}`)));
+    for (const { target, line } of p.links) {
+      if (E.passages.has(target) || isExternal(target)) continue;
+      const wrong = E.piece(target);
+      errors.push(at(line) + (wrong ? reasonOf(() => E.passage(target)) : say('段落', target, E.passages.keys())));
+    }
+    for (const call of p.calls) {
+      const { name, args, line } = call;
+      const wrong = checkCall(call);
+      if (wrong) errors.push(at(line) + wrong);
+      if (call.tag) continue;
       const [kind, map] = firstArg[name] ?? [];
       const id = args[0];
       if (map && id && !id.startsWith('{') && id !== 'none' && !map.has(id)) errors.push(at(line) + say(kind, id, map.keys()));
       if (name === 'sfx' || ((name === 'bgm' || name === 'ambient') && id !== 'stop')) if (id && !id.startsWith('{') && !E.assets.has(id)) errors.push(at(line) + say('聲音檔', id, E.assets.keys()));
+    }
+    for (const { name, line } of p.swaps) {
+      if (name.includes('{') || slots.some((slot) => shapeOf(slot).test(name)) || scripts.includes(name)) continue;
+      errors.push(at(line) + E.unknown('{slot}', name, slots));
+    }
+    for (const { line, text } of p.notes) remark(at(line) + text);
+    for (const { name, line } of p.bare) {
+      if (E.store.has(name)) errors.push(bareText(at(line), name));
+      else remark(bareText(at(line), name));
+    }
+  }
+
+  /** 指令、區塊、元件、句中標記：有沒有這個東西，參數對不對。 */
+  function checkCall({ name, args, named, tag, block, live }) {
+    if (tag && E.tags.has(name)) return null;
+    if (tag && !E.widgets.has(name)) return E.unknownTag(name);
+    if (!tag && E.directives.has(name) && !block) return null;
+    if (!tag && E.blocks.has(name)) return block ? null : `@${name} 是一整塊的，要用 @/${name} 收尾。`;
+    const widget = E.widgets.get(name);
+    if (widget) {
+      const params = widget.params ?? [];
+      const plain = (id) => id.replace(/^_/, '');
+      const extra = named.find((id) => !params.some(([one]) => one === plain(id)));
+      if (extra) return `元件 @${name} 沒有叫「${extra}」的參數。${params.length ? `它有：${params.map(([id]) => id).join('、')}。` : '它沒有寫 @args。'}`;
+      if (live && story.passages.some((one) => one.name === name && one.offers)) return `元件 @${name} 裡有選項，不能放在 @live 裡面：那一塊只能顯示，選項不會出現。`;
+      const lost = params.find(([id, fallback], i) => !fallback && i >= args.length && !named.some((one) => plain(one) === id));
+      return lost ? `元件 @${name} 少了參數 _${lost[0]}。` : null;
+    }
+    if (E.directives.has(name)) return `@${name} 不能包內容，後面不用寫 @/${name}。`;
+    const known = [...E.directives.keys(), ...E.blocks.keys(), ...E.widgets.keys()].map((id) => `@${id}`);
+    return `${E.unknown('指令', `@${name}`, known)}${block ? '它有自己的收尾，可能是外掛的區塊，少裝了外掛？' : ''}`;
+  }
+
+  /** 狀態：打錯字的、猜不出起始值的、寫了沒人用的。 */
+  function checkVars() {
+    const all = Object.keys(E.store.snapshot()).filter((name) => !name.startsWith('_'));
+    const declared = new Set(all.filter((name) => !E.guessed.includes(name)));
+    const at = (p, line) => `${p.file}:${line}  `;
+    if (E.config.strict) {
+      for (const p of story.passages) for (const { name, line } of p.vars) if (!E.store.has(name)) errors.push(at(p, line) + say('狀態', name, declared));
+      return;
+    }
+    const written = new Map();
+    for (const p of story.passages) for (const write of p.writes) written.set(write.name, [...(written.get(write.name) ?? []), { ...write, p }]);
+    const inCode = (name) => new RegExp(`(?<![\\p{ID_Continue}$])${name.replace(/\$/g, '\\$&')}(?![\\p{ID_Continue}$])`, 'u').test(scripts);
+    const { unclear } = startValues([...written.values()].flat(), E.store.snapshot());
+    const uses = new Map();
+    for (const p of story.passages) {
+      for (const { name, line, times } of p.vars) {
+        if (E.store.has(name) && !written.has(name)) continue;
+        if (!written.has(name)) {
+          if (!inCode(name)) errors.push(`${at(p, line)}${say('狀態', name, new Set([...all, ...written.keys()]))}劇本裡沒有任何地方寫過它。`);
+          continue;
+        }
+        uses.set(name, (uses.get(name) ?? 0) + times);
+        // 同一段裡先寫再讀，或在 [初始] 裡寫過，就不需要起始值。
+        const first = written.get(name).filter((write) => write.p === p).map((write) => write.line);
+        if (!unclear.has(name) || E.openings.has(p.name) || Math.min(...first) <= line || inCode(name)) continue;
+        if (written.get(name).some((write) => E.openings.has(write.p.name))) continue;
+        const { p: from, line: where, code } = written.get(name)[0];
+        const why = unclear.get(name).length > 1 ? '，有的地方寫成這種，有的地方寫成那種' : '';
+        errors.push(`${at(from, where)}看不出「${name}」一開始該是什麼${why}（${code}），可是 ${p.file}:${line} 會先讀到它。請在 [初始] 段落或 game.js 的 state 寫一個起始值。`);
+        unclear.delete(name);
+      }
+    }
+    for (const [name, writes] of written) {
+      if (declared.has(name) || writes.some((write) => write.read) || (uses.get(name) ?? 0) > writes.length || inCode(name)) continue;
+      remark(`${at(writes[0].p, writes[0].line)}寫了「${name}」，但沒有任何地方用到它。`);
     }
   }
   for (const p of story.passages) {
@@ -63,7 +140,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   }
   const start = E.config.start ?? E.passages.keys().next().value;
   if (!E.passages.has(start)) errors.push(`game.js 的 start 指到不存在的段落「${start}」。`);
-  if (errors.length) return { errors, notes, stats: null };
+  if (errors.length) return { errors: sorted(errors), notes, stats: null };
 
   // 亂走：用固定種子重複遊玩，找出執行期錯誤、死路與從沒走到的段落。
   const visited = new Set();
@@ -86,16 +163,18 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
     game.on('enter', ({ passage, o }) => void (o.dest === null && visited.add(passage.name))); // 被改道的不算走到
     let dice = run + 1;
     const next = (n) => ((dice = (Math.imul(dice, 1103515245) + 12345) & 0x7fffffff) >>> 8) % n;
-    const probes = [...game.probes.values()];
+    // 面板的操作、文字裡的輸入框：不是選項，但會影響選項。
+    const probes = [...game.probes.values(), fillIn];
     const probe = () => probes[next(probes.length)](game, next);
+    const clock = new Map(); // 假時鐘：每個計時還剩多久
     if (!game.start(run + 1)) break;
     for (let step = 0; step < steps; step++) {
-      if (probes.length && next(6) === 0) probe();
+      if (next(3) === 0) probe();
       let ways;
       try {
         ways = waysOut(game);
         // 選項全鎖住時，面板操作可能會解開。
-        for (let i = 0; i < 20 && probes.length && !ways.open.length; i++) {
+        for (let i = 0; i < 20 && !ways.open.length && (probes.length > 1 || ways.fields); i++) {
           probe();
           ways = waysOut(game);
         }
@@ -110,6 +189,13 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
         if (lost) failures.set(`${madeBy(story.passages, game.S._passage, file)}  ${lost}`, trail.slice(-6));
       }
       if (broken) fail(broken, `${game.S._passage} 的即時區塊`);
+      const timer = soonest(game, clock);
+      if (timer && (!open.length || next(4) === 0)) {
+        trail.push(`（等 ${timer.ms / 1000} 秒）`);
+        if (!game.tick(timer.id)) break;
+        taken++;
+        continue;
+      }
       if (!open.length) {
         const passage = game.passage(game.S._passage);
         if (!passage.tags.includes('結局')) deadEnds.set(passage.name, `${passage.file}:${passage.line}  段落「${passage.name}」走到這裡沒有任何可以選的事${locked ? '（全部鎖住）' : ''}。如果是結局，請加上 [結局] 標籤。`);
@@ -131,39 +217,90 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   return { errors, notes, stats: { passages: E.passages.size, visited: E.passages.size - never.length, runs, taken, largest } };
 }
 
-/** 玩家現在能做的事：沒鎖住的選項，加上目前文字裡還能按的 [[連結]]。 */
+/** 玩家現在能做的事：沒鎖住的選項，加上目前文字裡還能按的 [[連結]] 和還沒點開的 {reveal}。 */
 function waysOut(game) {
   const menu = game.menu();
   const open = menu.filter((item) => !item.locked).map((item) => ({ name: item.label.replace(/<[^>]+>/g, ''), go: () => game.choose(item.id) }));
   const { html, broken } = visibleText(game);
-  const targets = new Set([...html.matchAll(/ data-goto="([^"]*)"/g)].map(([, name]) => unescape(name)));
-  for (const name of targets) open.push({ name: `[[${name}]]`, go: () => game.go(name) });
+  const seen = withoutHidden(html);
+  const links = new Map([...seen.matchAll(/ data-goto="([^"]*)"(?: data-act="([^"]*)")?/g)].map(([whole, name, act]) => [whole, { name: unescape(name), act: act && unescape(act) }]));
+  for (const { name, act } of links.values()) open.push({ name: `[[${name}]]`, go: () => (act ? game.choose(act) : game.go(name)) });
+  for (const [, id] of seen.matchAll(/ data-reveal="([^"]*)"/g)) open.push({ name: '（點開文字）', go: () => game.reveal(id) });
   // 版面沒有選項區，也沒有別的路，玩家其實按不到。
   const layout = currentLayout(game);
   const byLayout = layout.goto.length + layout.action.filter(({ name }) => !BUILTIN_ACTIONS.includes(name)).length;
-  const hidden = menu.some((item) => !item.locked) && !targets.size && !byLayout && !holds(layout, 'choices', 'center');
-  return { open, hidden, locked: menu.length > 0, broken, html: html + menu.map((item) => item.label + (item.hint ?? '')).join('') };
+  const hidden = menu.some((item) => !item.locked && !item.placed) && open.length === menu.filter((item) => !item.locked && !item.placed).length && !byLayout && !holds(layout, 'choices', 'center');
+  return { open, hidden, locked: menu.length > 0, broken, fields: seen.includes(' data-input="'), html: html + menu.map((item) => item.label + (item.hint ?? '')).join('') };
 }
 
-/** 目前這一段看得到的文字。即時區塊平常由畫面層執行，這裡替它跑一遍，錯誤才不會等到玩家看見。 */
-function visibleText(game) {
-  let html = '';
-  let broken = null;
-  for (const entry of game.S._log) {
-    if (entry.passage !== game.S._passage) continue;
-    html += entry.html;
-    for (const [, live, scope] of entry.html.matchAll(/data-live="([^"]+)"(?: data-scope="([^"]+)")?/g)) {
-      try {
-        html += renderLive(game, { live: unescape(live), scope: scope && unescape(scope) }) ?? '';
-      } catch (error) {
-        broken = error;
-      }
-    }
+/** 拿掉 {reveal} 裡還沒點開的部分。 */
+function withoutHidden(html) {
+  for (let at = html.indexOf('<span hidden>'); at >= 0; at = html.indexOf('<span hidden>', at)) html = html.slice(0, at) + html.slice(element(html, at).end);
+  return html;
+}
+
+/** 下一個會到的計時。 */
+function soonest(game, clock) {
+  const timers = game.S._timers;
+  for (const id of clock.keys()) if (!timers.some((one) => one.id === id)) clock.delete(id);
+  if (!timers.length) return null;
+  for (const { id, ms } of timers) if (!clock.has(id)) clock.set(id, ms);
+  const [id, wait] = [...clock].sort((a, b) => a[1] - b[1])[0];
+  for (const [key, left] of clock) clock.set(key, left - wait);
+  const timer = timers.find((one) => one.id === id);
+  clock.set(id, timer.ms);
+  return { id, ms: wait };
+}
+
+/** 替玩家亂填文字裡的輸入框。 */
+function fillIn(game, next) {
+  const html = withoutHidden(visibleText(game).html);
+  for (const match of html.matchAll(/<(\w+)\b((?:"[^"]*"|'[^']*'|[^>"'])*?) data-input="([^"]*)"((?:"[^"]*"|'[^']*'|[^>"'])*)>/g)) {
+    if (next(2)) continue;
+    const [whole, tag, before, json, after] = match;
+    const spec = JSON.parse(unescape(json));
+    const attr = (name) => unescape(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(before + after)?.slice(1).find((one) => one !== undefined) ?? '');
+    const pick = (list) => list[next(list.length)];
+    const type = attr('type').toLowerCase();
+    let value;
+    if (spec.list) value = pick(spec.list)[1];
+    else if (tag === 'select') {
+      const options = [...html.slice(match.index + whole.length, html.indexOf('</select', match.index)).matchAll(/<option\b([^>]*)>([^<]*)/g)];
+      if (!options.length) continue;
+      value = pick(options.map(([, attrs, label]) => unescape(/\svalue\s*=\s*["']?([^"'>]*)/.exec(attrs)?.[1] ?? label.trim())));
+    } else if (spec.kind === 'check') value = pick([spec.on, spec.off]);
+    else if (spec.kind === 'radio') value = spec.on;
+    else if (type === 'checkbox') value = next(2) === 1;
+    else if (type === 'radio') value = attr('value');
+    else if (type === 'number' || type === 'range') {
+      const low = Number(attr('min') || 0);
+      const high = Number(attr('max') || low + 100);
+      const by = Number(attr('step')) || 1;
+      value = pick([low, high, low + next(Math.floor((high - low) / by) + 1) * by]);
+    } else value = pick(['', '阿福', 'A', '一段很長很長的字'.repeat(4), '<b>&"\'']).slice(0, Number(attr('maxlength')) || undefined);
+    game.put(spec, value);
   }
-  return { html, broken };
 }
 
-const unescape = (text) => text.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[name]);
+/** 有 {…} 的名稱 → 樣子對得上就算。 */
+const shapeOf = (text) => new RegExp(`^${text.split(/\{[^}]*\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's');
+
+const reasonOf = (run) => {
+  try {
+    run();
+  } catch (error) {
+    return error.message;
+  }
+  return '';
+};
+
+const bareText = (at, name) => `${at}「$${name}」會原樣印出來。要印它的值請寫 {$${name}}；真的要印錢字號就寫 \\$。`;
+
+/** 照檔名和行號排，讀起來才是從上到下。 */
+function sorted(errors) {
+  const place = (text) => /^(.+?):(\d+) /.exec(text)?.slice(1) ?? ['\uffff', 0];
+  return errors.map((text) => [text, ...place(text)]).sort((a, b) => (a[1] === b[1] ? a[2] - b[2] : a[1] < b[1] ? -1 : 1)).map(([text]) => text);
+}
 
 /** 版面和面板的名字有沒有對上。 */
 function checkLayouts(E, say) {
@@ -227,7 +364,7 @@ function mediaIn(html) {
 
 /** 這個檔名是哪一行印出來的：找寫法對得上的那一行，例如 hero/{$服裝}.png。 */
 function madeBy(passages, name, file) {
-  const fits = ({ path: pattern }) => new RegExp(`^${pattern.split(/\{[^}]*\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's').test(file);
+  const fits = ({ path: pattern }) => shapeOf(pattern).test(file);
   for (const p of [...passages].sort((a, b) => (b.name === name) - (a.name === name))) {
     const hit = p.assets.find((asset) => asset.path.includes('{') && fits(asset));
     if (hit) return `${p.file}:${hit.line}`;

@@ -1,0 +1,124 @@
+// 0.0.4：劇本語言。檢查寫在 ../../checks-story.js
+
+:: 商店
+錢 {$錢}
+<table id="貨架">
+@for _貨 of $貨
+<tr><td>{_貨.名}</td><td>{+ 買}</td></tr>
++ 買
+  @cost $錢 -_貨.價
+  @js $包包.push(_貨.名)
+@end
+</table>
+@live
+@for _物 of $包包
+<span class="包">{_物}{+ 丟}</span>
++ 丟
+  @do removeOne($包包, _物)
+@end
+@end
+[[推開門->二][$門開 = true, $數 = 40]] [[回去->@return]]
++ 等
+
+:: 櫃台
+名字 {input $名字 placeholder="不寫就叫阿福" maxlength=8 enter=二} 你好，{live: $名字}。
+{check $帶傘 label=帶傘} {radio $職業 廚師} 廚師 {radio $職業 水手} 水手
+{select $房間 of $空房} {cycle $心情 開心 普通 難過} {number $賭注 min=5 max=50} {range $音量 0 10 2} {textarea $日記}
+<input id="色" type="color" bind="$髮色"> <input id="勾" type="checkbox" bind="$同意"> <select id="單" bind="$幾號"><option>1</option><option>2</option></select> <input id="舊" type="number" min="0" bind="$體力">
+@live
+<p id="即時">寫了 {$暱稱.length} 個字 {input $暱稱}</p>
+@end
+<form><input id="表單" bind="$名字"></form>
++ 確定
+  @need $名字 :: 先寫名字
++ 走 -> 二
+
+:: 名冊
+{#尊稱 阿明}寫下名字 {input $簽名 autofocus} 選了{cycle $果 蘋果 香蕉 once=true}，{#抽屜 筆}。
+
+:: 尊稱 [元件]
+@args _名
+<b class="尊">{_名}先生</b>
+
+:: 抽屜 [元件]
+@args _物
+抽屜裡有{+ 拿}{_物}
++ 拿
+  @do $包包.push(_物)
+
+:: 房間
+<input id="旁邊"> 桌上有{reveal 一封信}信紙發黃，{input $回信}{/reveal}。{slot 門口}門關著。{/slot}<b id="鄰居">鄰居</b>
+@slot 桌面
+空的。
+@mount 小機器
+@end
++ 敲門
+  @replace 門口 有人應聲。
++ 擺刀
+  @append 桌面
+    <p id="刀">一把刀。</p>
+  @end
++ 拆門
+  @remove 門口
+
+:: 等人
+@every 100ms 滴答
+  @set $秒 += 1
+@end
+@timer 400ms
+  -> 遲到
+@end
+{live: $秒}
++ 停
+  @stop
++ 先走 -> 二
+
+:: 遲到
+你來晚了。
+
+:: 打字
+<p>{fx type speed=30ms}走廊盡頭有聲音。{/fx}{fx type speed=30ms}又一聲。{/fx}</p>
+
+:: 排版
+# 菜單
+- 熱湯
+  - 很燙
+- 飯
+1. 先洗手
+> 信上寫著
+| 品項 | 價錢 |
+|---|--:|
+| 魚 | 3 |
+---
+~~刪除~~ `原樣 {$x}` /* 不會印 */
+```
+整塊 {$x}
+```
+
+:: 分頁
+@分頁籤
+@頁 天氣
+晴。
+@/頁
+@頁 背包
+有 {$包包.length} 樣。
++ 整理
+  整理好了。
+@/頁
+@/分頁籤
+@提示 小心
+地板很滑{#圖示 水}
+@/提示
+@貨卡 鮮魚 35
+剛到。
+@/貨卡
+@貨卡 海帶
+
+:: 貨卡 [元件]
+@args _名, _價 = 10
+<div class="card" data-名="{_名}">**{_名}** {_價} 元
+@content
+</div>
++ 買{_名}
+  @cost $錢 -_價
+  拿走{_名}。

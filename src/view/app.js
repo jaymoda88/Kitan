@@ -9,6 +9,7 @@ import { attach, choicesPanel, logPanel, make } from './prose.js';
 import { scenePanel } from './scene.js';
 import { placePanel, vitalsPanel } from './status.js';
 import { Ticker } from './ticker.js';
+import { timerSystem } from './timers.js';
 import { BUILTIN_PANELS } from '../core/layout.js';
 
 /**
@@ -97,6 +98,7 @@ export function mountApp(root, { E, saves, settings, mods, restart, reload }) {
 
   const api = makeApi();
   audioSystem(api);
+  timerSystem(api);
   if (E.dev) devPanel(app, api);
 
   const applySettings = () => {

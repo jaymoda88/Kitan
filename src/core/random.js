@@ -19,12 +19,27 @@ export function dice(next) {
     if (b === undefined) [a, b] = [0, a];
     return Math.floor(next() * (b - a + 1)) + a;
   };
+  const index = (list) => Math.floor(next() * list.length);
+  const either = (...items) => {
+    const pool = items.length === 1 && Array.isArray(items[0]) ? items[0] : items;
+    return pool[index(pool)];
+  };
+  /** 拿走 n 個。沒寫 n 就拿一個，直接回傳它。 */
+  const take = (list, n) => {
+    const one = () => list.splice(index(list), 1)[0];
+    if (n === undefined) return list.length ? one() : undefined;
+    return Array.from({ length: Math.min(n, list.length) }, one);
+  };
   return {
     random,
+    randomFloat: (a = 1, b) => (b === undefined ? next() * a : a + next() * (b - a)),
     chance: (percent) => next() * 100 < percent,
-    either: (...items) => {
-      const pool = items.length === 1 && Array.isArray(items[0]) ? items[0] : items;
-      return pool[Math.floor(next() * pool.length)];
-    },
+    either,
+    /** 抽，但不拿走。 */
+    pick: (list, n) => take([...list], n),
+    /** 抽走：清單真的會少掉。 */
+    pluck: (list, n) => take(list, n),
+    /** 洗好的一份新清單，原來的不動。 */
+    shuffle: (list) => take([...list], list.length),
   };
 }

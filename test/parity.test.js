@@ -55,6 +55,36 @@ test('對標 點圖片換段落', () => {
   assert.match(show('[[![門](門.png)->b]]', { assets: { '門.png': 'x' } }), /<button[^>]*data-goto="b"><img src="門\.png" alt="門"><\/button>/);
 });
 
+test('對標 點圖片換段落，順便改變數', () => {
+  const E = boot(':: a\n[[![門](門.png)->b][$門開 = true]]\n:: b\n{$門開}', { assets: { '門.png': 'x' } });
+  const [, place] = /data-act="([^"]+)"><img/.exec(E.S._log.at(-1).html);
+  assert.equal(E.choose(place.replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<')), true);
+  assert.equal(shown(E), '<p>true</p>');
+});
+
+/** SugarCube 官方文件裡，七個輸入 macro 的範例做的事，用 Mise 的寫法再做一遍。 */
+test('對標 七個輸入 macro 的範例：預設值、自動聚焦、按 Enter 換段落、選項來自清單和物件', () => {
+  const story = `:: a
+派 {input $派 藍莓} {input $名 "" enter=b autofocus}
+{textarea $日記 "第一天" autofocus}
+{number $年紀 1 120} {number $半 min=0 max=1 step=0.5}
+{check $洗好 label=洗好了} {check $口味 香草 巧克力}
+{radio $餡 藍莓} {radio $餡 櫻桃}
+{select $肉 雞 牛 魚} {select $國 of $國家} {select $碼 of $代碼}
+{cycle $果 蘋果 香蕉 櫻桃 once=true} {cycle $號 of [1, 2, 3]}
+:: b
+到了`;
+  const E = boot(story, { state: { 國家: ['冰島', '丹麥'], 代碼: { 冰島: 'IS', 丹麥: 'DK' } } });
+  const S = E.store.snapshot();
+  assert.deepEqual([S.派, S.名, S.日記, S.年紀, S.半, S.洗好, S.口味, S.餡, S.肉, S.國, S.碼, S.果, S.號], ['藍莓', '', '第一天', 1, 0, false, '香草', '', '雞', '冰島', 'IS', '蘋果', 1]);
+  const html = E.S._log.at(-1).html;
+  assert.equal(html.match(/<(?:input|textarea|select|button)[^>]*data-input/g).length, 14);
+  assert.equal(html.match(/ autofocus=""/g).length, 2);
+  assert.match(html, /&quot;enter&quot;:&quot;b&quot;/);
+  assert.match(html, /&quot;once&quot;:true/);
+  assert.throws(() => boot(':: a\n{check $x 要}'), /寫兩個/);
+});
+
 test('對標 HTML 實體照樣顯示', () => assert.equal(show('&copy; &hearts;'), '<p>&copy; &hearts;</p>'));
 
 test('對標 運算式：一行好幾個運算、索引、樣板字串、把運算式當參數', () => {
@@ -66,9 +96,9 @@ test('對標 運算式：一行好幾個運算、索引、樣板字串、把運�
   assert.deepEqual(E.got, [[7], { 名: '第1' }]);
 });
 
-test('對標 strict: false 時，變數不用先宣告', () => {
-  assert.equal(show('@set $新 = 3\n{$新}', { strict: false }), '<p>3</p>');
-  assert.throws(() => show('@set $新 = 3'), /沒有宣告過/);
+test('對標 變數不用先宣告；strict: true 時才會報錯', () => {
+  assert.equal(show('@set $新 = 3\n{$新}'), '<p>3</p>');
+  assert.throws(() => show('@set $新 = 3', { strict: true }), /沒有宣告過/);
 });
 
 test('對標 @set 改值、delete 刪掉、@js 執行一行或一整塊', () => {

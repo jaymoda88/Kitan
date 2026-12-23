@@ -20,7 +20,13 @@ export function devPanel(app, { E, S, effect, notify }) {
     info.textContent = `第 ${S._turn} 步・可退 ${E.store.steps}・這步改了 ${E.store.lastStepSize} 個欄位・段落 ${S._passage}`;
     warnings.replaceChildren(...E.warnings.map((text) => make('li', '', text)));
   });
-  for (const key of Object.keys(S)) {
+  const rows = new Set();
+  // 變數不用宣告就能用，所以玩到一半也會多出新的
+  effect(() => {
+    for (const key of Object.keys(S)) if (!rows.has(key)) E.store.untracked(() => addRow(key));
+  });
+  function addRow(key) {
+    rows.add(key);
     const input = make('textarea');
     input.rows = 1;
     input.spellcheck = false;
@@ -28,7 +34,7 @@ export function devPanel(app, { E, S, effect, notify }) {
     row.append(make('span', '', key), input);
     list.append(row);
     effect(() => {
-      const text = JSON.stringify(S[key]);
+      const text = JSON.stringify(S[key]) ?? '';
       if (document.activeElement !== input) input.value = text;
     });
     input.addEventListener('change', () => {

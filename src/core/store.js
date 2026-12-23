@@ -442,6 +442,15 @@ export class Store {
     this.#evicted = null;
   }
 
+  /** 把最近一步併進前一步：按「回上一步」時一起退。計時器每秒動一次，才不會把玩家的步數擠掉。 */
+  merge() {
+    const last = this.#frames.pop();
+    if (!last) return;
+    if (this.#evicted) this.#frames.unshift(this.#evicted);
+    this.#evicted = null;
+    this.#frames.at(-1)?.push(...last);
+  }
+
   /** 忘掉過去，把現在當成起點。 */
   forget() {
     this.#frames = [];

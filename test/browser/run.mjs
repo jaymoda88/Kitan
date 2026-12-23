@@ -19,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export async function buildPage({ dev = false } = {}) {
   const project = await openProject(path.join(here, 'game'));
-  const parts = await Promise.all(['checks.js', 'checks-layout.js', 'checks-api.js'].map((name) => readFile(path.join(here, name), 'utf8')));
+  const parts = await Promise.all(['checks.js', 'checks-layout.js', 'checks-api.js', 'checks-story.js'].map((name) => readFile(path.join(here, name), 'utf8')));
   // 文件「常用的 class」表格裡寫到的，頁面上都要找得到。
   const table = /\| class \| 是什麼 \|([\s\S]*?)\n\n/.exec(await readFile(path.join(here, '../../docs/layout.md'), 'utf8'))[1];
   const classes = [...new Set([...table.matchAll(/`\.([\w-]+)`/g)].map((match) => match[1]))];
@@ -56,22 +56,24 @@ const tool = process.argv.includes('--build') ? null : await playwright();
 if (!tool) {
   console.log(`已打包：\n${file}\n${devFile}\n${process.argv.includes('--build') ? '' : '找不到 playwright-core，所以沒有自動跑。'}用瀏覽器打開這兩頁，結果會直接顯示。`);
 } else {
-  const browser = await tool.chromium.launch({ executablePath: findBrowser(), args: ['--no-sandbox', '--single-process'] });
-  const page = await browser.newPage({ viewport: { width: 1300, height: 800 } });
-  const heard = [];
-  page.on('pageerror', (error) => heard.push(error.message));
-  page.on('console', (message) => message.type() === 'error' && heard.push(message.text().slice(0, 300)));
-  const results = [];
-  for (const one of [file, devFile]) {
-    await page.goto(pathToFileURL(one).href);
-    await page.waitForFunction(() => globalThis.checkResults, null, { timeout: 25000 }).catch(async () => {
-      console.error(`25 秒內沒有跑完。目前跑到：${await page.evaluate(() => globalThis.checkNow ?? '還沒開始')}\n${heard.join('\n')}`);
+  /** 一頁一個瀏覽器，同時跑。hash 是要跑哪幾項。 */
+  const run = async (one, hash = '') => {
+    const browser = await tool.chromium.launch({ executablePath: findBrowser(), args: ['--no-sandbox', '--single-process'] });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1300, height: 800 } });
+      const heard = [];
+      page.on('pageerror', (error) => heard.push(error.message));
+      page.on('console', (message) => message.type() === 'error' && heard.push(message.text().slice(0, 300)));
+      await page.goto(`${pathToFileURL(one).href}${hash}`);
+      return await page
+        .waitForFunction(() => globalThis.checkResults, null, { timeout: 25000 })
+        .then(() => page.evaluate(() => globalThis.checkResults))
+        .catch(async () => [{ ok: false, name: `25 秒內沒有跑完，停在：${await page.evaluate(() => globalThis.checkNow ?? '還沒開始')}`, why: heard.join('\n') }]);
+    } finally {
       await browser.close();
-      process.exit(1);
-    });
-    results.push(...(await page.evaluate(() => globalThis.checkResults)));
-  }
+    }
+  };
+  const results = (await Promise.all([run(file, '#1,2,4,5,6'), run(file, '#7,8,9,10,11,13'), run(file, '#12,14,15'), run(devFile)])).flat();
   for (const { ok, name, why } of results) console.log(`${ok ? '✓' : '✗'} ${name}${why ? `\n    ${why}` : ''}`);
-  await browser.close();
   if (results.some((one) => !one.ok)) process.exitCode = 1;
 }

@@ -64,6 +64,16 @@
     await wait(60);
     look();
     $('dialog[open]').close();
+    // 劇本語法排出來的東西
+    for (const passage of ['商店', '櫃台', '房間', '排版']) {
+      await go(passage);
+      look();
+      if (passage !== '房間') continue;
+      $('.m-reveal button').click();
+      await wait();
+      await pick('敲門');
+      look();
+    }
     await go('淡');
     await wait(450);
     Mise.engine.go('二');
