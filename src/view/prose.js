@@ -13,6 +13,8 @@ export function logPanel(el, api) {
   effect(() => {
     const entries = [...S._log].map(toRaw);
     const turn = S._turn;
+    // 以最後一段文字為準：換衣服這種沒有文字的動作，不該讓眼前的文字變暗。
+    const latest = S._log.at(-1)?.turn ?? turn;
     for (const [entry, { node, scope }] of shown) {
       if (entries.includes(entry)) continue;
       scope.dispose();
@@ -32,7 +34,7 @@ export function logPanel(el, api) {
         fresh ??= node;
         E.store.untracked(() => hydrate(node, item.scope));
       }
-      item.node.classList.toggle('is-old', entry.turn < turn);
+      item.node.classList.toggle('is-old', entry.turn < latest);
       // 已經離開的段落，裡面的連結不能再按。
       const active = entry.passage === S._passage;
       for (const link of item.node.querySelectorAll('.m-link')) link.disabled = !active;

@@ -15,7 +15,7 @@ export default defineGame({
 
   // ---- 數值：宣告一次，左側面板、上下限、代價檢查、存檔都會自動處理 ----
   stats: {
-    體力: { min: 0, max: 100, start: 74, perHour: -5, warn: 25, tiers: [[0, '快站不住'], [25, '疲倦'], [55, '還行'], [80, '精神好']] },
+    體力: { min: 0, max: 100, start: 74, format: (v) => String(Math.round(v)), perHour: -5, warn: 25, tiers: [[0, '快站不住'], [25, '疲倦'], [55, '還行'], [80, '精神好']] },
     體溫: {
       min: 33, max: 37, start: 36.6, warn: 35, color: '#ee8148',
       format: (v) => `${v.toFixed(1)}°C`,
@@ -23,7 +23,7 @@ export default defineGame({
       perHour: (S) => (S.濕 > 15 ? -S.濕 / 32 : S._scene === '廚房' ? 2.4 : 0.8),
       tiers: [[33, '發抖'], [35, '手腳冰'], [36, '正常']],
     },
-    濕: { label: '淋濕', min: 0, max: 100, start: 0, color: '#6fa3bd', perHour: (S) => (S._scene === '廚房' ? -70 : S._scene === '碼頭' ? 0 : -18), tiers: [[0, '乾的'], [15, '微濕'], [45, '濕透'], [80, '在滴水']] },
+    濕: { label: '淋濕', format: (v) => String(Math.round(v)), min: 0, max: 100, start: 0, color: '#6fa3bd', perHour: (S) => (S._scene === '廚房' ? -70 : S._scene === '碼頭' ? 0 : -18), tiers: [[0, '乾的'], [15, '微濕'], [45, '濕透'], [80, '在滴水']] },
     準備: { label: '準備', computed: (S) => JOBS.filter((job) => S.完成[job]).length, min: 0, max: JOBS.length, format: (v) => `${v}／${JOBS.length}` },
   },
   // 巢狀的數值也能有規則：每個人的交情都是 0~5。
@@ -90,7 +90,7 @@ export default defineGame({
       label: '坐下來歇一會',
       group: '當下',
       where: ['大廳', '廚房'],
-      when: (S) => S.體力 < 60,
+      when: (S) => S.體力 < 60 && S._passage !== '登記簿',
       cost: { time: 20 },
       run: (o, S) => {
         S.體力 += 14;

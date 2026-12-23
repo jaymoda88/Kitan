@@ -25,7 +25,7 @@ export const scenes = {
       長椅前: { x: 116, y: 112, face: 'left' },
       長椅: { x: 118, y: 117, face: 'right' },
     },
-    light: { ambient: '#7d7f86', lamps: [{ x: 88, y: 26, r: 92, color: '#8a6a40', flicker: 0.015 }, { x: 188, y: 26, r: 96, color: '#8a6a40', flicker: 0.015 }, { x: 100, y: 102, r: 34, color: '#5a3c1c', flicker: 0.08 }] },
+    light: { ambient: '#96979c', lamps: [{ x: 88, y: 26, r: 92, color: '#8a6a40', flicker: 0.015 }, { x: 188, y: 26, r: 96, color: '#8a6a40', flicker: 0.015 }, { x: 100, y: 102, r: 34, color: '#5a3c1c', flicker: 0.08 }] },
   }),
 
   廚房: scene('kitchen', {
@@ -40,7 +40,7 @@ export const scenes = {
       { fx: 'steam', x: 68, y: 72, glow: true, when: (S) => S.料備好 },
     ],
     spots: { 門口: { x: 220, y: 101, exit: true, face: 'left' }, 灶前: { x: 100, y: 116, face: 'left' } },
-    light: { ambient: '#8b8c8c', lamps: [{ x: 42, y: 108, r: 80, color: '#a05a26', flicker: 0.07 }, { x: 150, y: 30, r: 110, color: '#6a5c44' }] },
+    light: { ambient: '#9d9d9b', lamps: [{ x: 42, y: 108, r: 80, color: '#a05a26', flicker: 0.07 }, { x: 150, y: 30, r: 110, color: '#6a5c44' }] },
   }),
 
   碼頭: scene('dock', {
@@ -59,7 +59,7 @@ export const scenes = {
       { fx: 'rain', glow: true, count: 110, slant: 0.42, speed: 300, length: 9 },
     ],
     spots: { 岸邊: { x: 236, y: 126, exit: true }, 船邊: { x: 122, y: 124, face: 'left' } },
-    light: (S) => ({ ambient: S.完成.燈 ? '#8a949c' : '#666f78', lamps: [{ x: 152, y: 44, r: 84, color: '#8a6a3c', flicker: 0.03 }] }),
+    light: (S) => ({ ambient: S.完成.燈 ? '#8a949c' : '#7d868e', lamps: [{ x: 152, y: 44, r: 84, color: '#8a6a3c', flicker: 0.03 }] }),
   }),
 
   燈室: scene('lamp', {
@@ -74,7 +74,7 @@ export const scenes = {
       { src: 'lensLit', glow: true, when: (S) => S.完成.燈 },
     ],
     spots: { 樓梯: { x: 20, y: 134, exit: true } },
-    light: (S) => (S.完成.燈 ? { ambient: '#a9a48f', lamps: [{ x: 120, y: 60, r: 150, color: '#8f7a48' }] } : { ambient: '#545d66', lamps: S.穿.提燈 ? [{ x: 66, y: 118, r: 86, color: '#a86e30', flicker: 0.06 }] : [] }),
+    light: (S) => (S.完成.燈 ? { ambient: '#a9a48f', lamps: [{ x: 120, y: 60, r: 150, color: '#8f7a48' }] } : { ambient: '#6a747d', lamps: S.穿.提燈 ? [{ x: 66, y: 118, r: 86, color: '#a86e30', flicker: 0.06 }] : [] }),
     describe: (S) => (S.完成.燈 ? '燈在轉，光掃過海面。' : '透鏡是暗的。'),
   }),
 };

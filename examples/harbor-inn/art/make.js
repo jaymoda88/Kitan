@@ -25,11 +25,13 @@ function rain(seconds, rate) {
   const blend = Math.floor(rate * 0.8);
   const raw = new Float32Array(length + blend);
   let [low, high] = [0, 0];
+  let seed = 20;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32); // 固定種子，重跑結果相同
   for (let i = 0; i < raw.length; i++) {
-    const white = Math.random() * 2 - 1;
+    const white = random() * 2 - 1;
     low += (white - low) * 0.22;
     high += (low - high) * 0.012;
-    raw[i] = (low - high) * (0.72 + 0.1 * Math.sin((i / raw.length) * Math.PI * 6)) + (Math.random() < 0.0009 ? white * 0.35 : 0);
+    raw[i] = (low - high) * (0.72 + 0.1 * Math.sin((i / raw.length) * Math.PI * 6)) + (random() < 0.0009 ? white * 0.35 : 0);
   }
   const out = Buffer.alloc(44 + length);
   out.write('RIFF', 0);

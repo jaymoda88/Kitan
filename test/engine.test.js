@@ -246,3 +246,34 @@ test('存檔不能汙染原型，也不能夾帶標籤', () => {
   assert.equal({}.hacked, undefined);
   assert.doesNotMatch(text(E), /onerror/);
 });
+
+test('表情撐到離開這一段為止，同一步剛設的會留著', () => {
+  const E = boot(
+    `:: 甲
++ 嚇一跳
+  @look 吃驚
+  啊。
++ 帶著表情走 -> 乙
+  @look 吃驚
++ 走 -> 乙
+
+:: 乙
+到了。
++ 回去 -> 甲`,
+    { actor: { looks: { 吃驚: { mouth: 'open' } }, layers: [] } },
+  );
+  pick(E, '嚇一跳');
+  assert.equal(E.S._look.mouth, 'open');
+  pick(E, '走');
+  assert.equal(E.S._look.mouth, undefined);
+  pick(E, '回去');
+  pick(E, '帶著表情走');
+  assert.equal(E.S._look.mouth, 'open');
+});
+
+test('存檔格名稱寫錯會直接說，不會存到看不見的地方', async () => {
+  const saves = new Saves(boot(':: a\n嗨'), { backend: memoryBackend() });
+  await assert.rejects(saves.write(1), /slot-1/);
+  await saves.write('slot-1');
+  assert.deepEqual((await saves.list()).map((s) => s.slot), ['slot-1']);
+});

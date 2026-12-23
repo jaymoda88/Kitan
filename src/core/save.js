@@ -6,6 +6,7 @@
 import { cleanHtml } from './sanitize.js';
 
 const FORMAT = 1;
+const SLOT = /^(slot|auto)-\d+$/;
 
 /** 三種後端介面相同：IndexedDB → localStorage → 記憶體，依序退讓。 */
 async function openBackend(name) {
@@ -113,6 +114,7 @@ export class Saves {
   }
 
   async write(slot, extra) {
+    if (!SLOT.test(slot)) throw new Error(`存檔格「${slot}」不對，要寫成 slot-1 或 auto-0 這種形式。`);
     const backend = await this.ready;
     const save = this.pack(extra);
     await backend.set(slot, save);
@@ -143,7 +145,7 @@ export class Saves {
   /** 列出摘要，不含完整狀態。 */
   async list() {
     const backend = await this.ready;
-    const keys = (await backend.keys()).filter((key) => /^(slot|auto)-\d+$/.test(key));
+    const keys = (await backend.keys()).filter((key) => SLOT.test(key));
     const saves = await Promise.all(keys.map(async (slot) => ({ slot, save: await backend.get(slot) })));
     return saves.filter(({ save }) => save?.format === FORMAT).map(({ slot, save: { state, ...info } }) => ({ slot, ...info }));
   }

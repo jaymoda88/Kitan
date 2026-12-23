@@ -30,6 +30,7 @@ export const builtins = {
     /** @look 微笑 ／ @look mouth=open ／ @look reset */
     look(o, [preset], named) {
       const looks = this.actors.get(this.S._actor)?.looks ?? {};
+      this.posed = true;
       if (preset === 'reset') this.S._look = {};
       else if (preset) {
         if (!looks[preset]) throw new Error(this.unknown('表情組合', preset, Object.keys(looks)));

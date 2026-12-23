@@ -325,7 +325,7 @@ function parseChoice(cursor, [, mark, head], indent, line) {
 class Generator {
   constructor(passage) {
     this.passage = passage;
-    this.vars = new Set();
+    this.vars = new Map(); // 用到的狀態 → 第一次出現的行號
     this.links = [];
     this.lives = [];
     this.calls = [];
@@ -337,8 +337,12 @@ class Generator {
     throw new CompileError(message, this.passage.file, line);
   }
 
+  noting(line) {
+    return { add: (name) => this.vars.has(name) || this.vars.set(name, line) };
+  }
+
   expr(code, line, scope, what = '表達式') {
-    const out = rewrite(code, scope, this.vars).trim();
+    const out = rewrite(code, scope, this.noting(line)).trim();
     if (!out) this.fail(`${what}是空的。`, line);
     this.syntax(`return (${out}\n)`, code, line);
     return `(${out})`;
@@ -380,7 +384,7 @@ class Generator {
       case 'text':
         return this.paragraph(node, scope);
       case 'js': {
-        const code = rewrite(node.code, scope, this.vars);
+        const code = rewrite(node.code, scope, this.noting(node.line));
         this.syntax(code, node.code, node.line);
         return `${at}${code}\n;`;
       }
@@ -496,7 +500,7 @@ class Generator {
       if (text && time) return `time:${Number(time[1] ?? 0) * 60 + Number(time[2] ?? 0)}`;
       const change = /^\$([\p{ID_Continue}.]+)\s*([+-].+)$/su.exec(text);
       if (!change) this.fail(`看不懂代價「${text}」。寫法像 @cost 1h20m, $體力 -5, $金錢 -30`, cost.line);
-      this.vars.add(change[1].split('.')[0]);
+      this.noting(cost.line).add(change[1].split('.')[0]);
       return `${str(change[1])}:${this.expr(change[2], cost.line, scope)}`;
     });
     return `{${entries}}`;
@@ -668,7 +672,7 @@ function compilePassage(passage) {
     `{name:${str(passage.name)},tags:${str(passage.tags)},file:${str(passage.file)},line:${passage.line},` +
     `body(E,S,T,H,o){${names}{${body}}},menu(E,S,T,H,m){${names}{${menu}}},lives:[${lives}]}`;
   const { name, tags, file, line } = passage;
-  return { code, name, tags, file, line, links: g.links, vars: [...g.vars], calls: g.calls };
+  return { code, name, tags, file, line, links: g.links, vars: [...g.vars].map(([id, at]) => ({ name: id, line: at })), calls: g.calls };
 }
 
 /** 編譯整個檔案。回傳 { code, passages }；code 是一個 JS 陣列字面值。 */

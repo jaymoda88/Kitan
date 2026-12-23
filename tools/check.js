@@ -32,10 +32,11 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
 
   const say = (kind, id, list) => E.unknown(kind, id, list);
   const firstArg = { scene: ['場景', E.scenes], cast: ['NPC', E.npcs], actor: ['立繪', E.actors], mount: ['元件', E.mounts], emote: ['NPC', E.npcs] };
+  const declared = Object.keys(E.store.snapshot()).filter((name) => !name.startsWith('_'));
   for (const p of story.passages) {
     const at = (line) => `${p.file}:${line}  `;
     for (const { target, line } of p.links) if (!E.passages.has(target)) errors.push(at(line) + say('段落', target, E.passages.keys()));
-    for (const name of p.vars) if (!E.store.has(name)) errors.push(at(p.line) + `段落「${p.name}」用了沒宣告的狀態 $${name}。`);
+    for (const { name, line } of p.vars) if (!E.store.has(name)) errors.push(at(line) + say('狀態', name, declared));
     for (const { name, args, line } of p.calls) {
       if (!E.directives.has(name)) errors.push(at(line) + say('指令', `@${name}`, [...E.directives.keys()].map((k) => `@${k}`)));
       const [kind, map] = firstArg[name] ?? [];

@@ -151,6 +151,8 @@ export class Engine {
     if (this.busy) throw new Error('上一步還沒結束，不能在回合裡再開一個回合。請改用 o.goto()。');
     this.busy = true;
     this.deltas.clear();
+    this.posed = false;
+    this.again = false;
     this.store.begin();
     const o = new Output(this);
     const S = this.S;
@@ -199,6 +201,8 @@ export class Engine {
     S._visits[passage.name] = (S._visits[passage.name] ?? 0) + 1;
     // page 模式翻頁時只留這一步的文字，所以選項的結果會接在新段落前面，不會消失。
     if (this.config.flow === 'page' && !passage.tags.includes('接續')) S._log = S._log.filter((entry) => entry.turn === S._turn);
+    // 表情只撐到離開這一段；這一步剛設的要留著。
+    if (!this.posed && passage.name !== from && !passage.tags.includes('接續') && Object.keys(S._look).length) S._look = {};
     this.emit('enter', { passage, from, o });
     passage.body(this, S, S._local, this.H, o);
     this.#write(o);
