@@ -14,7 +14,7 @@ import { rewrite, writesIn } from './expr.js';
 import { HtmlFlow, PAIRED, PAIR_END, hidesBlock, onlyMedia, onlyOpening, tokenize } from './html-flow.js';
 import { blocks, lineBreaks, pictures, wholeLines } from './markup.js';
 import { dialogOf, escapeHtml, unescapeHtml } from './output.js';
-import { CompileError, boardOf, isOpening, isWidget, parse, tokens, walk } from './parse.js';
+import { CompileError, boardOf, isOpening, isWidget, parse, parseBody, tokens, walk } from './parse.js';
 import { candidates } from './sanitize.js';
 import { blank, find, matchBrace, readLink, skipRaw, splitText, splitTop } from './scan.js';
 
@@ -24,6 +24,7 @@ export { CompileError, parse };
 export const HELPERS = [
   'random', 'randomFloat', 'chance', 'either', 'pick', 'pluck', 'shuffle', 'visited', 'previous', 'lastVisited', 'visitedTags', 'clock',
   'npc', 'present', 'has', 'count', 'removeOne', 'clamp', 'copy', 'fn', 'num', 'setting', 'passage', 'tags',
+  'data', 'lookup', 'recall',
 ];
 
 const SAY = /^\[(?!\[)(\{[^}]*\}|[^\]\s]+)(?:\s+(\{[^}]*\}|[^\]]+))?\]\s*(.+)$/s;
@@ -51,6 +52,8 @@ class Generator {
   /** partial：只編其中幾行來找錯，標籤沒關是正常的。 */
   constructor(passage, nodes, partial = false) {
     this.passage = passage;
+    /** 選項和擲骰子的代號用它開頭。資料裡的文字名稱很長，另外有一個短的。 */
+    this.id = passage.id ?? passage.name;
     this.partial = partial;
     this.flow = this.newFlow();
     this.assets = []; // 內文用到的圖片與影片
@@ -64,6 +67,7 @@ class Generator {
     this.calls = [];
     this.slots = []; // {slot 名稱}：[{ name, line }]
     this.swaps = []; // @replace 名稱
+    this.memories = []; // @remember、@forget 的名字
     this.bare = []; // 忘了加大括號的 $名稱
     this.notes = []; // 沒有錯，但八成不是作者要的
     this.acts = new Map(); // 文字節點 → 裡面點下去會執行程式的連結
@@ -90,7 +94,7 @@ class Generator {
         const key = node.name ?? node.label;
         const seen = labels.get(key) ?? 0;
         labels.set(key, seen + 1);
-        this.choices.push({ node, key, loops, id: `${passage.name}#${key}${seen ? `~${seen + 1}` : ''}` });
+        this.choices.push({ node, key, loops, id: `${this.id}#${key}${seen ? `~${seen + 1}` : ''}` });
       }
       if (node.type === 'text') for (const { text } of node.lines) for (const { source = '' } of tokenize(text)) if (/^\+\s/.test(source)) holes.add(source.slice(1).trim());
       if (node.type === 'js') for (const [, name] of node.code.matchAll(/(?<![\p{ID_Continue}$.])_([\p{ID_Start}][\p{ID_Continue}]*)\s*(?:=(?![=>])|to\s)/gu)) this.temps.add(name);
@@ -173,7 +177,7 @@ class Generator {
   settled(code, expression, node, owner = node) {
     if (this.inLive || !this.listed(owner) || !RANDOM.test(blank(code))) return expression;
     node.roll ??= this.rolls++;
-    const key = [str(`?${this.passage.name}#${node.roll}`), ...this.indexes.map((k) => `":"+${k}`)].join('+');
+    const key = [str(`?${this.id}#${node.roll}`), ...this.indexes.map((k) => `":"+${k}`)].join('+');
     return this.inMenu ? `(T[${key}]??${expression})` : `(T[${key}]=${expression})`;
   }
 
@@ -248,7 +252,10 @@ class Generator {
         return `${at}return o.goto(${this.target(node.target, node.line, scope)});`;
       case 'include':
         this.asks = true;
-        return `${at}o.include(${this.target(node.target, node.line, scope, 'include')},${this.includeKey(node)},{${scope.map((name) => `${str(name.slice(1))}:${name}`)}});if(o.dest)return;`;
+        return `${at}o.include(${this.target(node.target, node.line, scope, 'include')},${this.includeKey(node)},${given(scope)});if(o.dest)return;`;
+      case 'mise':
+        this.asks = this.leaves = true;
+        return `${at}o.mise(${this.expr(node.code, node.line, scope)},${this.includeKey(node)},${given(scope)});if(o.dest)return;`;
       case 'after':
         return this.after(node, scope);
       case 'live': {
@@ -261,6 +268,14 @@ class Generator {
       }
       case 'timer':
         return at + this.timer(node, scope);
+      case 'remember': {
+        this.memories.push({ name: node.name, line: node.line });
+        const value = this.expr(node.code, node.line, scope);
+        return `${at}o.remember(${str(node.name)},${node.op === '=' ? value : `H.recall(${str(node.name)},0)${node.op[0]}${value}`});`;
+      }
+      case 'forget':
+        this.memories.push({ name: node.name, line: node.line, gone: true });
+        return `${at}o.forget(${node.name === 'all' ? 'null' : str(node.name)});`;
       case 'stop':
         return `${at}o.stop(${node.label ? this.words(node.label, node.line, scope) : 'null'});`;
       case 'slot': {
@@ -299,6 +314,7 @@ class Generator {
       const [write] = writesIn(node.code);
       if (write) this.fail(`面板會一直重畫，不能在這裡改「$${write.name}」。${instead}`, line);
     } else if (type === 'goto') this.fail('面板不能自己換段落。請寫成選項（+ 文字 -> 段落）或連結（[[文字->段落]]）。', line);
+    else if (type === 'remember' || type === 'forget') this.fail(`面板會一直重畫，不能在這裡寫 @${type}。${instead}`, line);
     else if (type === 'timer' || type === 'stop' || type === 'swap') this.fail(`面板會一直重畫，不能在這裡寫 @${type === 'timer' ? (node.every ? 'every' : 'timer') : (node.how ?? type)}。${instead}`, line);
     else if (type === 'slot') this.fail('面板會一直重畫，@slot 換過的地方留不住。請用 @if。', line);
     else if (type === 'call' && PLAIN.has(node.name) && node.name !== 'mount') this.fail(`面板會一直重畫，不能在這裡寫 @${node.name}。${instead}`, line);
@@ -479,6 +495,8 @@ class Generator {
         return `m.include(${this.target(node.target, node.line, scope, 'include')},${this.includeKey(node)});`;
       case 'text':
         return this.menuActs(node, scope) + this.printed([node]);
+      case 'mise':
+        return this.printed([node]);
       case 'break':
       case 'continue':
         return `${node.type};`;
@@ -931,7 +949,7 @@ class Generator {
     if (/^(?:https?:\/\/|mailto:)/i.test(target)) this.fail('連到站外的連結不能帶程式。', line);
     if (!this.acts || !this.here) this.fail('這裡的連結不能帶程式。', line);
     // 用連結的原文當代號：改版後在前面多放一個連結，舊存檔裡的也不會認錯。
-    const source = `${this.passage.name}>${body}`;
+    const source = `${this.id}>${body}`;
     const seen = this.actIds.get(source) ?? 0;
     this.actIds.set(source, seen + 1);
     const id = seen ? `${source}~${seen + 1}` : source;
@@ -1033,6 +1051,12 @@ class Generator {
       if (this.here) (this.here.spots ??= []).push(spot);
       return `o.tag(${str(match[1])},[${args}],{${named.map(([name, value]) => `${str(name)}:${value}`)}},${this.includeKey(spot)});if(o.dest)return;`;
     }
+    if ((match = /^mise:\s*(.+)$/s.exec(source))) {
+      const spot = {};
+      this.asks = this.leaves = true;
+      if (this.here) (this.here.spots ??= []).push(spot);
+      return `o.mise(${this.expr(match[1], line, scope)},${this.includeKey(spot)},${given(scope)},true);if(o.dest)return;`;
+    }
     if ((match = FIELD.exec(source))) return this.field(match[1], match[2], match[3] ?? '', line, scope);
     if ((match = /^live:\s*(.+)$/s.exec(source))) {
       return `o.live(${this.live(`o.v(${this.expr(match[1], line, scope)});`, scope, line, 'span')});`;
@@ -1048,11 +1072,15 @@ const hasMenu = (node, types = ['choice', 'group', 'include', 'content', 'text']
   Boolean(node.nodes?.some((one) => hasMenu(one, types))) ||
   Boolean(node.branches?.some((branch) => branch.nodes.some((one) => hasMenu(one, types))));
 
-const isCustom = (node) => node.type === 'call' && !PLAIN.has(node.name);
-/** 這個節點用到元件的地方：@名稱 是它自己，文字裡可能有好幾個 {#名稱}（印過內文之後才知道）。 */
+/** @for 的變數，交給另外印的那一段。 */
+const given = (scope) => `{${scope.map((name) => `${str(name.slice(1))}:${name}`)}}`;
+
+/** 印出來才知道裡面有什麼：自訂指令、當成劇本印的文字。 */
+const isCustom = (node) => (node.type === 'call' && !PLAIN.has(node.name)) || node.type === 'mise';
+/** 這個節點用到它們的地方：@名稱 是它自己，文字裡可能有好幾個 {#名稱}、{mise: …}（印過內文之後才知道）。 */
 const spots = (node) => (isCustom(node) ? [node] : (node.type === 'text' && node.spots) || []);
 /** 自訂指令可能是元件，元件裡可能有選項；要跑起來才知道。 */
-const mayMenu = (node) => [...walk([node])].some(({ node: one }) => isCustom(one) || (one.type === 'text' && one.lines.some(({ text }) => text.includes('{#'))));
+const mayMenu = (node) => [...walk([node])].some(({ node: one }) => isCustom(one) || (one.type === 'text' && one.lines.some(({ text }) => /\{(?:#|mise:)/.test(text))));
 const callKeys = (node) => [...walk([node])].flatMap(({ node: one }) => spots(one)).filter(({ key }) => key).map(({ key }) => str(key));
 
 /** 有沒有對外面那一圈喊 @break、@continue。 */
@@ -1143,7 +1171,7 @@ function generate(passage, nodes, partial = false) {
   return {
     code, name, tags, file, line, params,
     links: g.links, vars: [...g.vars].map(([id, at]) => ({ name: id, line: at, times: g.uses.get(id) })), calls: g.calls, assets: g.assets,
-    offers: g.choices.length > 0, leaves: g.leaves, writes: g.wrote, slots: g.slots, swaps: g.swaps, bare: g.bare, notes: g.notes,
+    offers: g.choices.length > 0, leaves: g.leaves, writes: g.wrote, slots: g.slots, swaps: g.swaps, bare: g.bare, notes: g.notes, memories: g.memories,
   };
 }
 
@@ -1156,4 +1184,11 @@ export function compile(source, file = 'story.mise') {
 /** 在執行期編譯（模組、測試、開發工具用）。 */
 export function compileNow(source, file) {
   return new Function(`"use strict";return ${compile(source, file).code}`)();
+}
+
+/** 把一段文字當成段落的內容編譯。name 是引擎找它用的名稱，id 是選項代號的開頭。 */
+export function compileText(text, name, id) {
+  const passage = { name, id, tags: [], file: null, line: 1, lines: text.split(/\r?\n/).map((one, i) => ({ text: one, line: i + 1 })) };
+  parseBody(passage);
+  return new Function(`"use strict";return ${compilePassage(passage).code}`)();
 }

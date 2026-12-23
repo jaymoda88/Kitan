@@ -13,7 +13,7 @@ export default defineGame({
 
 這個檔可以不寫：資料夾裡只有 `.mise` 也能玩，從第一段開始。要數值條、立繪、場景、自己的設定項時再加。
 
-完整的例子在 `examples/harbor-inn/`。用 VS Code 之類的編輯器打開，打字時會提示有哪些欄位。
+完整的例子在 `examples/harbor-inn/`。其他幾個樣子完全不同的在 `examples/`：手機聊天、商店、戰鬥、不用 `game.js` 的小說。用 VS Code 之類的編輯器打開，打字時會提示有哪些欄位。
 
 ## 整體設定
 
@@ -29,7 +29,8 @@ export default defineGame({
 | `undo` | 可以回上一步幾次，`0` 是不能回 | 50 |
 | `strict` | `true` 時，讀寫沒宣告過的狀態會報錯 | `false`，[寫過就算宣告](story.md#變數) |
 | `autosave` | 每幾步自動存一次，`0` 是不存 | 1 |
-| `saves` | `{ slots: 12, autos: 5 }`，手動存檔幾格、自動存檔留幾份 | 12、5 |
+| `saves` | 存檔幾格、什麼時候准存，見[存檔](#存檔) | 12 格、自動 5 份 |
+| `preload` | 開場前先載好的素材，見[檔案](#開場前先載好) | 用到才載 |
 | `clock` | 遊戲時鐘，見下面 | 沒有時鐘 |
 | `groups` | 選項分組的排法：`{ 移動: { order: 9, compact: true } }`。`order` 越大越後面，`compact` 是小一號、排密一點 | |
 | `layout` | `{ columns: '320px 1fr 280px', hide: ['vitals'] }`，改三欄的寬度、藏掉內建面板 | |
@@ -42,6 +43,7 @@ export default defineGame({
 | `strings` | 換掉介面上的字，見[介面文字](#介面文字) | |
 | `settings` | 玩家的設定，見[下面](#玩家的設定) | |
 | `dialogs` | 用程式畫的視窗，見[下面](#視窗) | |
+| `data` | 用程式給的[資料表](story.md#資料表)，跟 `data/` 合在一起 | |
 
 素材、劇本、版面平常放在資料夾就好。給外掛和模組用的寫法是 `assets: { '圖.png': 網址 }`、`story: ':: 段落\n內文'`、`layouts: { 戰鬥: '<main data-panel="log"></main>' }`。
 
@@ -383,6 +385,98 @@ on: { enter({ passage, o }, E) { if (passage.tags.includes('夜') && E.S.體力 
 任何一步途中出錯，整步都會還原，玩家停在按下去之前的狀態。`turn:done` 之後才出的錯只會跳通知，不影響進度。
 
 `turn:after` 裡每步只該算一次的事，要看 `first`：`'turn:after'({ o, first }, E) { if (first) E.S.步數++; }`
+
+## 檔案
+
+### 能 `import` 的
+
+`game.js` 可以直接 `import` 遊戲資料夾裡的檔案：
+
+| 副檔名 | 拿到的 |
+|---|---|
+| `.js` `.ts` `.json` | 模組、物件。`.ts` 不用設定，但不檢查型別 |
+| `.csv` `.tsv` `.yaml` `.yml` | 讀好的資料。要原文就寫 `import 表 from './a.csv' with { type: 'text' }` |
+| `.txt` `.md` `.html` `.vtt` `.srt` `.glsl` `.vert` `.frag` `.wgsl` | 文字 |
+| 圖片、字型、聲音、影片、`.wasm` | 網址，可以直接給 `src` 或 `fetch` |
+| `.css` | 樣式，直接生效 |
+
+劇本要用的資料放 [`data/`](story.md#資料表) 就好，不用 `import`。
+
+其他格式掛 esbuild 的外掛，寫在 `mise.json`。先在遊戲的資料夾 `npm install`：
+
+```json
+{ "title": "我的遊戲", "plugins": ["esbuild-sass-plugin", ["./我的外掛.js", { "選項": 1 }]] }
+```
+
+`data` 欄位是用程式給資料，外掛和模組也能加：
+
+```js
+data: {
+  商品: (舊的) => [...舊的, { 名: '傘', 價: 90 }], // 函式：拿舊的改
+  難度: { 困難: 2 },                             // 物件：合在一起
+  舊表: false,                                  // 拿掉
+},
+```
+
+### 開場前先載好
+
+圖平常用到才載，第一次會慢一點。要先載好就寫：
+
+```js
+preload: true,                       // 全部的圖
+preload: ['hero/*', 'bgm/開場.mp3'],  // 只載這些，* 是任何字
+preload: async (E) => { await 載入模型(); return ['ui/*']; }, // 自己等別的東西
+```
+
+載入時會顯示進度。載不到的會跳過並提醒你，最多等 20 秒，不會卡住。
+
+### 圖示、簡介、自己的外殼
+
+`mise.json` 的 `icon` 是分頁上的小圖（放在 `assets/`），`description` 是分享連結時的說明。
+
+想改整個網頁檔，在遊戲資料夾放 `shell.html`：
+
+```html
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <title>{{title}}</title>
+  <meta property="og:image" content="https://example.com/封面.png">
+</head>
+<body>
+  <div id="mise">
+    <img src="assets/封面.png" alt="">
+    <progress></progress> <b data-percent></b>
+  </div>
+</body>
+</html>
+```
+
+- 一定要有 `</head>`、`</body>` 和 `id="mise"` 的元素，遊戲會放在那裡。
+- `#mise` 裡先放的東西就是載入畫面。`<progress>` 會跟著走，`data-percent` 會填上百分比。
+- `{{title}}` 會換成遊戲名稱。
+
+## 存檔
+
+```js
+saves: {
+  slots: 20, autos: 5,
+  allow: (S) => !S.戰鬥中 || '戰鬥中不能存檔',
+  note: (S) => `第 ${S.章} 章　${S.名字}`,
+  resume: 'ask',
+},
+```
+
+| 欄位 | 作用 | 不寫的話 |
+|---|---|---|
+| `slots` `autos` | 手動存檔幾格、自動存檔留幾份 | 12、5 |
+| `allow(S, E)` | 現在准不准存。回傳 `true`，或不准的原因。按鈕會變灰，自動存檔會跳過 | 都准 |
+| `note(S, E)` | 寫在存檔格上的說明 | 沒有 |
+| `resume` | 關掉再打開時：`'ask'` 問要不要接著玩，`'auto'` 直接接最近的存檔，`false` 連重新整理也從頭 | 只有重新整理會接著玩 |
+
+重新整理網頁後，還能往回退最近 10 步。
+
+玩家的存檔視窗裡有匯出一份、全部匯出、匯入，和一串能貼在聊天室的存檔碼。別人給的存檔會先清洗，裡面的程式不會執行。
 
 ## 存檔與改版
 

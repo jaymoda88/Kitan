@@ -1,0 +1,24 @@
+:: 標題
+@layout 標題
+{if recall('來過')}又來了。{else}第一次。{/if} {#continue 繼續吧}
++ 開始 -> 街上
+
+:: 街上
+@layout default
+@remember 來過 = true
+{$錢} 元。{data.店.魚[0]}
+{mise: data.商品[0].內文}
+{live: $錢}
++ 打 -> 戰場
++ 看 -> 說明
+
+:: 戰場
+@set $戰 = true
+打起來了。{#saves}
++ 停
+  @set $戰 = false
+
+:: 說明
+{mise: $說明}
+{fn.說明}
++ 回 -> 街上

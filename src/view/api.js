@@ -15,8 +15,8 @@ export function apiFactory({ E, images, ticker, notify, open, popup, isCut }) {
       /** 收掉時會觸發，可以交給 fetch、addEventListener 或 await 之後檢查 signal.aborted。 */
       signal: leaving.signal,
       asset: (path) => images.url(path),
-      /** 把一段劇本畫在 el 裡，跟著數值更新，裡面的按鈕也能按。named 是給它的參數。 */
-      passage: (el, name, { args = [], ...named } = {}) => passageView(el, api.child(), { name, args, named }),
+      /** 把一段劇本畫在 el 裡，跟著數值更新，裡面的按鈕也能按。what 是段落的名稱，或 { text: 文字 }。named 是給它的參數。 */
+      passage: (el, what, { args = [], ...named } = {}) => passageView(el, api.child(), { ...(typeof what === 'string' ? { name: what } : { text: what.text }), args, named }),
       /**
        * 開視窗。what 是段落或視窗的名稱，或 { title, mount(el, api) } 當場畫一個。
        * 後面跟 @dialog 一樣：title、class、close，其他的是給它的參數。當場畫的會回傳關掉它的函式。

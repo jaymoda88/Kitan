@@ -28,6 +28,7 @@
 | `_time` | 遊戲時間，從第 1 天 00:00 起算的分鐘數 |
 | `_rng` | 亂數走到哪裡 |
 | `_dialogs` | 開著的視窗，最後一個在最上面。每個有 `key` `name` `title` |
+| `_foreign` | 這一份進度是不是匯入來的：`null` 不是，`'clean'` 是、但沒有可疑的文字，`'risky'` 裡面有像程式的字，那些字不會當劇本跑 |
 
 ## `E`：引擎
 
@@ -64,9 +65,10 @@
 | `E.format(E.store.rule('體力'), 5)` | 照規則印出來的樣子 |
 | `E.shortfalls({ 體力: -18 })` | 付不起的原因；付得起是空的。`E.pay()` 真的扣掉 |
 | `E.roll()` | 0 到 1 的亂數，跟著存檔走。請用它，不要用 `Math.random()`，否則讀檔重來會不一樣 |
-| `E.view('背包')` | 把一段當面板算一次，不改狀態。回傳 `html` 和 `items`（選項） |
+| `E.view('背包')` | 把一段當面板算一次，不改狀態。回傳 `html` 和 `items`（選項）。`E.view({ text: '**字**' })` 是把一段文字當劇本 |
 | `E.settings` | 玩家的設定，見[下面](#玩家設定) |
 | `E.t('存檔')` | 介面上的字，跟著語言走。`E.t('第 {n} 天', { n: 3 })` 會填空 |
+| `E.data` | [資料表](story.md#資料表)，唯讀 |
 | `E.title` | 遊戲的名字 |
 | `E.config` | 整體設定，例如 `E.config.flow` |
 | `E.deltas` | 這一步裡每個數值變了多少 |
@@ -90,6 +92,19 @@ for (const passage of compileNow(':: 新房間\n剛剛才蓋好。')) E.passages
 | `E.warn('說明')` | 給作者看的提醒，出現在開發面板和 `mise check`。全部的在 `E.warnings` |
 | `E.fault(錯誤, '在哪裡')` | 回報不影響進度的錯誤，玩家會看到通知 |
 
+### `E.memory`：跨周目記憶
+
+劇本的 `@remember` 和 `recall()` 就是用它。跟著瀏覽器走，不跟著存檔。
+
+| 寫法 | 作用 |
+|---|---|
+| `E.memory.get('破關', false)` | 讀。沒記過就是第二個值 |
+| `E.memory.set('破關', true)` | 記。只能放純資料 |
+| `E.memory.delete('破關')` `E.memory.clear()` | 忘掉一項、全部忘掉 |
+| `E.memory.all()` `E.memory.size` | 全部的內容（複本）、有幾項 |
+
+在一步裡面記的，整步成功才算數。
+
 ### `E.store`：狀態庫
 
 用路徑讀寫：`E.store.get('人.顏.交情')`、`E.store.set('人.顏.交情', 3)`。`E.store.has('體力')` 是有沒有這個狀態，`E.store.rule('體力')` 是它的規則，`E.store.snapshot()` 是整份狀態的複本，`E.store.changes` 是最近一步改了哪些欄位，每個有 `path` `old` `now`。
@@ -108,6 +123,8 @@ for (const passage of compileNow(':: 新房間\n剛剛才蓋好。')) E.passages
 | `o.say('顏', '微笑', () => o.w('你來了。'))` | 印出台詞 |
 | `o.call('scene', ['廚房'])` | 執行另一個指令。具名的寫在第三個：`o.call('bgm', ['雨.mp3'], { volume: 0.5 })` |
 | `o.tag('圖示', ['鑰匙'], { size: 24 })` | 印出外掛的句中標記，或劇本元件 |
+| `o.mise(文字)` | 把一段文字當劇本印出來，選項也會出現。不要給玩家打的字 |
+| `o.remember('破關', true)` `o.forget('破關')` | 跨周目記憶。`o.forget()` 是全部忘掉 |
 | `o.passage` | 目前的段落，有 `name` 和 `tags` |
 
 自己的指令：
@@ -139,12 +156,12 @@ directives: {
 | `signal` | 收掉時觸發的 `AbortSignal` |
 | `asset('圖.png')` | 素材的網址；找不到就原樣還你 |
 | `notify('文字')` | 角落的小訊息。第二個參數給 `true` 是錯誤的樣子，第三個是詳細內容 |
-| `passage(el, '背包', { 件數: 8 })` | 把一段劇本畫在 `el` 裡，跟著數值更新，裡面的按鈕也能按。第三個是給它的參數 |
+| `passage(el, '背包', { 件數: 8 })` | 把一段劇本畫在 `el` 裡，跟著數值更新，裡面的按鈕也能按。第三個是給它的參數。`passage(el, { text: '**字**' })` 是把一段文字當劇本 |
 | `dialog('地圖', { title: '港區' })` | 開視窗，其他欄位是給它的參數 |
 | `dialog({ title, mount(el, { close }) { … } })` | 當場畫一個視窗。回傳關掉它的函式 |
 | `open.saves()` `open.settings()` | 打開存檔、設定視窗 |
 | `settings` | 玩家的設定，見下面 |
-| `images` | 圖片工具：`get(路徑)` 載好了就給圖、沒載好給 `null`，`styled(路徑, { tint, mask })` 是染色過的，`resolve([路徑, 備用])` 找第一個存在的，`url(路徑)` 是網址，`onLoad(…)` 有圖載完就通知 |
+| `images` | 圖片工具：`get(路徑)` 載好了就給圖、沒載好給 `null`，`styled(路徑, { tint, mask })` 是染色過的，`resolve([路徑, 備用])` 找第一個存在的，`url(路徑)` 是網址，`load(路徑)` 等到載好，`onLoad(…)` 有圖載完就通知 |
 | `ticker` | 共用的動畫迴圈：`ticker.add({ fps: 30, draw(t, dt, moving) { … } })`，回傳 `invalidate()` 和 `stop()`。分頁看不到時會停；玩家關掉動態效果時 `moving` 是 `false` |
 | `isCut()` | 現在是開場、讀檔或回上一步，不要播過場 |
 | `child()` `dispose()` | 開一份可以單獨收掉的工具、把它收掉 |
@@ -170,13 +187,21 @@ directives: {
 | 寫法 | 作用 |
 |---|---|
 | `await saves.write('slot-1', { 備註: '決戰前' })` | 存檔。第二個可以不寫，寫了會一起存，`list()` 看得到 |
-| `await saves.auto()` | 存一份自動存檔，輪流蓋掉最舊的 |
+| `await saves.auto()` | 存一份自動存檔，輪流蓋掉最舊的。現在不准存就跳過，回傳 `null` |
 | `await saves.read('slot-1')` | 讀檔 |
-| `await saves.remove('slot-1')` | 刪掉 |
+| `await saves.get('slot-1')` | 只看內容，不讀檔。空的就是 `null` |
+| `await saves.newest()` | 最近存的那一格的摘要，沒有就是 `null` |
+| `await saves.continue()` | 讀最近的那一格。沒有存檔就回傳 `false` |
+| `await saves.remove('slot-1')` `await saves.clear()` | 刪掉一格、全部刪掉 |
 | `await saves.list()` | 全部存檔的摘要：`slot` `when` `place` `clock` `turn` `version`，加上自己存的備註 |
 | `saves.export()` | 目前進度變成一段文字 |
 | `saves.import(文字)` | 讀進一段文字。裡面的 HTML 會先清洗；`saves.import(文字, { trusted: true })` 不清洗，只能用在自己剛匯出的 |
 | `saves.pack()` `saves.apply(存檔)` | 和上面兩個一樣，但用物件，不是文字 |
+| `await saves.exportAll()` | 全部的格子和跨周目記憶包成一段文字 |
+| `await saves.importAll(文字)` | 讀進整包，回傳寫了哪幾格 `slots`、蓋掉哪幾格 `taken`。第二個給 `{ check: true }` 就只看不寫 |
+| `await saves.code()` `await saves.readCode(文字)` | 目前進度變成一串可以貼上的字、讀進那串字 |
+| `saves.blocked` | 現在為什麼不能存，可以存就是 `null`。`saves.rules` 是 `game.js` 寫的 `allow` 和 `note` |
+| `saves.keep()` `saves.resume(文字)` | 重新整理網頁時用的那一份，多留了最近幾步。只能讀自己剛留的 |
 | `saves.slots` `saves.autos` | 手動有幾格、自動留幾份 |
 | `(await saves.ready).kind` | 存在哪：`indexeddb` `localstorage`，或 `memory`（這個瀏覽器不讓存，關掉就沒了） |
 
@@ -185,7 +210,6 @@ directives: {
 ```js
 const list = await Mise.saves.list();
 const 有沒有 = list.some((save) => save.slot === 'slot-1');
-const 最新的 = list.sort((a, b) => b.when - a.when)[0];
 const 自動有幾份 = list.filter((save) => save.slot.startsWith('auto')).length;
 ```
 
@@ -211,7 +235,7 @@ const 自動有幾份 = list.filter((save) => save.slot.startsWith('auto')).leng
 | `make('div', 'class', '文字')` | 建一個 HTML 元素 |
 | `escapeHtml(字)` | 把 `<` `>` 之類的跳脫 |
 | `stat({ min: 0 })` | 標記成有規則的數值。寫在 `stats` 裡的不用自己加 |
-| `boot(定義, { target })` | 開機。打包工具會自動呼叫，要嵌進別的網頁才會用到 |
+| `boot(定義, { target })` | 開機。不給 `target` 就放進 `id="mise"` 的元素，沒有就放進 `<body>`。打包工具會自動呼叫，要嵌進別的網頁才會用到 |
 | `Engine` `Saves` | 引擎本體，寫測試時可以不開網頁直接用 |
 
 玩家裝的模組檔不能 `import`，改用 `Mise.mod()`、`Mise.make()`、`Mise.escapeHtml()`、`Mise.stat()`。

@@ -27,6 +27,7 @@ const boxes = {
 /** 給瀏覽器檢查用的小遊戲。檢查寫在 ../checks.js。 */
 export default defineGame({
   id: 'mise-browser-checks',
+  saves: { note: (S) => `第 ${S._turn} 步` },
   version: 1,
   title: '瀏覽器檢查',
   start: '影音',

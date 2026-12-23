@@ -17,6 +17,9 @@ export const dialogOf = (target) => /^@dialog\s+(.+)$/s.exec(target)?.[1].trim()
 export const WINDOW = '@視窗:';
 export const windowOf = (path) => (path[0]?.startsWith(WINDOW) ? path[0] : null);
 
+/** 資料裡的文字當劇本印時，它的名稱是這個開頭加上原文。 */
+export const TEXT = '@文:';
+
 /** 不改狀態、但真的會做一件事的指令：只能顯示的地方不能用。 */
 const ACTS = new Set(['restart', 'sfx', 'emote', 'effect']);
 
@@ -65,6 +68,10 @@ export class Output {
     this.dialogs = [];
     /** 剛印的字要寫進哪一個視窗；null 是主要的文字區。 */
     this.stage = null;
+    /** 正在跑哪一個自訂指令：{ key, n }。它用 o.mise() 印的文字靠這個記位置。 */
+    this.spot = null;
+    /** 資料裡的文字是誰印的，報錯時用。 */
+    this.host = '';
     /** 不能寫狀態時，輸入框本來想補上的起始值。 */
     this.wants = [];
   }
@@ -95,7 +102,7 @@ export class Output {
   say(speaker, mood, text) {
     const who = this.E.npcs.get(String(speaker));
     const color = who?.color ? ` style="--who:${escapeHtml(who.color)}"` : '';
-    this.html += `<p class="m-say"${color}><b class="m-who">${escapeHtml(who?.name ?? speaker)}</b>`;
+    this.html += `<p class="m-say" data-who="${escapeHtml(speaker)}"${color}><b class="m-who">${escapeHtml(who?.name ?? speaker)}</b>`;
     if (mood) this.html += `<i class="m-mood">${escapeHtml(mood)}</i>`;
     this.html += '<span class="m-line">';
     text();
@@ -158,16 +165,54 @@ export class Output {
 
   /** {#名稱 參數}：外掛的句中標記，或是放在句子裡的元件。 */
   tag(name, args = [], named = {}, key = null) {
-    const { E, html } = this;
+    const { E } = this;
     const run = E.tags.get(name);
-    if (run) return void run.call(E, this, args, named);
+    if (run) return this.#at(key, () => run.call(E, this, args, named));
     const widget = E.widgets.get(name);
     if (!widget) throw new Error(E.unknownTag(name));
+    this.#inside(() => this.#widget(widget, args, named, key), () => `元件「${name}」裡有整塊的東西，放在句子裡會把段落切斷。請自己站一行，寫 @${name}。`);
+  }
+
+  /** 把 run 印的東西放進句子裡。 */
+  #inside(run, warning) {
+    const { html } = this;
     this.html = '';
-    this.#widget(widget, args, named, key);
+    run();
     const fresh = inlined(this.finish());
-    if (BLOCKS.test(fresh) && html.lastIndexOf('<p>') > html.lastIndexOf('</p>')) E.warn(`${this.where()} 元件「${name}」裡有整塊的東西，放在句子裡會把段落切斷。請自己站一行，寫 @${name}。`);
+    if (BLOCKS.test(fresh) && html.lastIndexOf('<p>') > html.lastIndexOf('</p>')) this.E.warn(`${this.where()} ${warning()}`);
     this.html = html + fresh;
+  }
+
+  /** 跑一個自訂指令。它上次用 o.mise() 印的先忘掉，再按一次才不會多出一份選項。 */
+  #at(key, run) {
+    const { spot } = this;
+    this.spot = key ? { key, n: 0 } : null;
+    if (key && !this.fixed) for (const id of Object.keys(this.scope)) if (id.startsWith(`${key}:文`)) delete this.scope[id];
+    run();
+    this.spot = spot;
+  }
+
+  /**
+   * 把一段文字當成劇本印出來：資料表裡的說明、隨機事件。寫法跟 .mise 段落的內容一樣。
+   * inline 表示放在句子裡。key 由編譯器給；自己寫的指令不用給。
+   */
+  mise(text, key = null, given = {}, inline = false) {
+    if (text === undefined || text === null) return this.v(text);
+    const { E, spot, host } = this;
+    const here = this.where();
+    const piece = E.script(text, here);
+    const { line } = this;
+    key ??= spot ? `${spot.key}:文${++spot.n}` : TEXT + piece.id;
+    this.spot = null;
+    this.host = here;
+    const run = () => {
+      this.insert(piece, key, given);
+      this.line = line;
+    };
+    if (inline) this.#inside(run, () => '這段文字裡有整塊的東西，放在句子裡會把段落切斷。請讓 {mise: …} 自己站一行。');
+    else run();
+    this.spot = spot;
+    this.host = host;
   }
 
   /** {fx 名稱 設定=值}：沒有設定的由編譯器直接寫好。 */
@@ -290,6 +335,23 @@ export class Output {
     S._timers = S._timers.filter((one) => windowOf(one.path) !== here || (label !== null && one.label !== label));
   }
 
+  /** @remember：記住一件事，下一輪也記得。 */
+  remember(name, value) {
+    this.#only('@remember');
+    this.E.memory.set(name, value);
+  }
+
+  /** @forget 名稱；null 是全部忘掉。 */
+  forget(name = null) {
+    this.#only('@forget');
+    if (name === null) this.E.memory.clear();
+    else this.E.memory.delete(name);
+  }
+
+  #only(what) {
+    if (this.E.store.locked) throw new Error(`${what} 不能寫在面板、提示框和 @live 裡，那裡會一直重畫。請放在選項底下。`);
+  }
+
   endless(line, limit) {
     this.line = line;
     throw new Error(`@while 轉了 ${limit} 圈還沒停。條件裡用到的數值，迴圈裡有沒有改到？`);
@@ -374,16 +436,16 @@ export class Output {
     const { E } = this;
     const run = E.directives.get(name);
     if (ACTS.has(name) && E.store.locked) throw new Error(`@${name} 不能寫在面板、提示框和 @live 裡，那裡會一直重畫。請放在選項底下。`);
-    if (run && !content) return void run.call(E, this, args, named);
+    if (run && !content) return this.#at(key, () => run.call(E, this, args, named));
     const block = E.blocks.get(name);
     if (block) {
       if (!content) throw new Error(`@${name} 是一整塊的，要用 @/${name} 收尾。`);
-      return void (block.body ?? block).call(E, this, args, named, () => {
+      return this.#at(key, () => (block.body ?? block).call(E, this, args, named, () => {
         if (this.dest !== null) return;
         // 內容真的印出來過，裡面的選項才算數。
         if (!this.fixed) this.scope[`?${key}`] = true;
         content();
-      });
+      }));
     }
     const widget = E.widgets.get(name);
     if (widget) return this.#widget(widget, args, named, key, content);
@@ -445,9 +507,7 @@ export class Output {
   }
 
   where() {
-    const { file, name } = this.passage ?? {};
-    if (!file) return name ?? '（程式碼）';
-    return `${this.at()}（${name}）`;
+    return whereIs(this.passage, this.line, this.host);
   }
 
   /** 檔名:行號。開發面板靠它找原文。 */
@@ -461,6 +521,19 @@ export class Output {
     return joinBlocks(this.html.replace(/<p>(?:\s|<br>)*<\/p>/g, ''));
   }
 }
+
+/** 段落的哪一行，給人看的。host 是印出這段文字的地方。 */
+export function whereIs(passage, line, host = '') {
+  const { file, name } = passage ?? {};
+  if (name?.startsWith(TEXT)) return `${host}${host ? ' 印的' : '資料裡的'}文字「${brief(name.slice(TEXT.length))}」第 ${line || 1} 行`;
+  if (!file) return name ?? '（程式碼）';
+  return `${file}${line ? `:${line}` : ''}（${name}）`;
+}
+
+export const brief = (text, limit = 16) => {
+  const flat = text.trim().replace(/\s+/g, ' ');
+  return flat.length > limit ? `${flat.slice(0, limit)}…` : flat;
+};
 
 /** 輸入框後面單獨寫的這幾個字，是開關，不是值。 */
 const FLAGS = new Set(['autofocus', 'required', 'disabled', 'readonly']);

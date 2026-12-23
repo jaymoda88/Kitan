@@ -78,11 +78,7 @@ export function parse(source, file = 'story.mise') {
     throw new CompileError('原樣區塊 ``` 沒有結尾，請補一行 ```。', file, open.line);
   }
   for (const passage of passages) {
-    const fail = (message, line) => {
-      throw new CompileError(message, file, line);
-    };
-    passage.lines = stripComments(passage.lines, fail);
-    passage.nodes = parseBlock(new Cursor(passage.lines, file, pairUp(passage.lines, fail)), () => false);
+    const fail = parseBody(passage);
     const board = boardOf(passage.tags);
     if (board && (isWidget(passage.tags) || isOpening(passage.tags))) fail(`[${board.tag}] 不能跟 [元件]、[初始] 標在同一段。`, passage.line);
     if (board?.place && board.kind !== 'panel') fail(`[${board.tag}] 不用寫位置，後面只能接順序，例如 [${board.tag.split(/[:：]/)[0]}:10]。`, passage.line);
@@ -94,9 +90,19 @@ export function parse(source, file = 'story.mise') {
   return passages;
 }
 
+/** 段落的內容 → 語法樹。回傳報錯用的函式。 */
+export function parseBody(passage) {
+  const fail = (message, line) => {
+    throw new CompileError(message, passage.file, line);
+  };
+  passage.lines = stripComments(passage.lines, fail);
+  passage.nodes = parseBlock(new Cursor(passage.lines, passage.file, pairUp(passage.lines, fail)), () => false);
+  return fail;
+}
+
 /** 引擎自己的關鍵字，元件不能同名。 */
 export const RESERVED = new Set(
-  `if else elseif end for while break continue switch case default live after timer every stop js set do goto include group hint need cost id args content slot replace append prepend remove
+  `if else elseif end for while break continue switch case default live after timer every stop js set do goto include mise remember forget group hint need cost id args content slot replace append prepend remove
   scene cast look actor layout theme advance restart mount dialog emote effect bgm ambient sfx`.split(/\s+/),
 );
 
@@ -189,6 +195,9 @@ function parseBlock(cursor, isEnd, inChoice = false) {
       flush();
       if (inChoice) cursor.fail('選項裡面不能再放選項。請用 -> 跳到另一個段落。', line);
       nodes.push(parseChoice(cursor, choice, raw, line));
+    } else if (trimmed.startsWith('{mise:') && matchBrace(trimmed, 0) === trimmed.length - 1) {
+      flush();
+      nodes.push({ type: 'mise', code: trimmed.slice(6, -1).trim(), line });
     } else if (jump) {
       flush();
       nodes.push({ type: 'goto', target: jump[1], line });
@@ -315,6 +324,17 @@ function parseDirective(cursor, name, rest, line, inChoice) {
     case 'include':
       if (!rest) cursor.fail('@include 後面要有段落名稱。', line);
       return { type: 'include', target: rest, line };
+    case 'mise':
+      if (!rest) cursor.fail('@mise 後面要有一段文字，例如 @mise data.事件[0].內文。', line);
+      return { type: 'mise', code: rest, line };
+    case 'remember': {
+      const match = /^([\p{L}_][\p{L}\p{N}_-]*)\s*(=(?!=)|to(?=\s)|\+=|-=)\s*(.+)$/su.exec(rest);
+      if (!match) cursor.fail('寫法是 @remember 名稱 = 值，或 @remember 次數 += 1。名稱前面不用加 $。', line);
+      return { type: 'remember', name: match[1], op: match[2] === 'to' ? '=' : match[2], code: match[3], line };
+    }
+    case 'forget':
+      if (!/^[\p{L}_][\p{L}\p{N}_-]*$/u.test(rest)) cursor.fail('寫法是 @forget 名稱，或 @forget all（全部忘掉）。', line);
+      return { type: 'forget', name: rest, line };
     case 'group':
       return { type: 'group', name: rest, line };
     case 'args': {

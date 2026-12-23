@@ -593,6 +593,39 @@ export class Store {
     return this.#frames.at(-1)?.length ?? 0;
   }
 
+  /**
+   * 最近幾步的精簡紀錄，從最新的排起：[{ note, put, gone }]，記的是「退一步之後，頂層哪些欄位是什麼」。
+   * 重新整理網頁時留著用。做法是真的退回去看一遍，再走回來。
+   */
+  tail(count) {
+    const texts = () => new Map(Object.entries(this.#root).map(([key, value]) => [key, JSON.stringify(value)]));
+    const found = [];
+    let now = texts();
+    count = Math.min(count, this.steps);
+    for (let i = 0; i < count; i++) {
+      const { note = null } = this.#frames.at(-1);
+      this.undo();
+      const before = texts();
+      const put = {};
+      for (const [key, text] of before) if (text !== undefined && now.get(key) !== text) put[key] = JSON.parse(text);
+      found.push({ note, put, gone: [...now.keys()].filter((key) => before.get(key) === undefined) });
+      now = before;
+    }
+    const base = this.notes.base;
+    for (let i = 0; i < count; i++) this.redo();
+    return { steps: found, base };
+  }
+
+  /** 把 tail() 留下的步數接回來。現在的狀態不變，只是又可以往回退了。 */
+  recover({ steps, base }) {
+    this.#frames = [...steps].reverse().map(({ note, put, gone }) => {
+      const patches = [...Object.entries(put).map(([key, old]) => ({ t: this.#root, key, had: true, old })), ...gone.map((key) => ({ t: this.#root, key, had: false, old: undefined }))];
+      return Object.assign(patches, { note: note ?? undefined });
+    });
+    this.#base = base;
+    this.#trigger(this, 'ahead');
+  }
+
   // ---- 存讀 -------------------------------------------------------------
 
   /** 整棵樹的獨立副本。 */

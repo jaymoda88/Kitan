@@ -6,6 +6,8 @@ import { packOf, translator } from './core/text.js';
 import { en } from './strings/en.js';
 import { hans } from './strings/zh-Hans.js';
 import { mountApp } from './view/app.js';
+import { Images } from './view/images.js';
+import { loadingScreen, preload } from './view/preload.js';
 import { Mods } from './view/mods.js';
 import { make } from './view/prose.js';
 
@@ -20,7 +22,7 @@ const PACKS = { en, 'zh-Hans': hans };
  * 開機。打包工具會自動呼叫；也可以自己在任何網頁裡呼叫。
  * start 是開發時用的：{ passage, run }，直接從那一段開始，run 是這次 mise dev 的代號。網址寫 ?start=廚房 也行。
  */
-export async function boot(definition, { target = document.body, dev = false, story = [], assets = {}, layouts = {}, lang, start = null } = {}) {
+export async function boot(definition, { target = document.getElementById('mise') ?? document.body, dev = false, story = [], assets = {}, layouts = {}, data = {}, lang, start = null } = {}) {
   const id = definition.id ?? (typeof definition.title === 'string' ? definition.title : null) ?? 'game';
   const asked = dev ? new URLSearchParams(location.search).get('start') : null;
   if (asked) start = { passage: asked, run: 'url' };
@@ -34,13 +36,16 @@ export async function boot(definition, { target = document.body, dev = false, st
   const mods = new Mods(shelf, translator(words, definition.strings));
   const extra = await mods.load({ stat, escapeHtml, make }, (message) => problems.push(message));
 
-  const E = new Engine(definition, { plugins: [{ story, assets, layouts }], mods: extra, dev, words, lang: speaks });
+  const E = new Engine(definition, { plugins: [{ story, assets, layouts, data }], mods: extra, dev, words, lang: speaks });
   mods.t = E.t;
   const key = `mise:settings:${id}`;
   // 玩家在系統裡關掉了動態效果，就從關掉開始
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches && E.settings.rules.get('motion')?.off === 'off';
   E.settings.attach({ get: () => localStorage.getItem(key), set: (text) => localStorage.setItem(key, text) }, calm ? { motion: 'off' } : {});
+  const recalled = `mise:memory:${id}`;
+  E.memory.attach({ get: () => localStorage.getItem(recalled), set: (text) => localStorage.setItem(recalled, text) });
   const saves = new Saves(E, { ...definition.saves, backend: await shelf.ready });
+  const { resume: resumes } = definition.saves ?? {};
   const session = `mise:session:${id}${start ? `:${start.passage}:${start.run}` : ''}`;
 
   const restart = () => app.settle(() => E.start());
@@ -48,20 +53,31 @@ export async function boot(definition, { target = document.body, dev = false, st
     keep();
     location.reload();
   };
-  const app = mountApp(target, { E, saves, mods, restart, reload });
+  const images = new Images(E);
+  if (definition.preload) {
+    const screen = loadingScreen(target, E.t);
+    await preload(E, images, definition.preload, screen.step);
+    screen.done();
+  }
+  const app = mountApp(target, { E, saves, mods, restart, reload, images });
   for (const message of problems) app.notify(message, true);
 
   const keep = () => {
-    try {
-      sessionStorage.setItem(session, saves.export());
-    } catch {
-      // 太大或被停用；還有自動存檔可以救。
+    if (resumes === false) return;
+    for (const pack of [() => saves.keep(), () => JSON.stringify(saves.pack())]) {
+      try {
+        sessionStorage.setItem(session, pack());
+        return;
+      } catch {
+        // 太大就不帶前面幾步再試一次。還是不行的話，有自動存檔可以救
+      }
     }
   };
   const resume = () => {
+    if (resumes === false) return false;
     const kept = sessionStorage.getItem(session);
     if (!kept) return false;
-    saves.import(kept, { trusted: true }); // 這是自己剛留下的，不是別人給的檔案
+    saves.resume(kept);
     return true;
   };
 
@@ -76,10 +92,14 @@ export async function boot(definition, { target = document.body, dev = false, st
   let resumed = false;
   try {
     resumed = resume();
+    if (!resumed && resumes === 'auto' && !start) resumed = await saves.continue();
   } catch (error) {
     app.notify(`${E.t('接不回上次的畫面，改從頭開始。')}${error.message}`, true);
   }
-  if (!resumed) restart();
+  if (!resumed) {
+    restart();
+    if (resumes === 'ask' && !start && (await saves.newest())) app.askContinue();
+  }
 
   let count = 0;
   E.on('turn:done', ({ input }) => {

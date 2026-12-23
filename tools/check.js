@@ -2,20 +2,23 @@ import { Engine } from '../src/core/engine.js';
 import { compileNow } from '../src/core/lang.js';
 import { builtins } from '../src/core/builtins.js';
 import { startValues } from '../src/core/expr.js';
-import { dialogOf, element, isExternal, unescapeHtml as unescape, visibleText, windowOf } from '../src/core/output.js';
+import { brief, dialogOf, element, isExternal, unescapeHtml as unescape, visibleText, windowOf } from '../src/core/output.js';
 import { boardOf, isWidget, tagged } from '../src/core/parse.js';
 import { candidates } from '../src/core/sanitize.js';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { BINDINGS, BUILTIN_ACTIONS, BUILTIN_DIALOGS, DEFAULT_LAYOUT, OVERLAY, bindName, currentLayout, holds, readLayout } from '../src/core/layout.js';
-import { listAssets, loadDefinition, readLayouts, readScripts, readStory, storyFiles } from './project.js';
+import { filesOf } from '../src/view/preload.js';
+import { listAssets, loadDefinition, readData, readLayouts, readScripts, readStory, storyFiles } from './project.js';
 
 /** 靜態檢查加上亂走測試。回傳 { errors, notes, stats }。 */
 export async function check(project, { runs = 60, steps = 250 } = {}) {
   const story = await readStory(project);
   const errors = [...story.errors];
   const { layouts, notes: skipped } = await readLayouts(project);
-  const notes = [...story.notes, ...skipped];
+  const { data, errors: wrong, notes: about } = await readData(project);
+  errors.push(...wrong);
+  const notes = [...story.notes, ...about, ...skipped];
   const remark = (text) => notes.includes(text) || notes.push(text);
   for (const { file, name, line } of story.bare) remark(bareText(`${file}:${line}  `, name));
   if (errors.length) return { errors: sorted(errors), notes, stats: null };
@@ -36,7 +39,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   const sources = await Promise.all((await storyFiles(project)).map(async ({ file, full }) => ({ file, text: await readFile(full, 'utf8') })));
   const live = sources.map(({ file, text }) => compileNow(text, file));
   const assets = Object.fromEntries((await listAssets(project)).map((file) => [file, file]));
-  const create = () => new Engine(definition, { plugins: [{ story: live, assets, layouts }] });
+  const create = () => new Engine(definition, { plugins: [{ story: live, assets, layouts, data: structuredClone(data) }] });
   const E = create();
   const scripts = await readScripts(project);
 
@@ -47,8 +50,22 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   for (const { file, text } of sources) {
     text.split('\n').forEach((one, i) => {
       for (const [, , name] of one.matchAll(/(?<![\p{ID_Continue}$.])setting\(\s*(['"])(.+?)\1\s*\)/gu)) if (!E.settings.rules.has(name)) errors.push(`${file}:${i + 1}  ${say('設定', name, E.settings.rules.keys())}`);
+      // data.商品 的名字。寫在一般文字裡的 data. 不算
+      for (const { index, 1: name } of one.matchAll(/(?<![\p{ID_Continue}$.])data\.([\p{ID_Start}_][\p{ID_Continue}]*)/gu)) {
+        if (Object.hasOwn(E.data, name) || !(/^\s*@/.test(one) || one.lastIndexOf('{', index) > one.lastIndexOf('}', index))) continue;
+        errors.push(`${file}:${i + 1}  ${say('資料', `data.${name}`, Object.keys(E.data).map((key) => `data.${key}`))}`);
+      }
     });
   }
+  // recall('破關') 的名字：要有地方 @remember 過
+  const recalled = new Set(story.passages.flatMap((p) => p.memories.filter((one) => !one.gone).map(({ name }) => name)));
+  const known = (name) => recalled.has(name) || new RegExp(`(['"\`])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`).test(scripts);
+  for (const { file, text } of sources) {
+    text.split('\n').forEach((one, i) => {
+      for (const [, , name] of one.matchAll(/(?<![\p{ID_Continue}$.])recall\(\s*(['"])(.+?)\1/gu)) if (!known(name)) errors.push(`${file}:${i + 1}  ${say('記憶', name, recalled)}沒有任何地方用 @remember 記過它。`);
+    });
+  }
+  for (const p of story.passages) for (const { name, line, gone } of p.memories) if (gone && name !== 'all' && !known(name)) errors.push(`${p.file}:${line}  ${say('記憶', name, recalled)}`);
   const slots = story.passages.flatMap((p) => p.slots.map(({ name }) => name));
   for (const p of story.passages) {
     const at = (line) => `${p.file}:${line}  `;
@@ -83,6 +100,11 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
       if (E.store.has(name)) errors.push(bareText(at(line), name));
       else remark(bareText(at(line), name));
     }
+  }
+
+  /** 不是現成的文字（接起來的、寫在程式裡的）裡有選項：別人匯入你的存檔時會認不得，先說。 */
+  function lateText(game, text) {
+    if (/[{}<>@[\]()`=\\]/.test(text) && /^[ \t]*[+*]\s/m.test(text) && !game.ours(text)) remark(`當劇本印的文字「${brief(text)}」不在 data/ 裡，裡面又有選項。玩家匯入別人給的存檔後，這些選項會暫時不見，要再走進那一段才會出現。放進 data/ 就沒有這個問題。`);
   }
 
   /** 指令、區塊、元件、句中標記：有沒有這個東西，參數對不對。 */
@@ -154,6 +176,9 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
       if (lost) errors.push(`${p.file}:${line}  ${lost}`);
     }
   }
+  if (Array.isArray(definition.preload) || typeof definition.preload === 'string') {
+    for (const file of [definition.preload].flat()) if (!filesOf(file, E.assets.keys()).some((one) => E.lost(one) === null)) errors.push(`game.js 的 preload：${say('素材', file, E.assets.keys())}`);
+  }
   errors.push(...checkLayouts(E, say), ...(await checkThemes(project, story.passages, remark)));
   for (const [name, html] of E.layouts) {
     if (!holds(readLayout(html), 'choices', 'center')) remark(`版面「${name}」沒有放選項區（data-panel="choices"）。用這個版面的段落，要靠內文連結或版面上的按鈕才能往下走。`);
@@ -169,8 +194,10 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   const browserOnly = await vendorNames(project);
   let taken = 0;
   let largest = 0;
+  let memory = {}; // 上一輪記住的。隔一輪帶著它玩，第二輪才有的內容也走得到
   for (let run = 0; run < runs; run++) {
     const game = create();
+    if (run % 2) for (const [name, value] of Object.entries(memory)) game.memory.set(name, value);
     const trail = [];
     const fail = (error, where) => {
       // 傳統 script 套件只存在瀏覽器裡，這裡叫不到不代表寫錯。
@@ -190,9 +217,9 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
     const clock = new Map(); // 假時鐘：每個計時還剩多久
     if (!game.start(run + 1)) break;
     for (let step = 0; step < steps; step++) {
-      if (next(3) === 0) probe();
       let ways;
       try {
+        if (next(3) === 0) probe();
         ways = waysOut(game);
         // 選項全鎖住時，面板操作可能會解開。
         for (let i = 0; i < 20 && !ways.open.length && (probes.length > 1 || ways.fields); i++) {
@@ -242,6 +269,8 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
       taken++;
     }
     for (const text of game.warnings) remark(text);
+    memory = { ...memory, ...game.memory.all() };
+    for (const text of game.scripts) lateText(game, text);
     largest = Math.max(largest, JSON.stringify(game.store.snapshot()).length);
   }
   for (const [text, trail] of failures) errors.push(`${text}\n      重現路徑：${trail.join(' → ') || '開場'}`);

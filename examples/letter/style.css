@@ -1,0 +1,17 @@
+:root { color-scheme: light; --m-bg: #fff; --m-raise: #f5f5f3; --m-raise-2: #ecece8; --m-line: #d9d9d2; --m-text: #222; --m-muted: #8a8a82; --m-accent: #222; --m-warn: #8a4b3a; }
+.書 { width: min(34em, 100% - 40px); margin: 0 auto; padding: 8vh 0 20vh; font: 18px/2 var(--m-prose); }
+.書眉 { display: flex; gap: 18px; margin: 0 0 8vh; font: 13px/1.6 var(--m-ui); color: var(--m-muted); }
+.書眉 span { flex: 1; letter-spacing: .3em; }
+.書眉 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.書眉 button:disabled { opacity: .35; }
+.m-log { font-size: 18px; line-height: 2.1; text-align: justify; }
+.m-log h2 { font-size: 22px; font-weight: 400; letter-spacing: .4em; text-align: center; margin: 0 0 3em; }
+.m-entry p:not([class]) { text-indent: 2em; }
+.m-echo { display: none; }
+.m-choices { margin-top: 3em; }
+.m-group-list { grid-template-columns: 1fr; }
+.m-choice { display: block; font: 18px/2 var(--m-prose); background: none; border: 0; border-radius: 0; padding: 4px 0; color: var(--m-muted); text-align: center; width: 100%; }
+.m-choice:hover { color: var(--m-text); background: none; }
+.m-choice kbd { display: none; }
+.m-link { text-underline-offset: .3em; }
+.m-input { font: inherit; border: 0; border-bottom: 1px solid var(--m-text); border-radius: 0; background: none; width: 8em; text-align: center; }

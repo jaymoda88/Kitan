@@ -7,7 +7,7 @@
 import { button, isTyping, make } from './prose.js';
 import { makeWindow } from './windows.js';
 
-const PLACE = /^(.+\.mise):(\d+)/;
+const PLACE = /^(.+\.(?:mise|md)):(\d+)/;
 
 export function devPanel(app, api) {
   const { E, S, effect, notify, signal } = api;

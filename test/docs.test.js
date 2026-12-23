@@ -50,7 +50,7 @@ const boot = (definition = {}) => {
 const methods = (Class) => Object.getOwnPropertyNames(Class.prototype).filter((name) => name !== 'constructor');
 
 test('game.js 的每個欄位都有文件和型別', () => {
-  const asked = new Set(['saves']); // saves 由 src/index.js 讀，不經過引擎
+  const asked = new Set(['saves', 'preload']); // 這兩個由 src/index.js 讀，不經過引擎
   new Engine(new Proxy({}, { get: (_, key) => void asked.add(String(key)) }));
   assert.match(read('src/index.js'), /definition\.saves/);
   same(asked, members('Definition'), 'game.js 欄位');
@@ -154,9 +154,9 @@ test('E、E.store、o 的公開成員都有文件和型別', () => {
   let o;
   const E = boot({ on: { enter: (payload) => void (o = payload.o) } });
   const inside = {
-    Engine: ['initialState', 'turn', 'local', 'iterate', 'passage', 'unknown', 'lost', 'describeCost', 'schema', 'defaults', 'again', 'posed', 'returning', 'read', 'write', 'fit', 'put', 'reveal', 'retouch', 'tick', 'piece', 'openings', 'guessed', 'unknownTag', 'edgesOf', 'window', 'shut', 'curtain', 'panelList', 'steady', 'popups'],
-    Store: ['readonly', 'locked', 'declare', 'effect', 'untracked', 'flush', 'begin', 'abort', 'forget', 'undo', 'lastStepSize', 'replace', 'merge', 'track', 'trigger', 'note', 'notes', 'redo'],
-    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet', 'fixed', 'tip', 'insert', 'params', 'at', 'base', 'H', 'dialogs', 'stage', 'wants'],
+    Engine: ['initialState', 'turn', 'local', 'iterate', 'passage', 'unknown', 'lost', 'describeCost', 'schema', 'defaults', 'again', 'posed', 'returning', 'read', 'write', 'fit', 'put', 'reveal', 'retouch', 'tick', 'piece', 'openings', 'guessed', 'unknownTag', 'edgesOf', 'window', 'shut', 'curtain', 'panelList', 'steady', 'popups', 'script', 'scripts', 'ours', 'suspect'],
+    Store: ['readonly', 'tail', 'recover', 'locked', 'declare', 'effect', 'untracked', 'flush', 'begin', 'abort', 'forget', 'undo', 'lastStepSize', 'replace', 'merge', 'track', 'trigger', 'note', 'notes', 'redo'],
+    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet', 'fixed', 'tip', 'insert', 'params', 'at', 'base', 'H', 'dialogs', 'stage', 'wants', 'spot', 'host'],
   };
   const check = (Type, all, page) => {
     for (const name of inside[Type]) assert.ok(all.includes(name), `${Type}.${name} 已經不在了，可以從內部清單拿掉`);

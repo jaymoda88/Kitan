@@ -11,6 +11,8 @@
 - 整頁的版面是你寫的 HTML，玩到一半可以換；顏色和樣子用 CSS 改，不用寫程式。
 - 玩家的設定寫一行就有。介面有繁中、簡中、英文，每一句都能換。
 - 圖片、影片、SVG、表格直接寫在劇本裡，存檔讀檔都不會掉。
+- 商品、事件用 CSV、YAML、JSON 寫，裡面的文字也能當劇本。
+- 跨周目記憶、繼續遊戲、存檔碼、整包匯出都有。
 - 面板裡可以放任何 JS／CSS 套件，翻頁不會被清掉。
 - 整款遊戲可以打包成一個 HTML，雙擊就能玩。
 
@@ -25,7 +27,20 @@ npm run demo
 
 打開 <http://localhost:4173>，就是示範遊戲「雨港旅店」。
 
-另一個範例示範怎麼放第三方套件，第一次要先裝：
+同一個引擎，樣子可以完全不同：
+
+| 範例 | 看什麼 |
+|---|---|
+| `examples/phone-chat` | 手機聊天。整頁換成一支手機，訊息一則一則冒出來 |
+| `examples/market` | 買賣。貨物和事件都在試算表裡 |
+| `examples/duel` | 標題畫面與戰鬥。兩種版面來回換，二周目多一條路 |
+| `examples/letter` | 純文字小說。沒有 `game.js`，一行程式都不寫 |
+
+```bash
+node tools/cli.js dev examples/duel
+```
+
+還有一個示範怎麼放第三方套件，第一次要先裝：
 
 ```bash
 npm install --prefix examples/libs
@@ -39,7 +54,7 @@ node tools/cli.js new ../我的遊戲
 node tools/cli.js dev ../我的遊戲
 ```
 
-`new` 建出來的遊戲有標題、選單和背包側欄，全部是劇本，從那裡改起。存檔後網頁會自己更新，玩到一半的進度會留著。
+`new` 建出來的遊戲有標題、選單和背包側欄，全部是劇本，從那裡改起。想從上面的範例改起，加 `--from 聊天`（或 `商店`、`戰鬥`、`小說`）。存檔後網頁會自己更新，玩到一半的進度會留著。
 
 | 指令 | 用途 |
 |---|---|
@@ -53,13 +68,15 @@ node tools/cli.js dev ../我的遊戲
 
 ```
 我的遊戲/
-  story/*.mise     劇本。只有這個是必要的
+  story/*.mise     劇本，也收 .md。只有這個是必要的
+  data/            商品、敵人之類的表格：csv、yaml、json
   game.js          數值條、立繪、NPC、場景、玩家的設定
   layouts/*.html   整頁的版面，不寫就用內建的三欄
   assets/          圖片、影片和聲音
   vendor/          傳統的 .js / .css 套件，丟進來就會載入
   style.css        自己的樣式，一定蓋得過引擎
-  mise.json        遊戲名稱、介面語言：{ "title": "我的遊戲", "id": "my-game", "lang": "zh-Hant" }
+  shell.html       自己的網頁外殼和載入畫面，不寫就用內建的
+  mise.json        遊戲名稱、介面語言、圖示：{ "title": "我的遊戲", "id": "my-game", "lang": "zh-Hant" }
 ```
 
 ```

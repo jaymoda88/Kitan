@@ -1,0 +1,38 @@
+:root {
+  --m-bg: #fbfaf5; --m-raise: #f1eee2; --m-raise-2: #e6e1d0; --m-line: #1c1b18; --m-text: #1c1b18; --m-muted: #6d6857; --m-accent: #c4401c; --m-warn: #c4401c;
+  --m-prose: var(--m-ui);
+}
+.帳 { display: grid; grid-template: auto 1fr / minmax(260px, 1fr) minmax(420px, 1.7fr) minmax(200px, .8fr); height: 100dvh; }
+.帳 > header { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 28px; padding: 14px 24px; border-bottom: 3px double var(--m-line); }
+.帳 h1 { margin: 0; font-size: 26px; letter-spacing: .2em; }
+.帳 header p { margin: 0; }
+.帳 .錢 { margin-left: auto; font-size: 22px; color: var(--m-accent); }
+.帳 nav button { font: inherit; background: none; border: 1px solid var(--m-line); padding: 3px 12px; margin-left: 6px; cursor: pointer; }
+.帳 nav button:disabled { opacity: .3; }
+.帳 > main, .帳 > .貨架, .帳 > aside { overflow-y: auto; padding: 20px 24px; }
+.帳 > .貨架 { border-inline: 1px solid var(--m-line); }
+
+.m-log { font-size: 16px; line-height: 1.8; }
+.m-choice { border: 1px solid var(--m-line); border-radius: 0; background: none; }
+.m-choice:hover { background: var(--m-text); color: var(--m-bg); }
+
+.貨 { width: 100%; border-collapse: collapse; font-size: 15px; }
+.貨 th { text-align: left; font-weight: 400; font-size: 13px; color: var(--m-muted); border-bottom: 1px solid var(--m-line); padding: 6px 8px; }
+.貨 td { padding: 10px 8px; border-bottom: 1px solid var(--m-raise-2); vertical-align: top; }
+.貨 td:nth-child(n + 2):not(:last-child) { text-align: right; font-size: 17px; white-space: nowrap; }
+.貨 small { display: block; color: var(--m-muted); }
+.貨 td:last-child { white-space: nowrap; text-align: right; }
+.m-inline { font: inherit; font-size: 14px; color: var(--m-bg); background: var(--m-text); border: 0; padding: 3px 12px; cursor: pointer; }
+.m-inline:hover:not(:disabled) { background: var(--m-accent); }
+.m-inline:disabled { color: var(--m-muted); background: var(--m-raise-2); cursor: default; }
+.貨 .m-locked-why { display: none; }
+
+.收據 { font-family: ui-monospace, 'SF Mono', monospace; font-size: 13px; background: #fff; border: 1px dashed var(--m-muted); padding: 16px; }
+.收據 p { display: flex; justify-content: space-between; margin: 0 0 4px; }
+.收據 hr { border: 0; border-top: 1px dashed var(--m-muted); }
+
+@media (max-width: 1000px) {
+  .帳 { display: block; height: auto; }
+  .帳 > header { flex-wrap: wrap; gap: 6px 18px; }
+  .帳 > main, .帳 > .貨架, .帳 > aside { padding: 16px; }
+}

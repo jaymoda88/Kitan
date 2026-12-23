@@ -1,17 +1,23 @@
 import { build } from 'esbuild';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compile } from '../src/core/lang.js';
 import { bareNames, legacy } from '../src/core/legacy.js';
+import { decode, parseData, readDataFiles } from './data.js';
 
 export const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const MIME = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', gif: 'image/gif', svg: 'image/svg+xml',
-  mp3: 'audio/mpeg', ogg: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav', mp4: 'video/mp4', webm: 'video/webm',
+  ico: 'image/x-icon', bmp: 'image/bmp',
+  mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', wav: 'audio/wav',
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', mov: 'video/quicktime',
   json: 'application/json', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf',
+  vtt: 'text/vtt', srt: 'text/plain', txt: 'text/plain', md: 'text/plain', csv: 'text/csv', html: 'text/html', css: 'text/css', js: 'text/javascript',
+  glsl: 'text/plain', wasm: 'application/wasm', glb: 'model/gltf-binary', gltf: 'model/gltf+json', pdf: 'application/pdf', zip: 'application/zip',
 };
 export const mimeOf = (file) => MIME[path.extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream';
 
@@ -27,40 +33,61 @@ async function walk(dir, base = dir) {
   return found.sort();
 }
 
+const friendly = (text) => Object.assign(new Error(text), { friendly: true });
+
 export async function openProject(dir) {
   const root = path.resolve(dir);
   if (!existsSync(path.join(root, 'game.js')) && !(await storyFiles({ root })).length) {
-    throw Object.assign(new Error(`${root} 裡沒有劇本。放一個 .mise 檔進去就能玩，或用 mise new 開一個新遊戲。`), { friendly: true });
+    throw friendly(`${root} 裡沒有劇本。放一個 .mise 檔進去就能玩，或用 mise new 開一個新遊戲。`);
   }
   const configFile = path.join(root, 'mise.json');
-  const config = existsSync(configFile) ? JSON.parse(await readFile(configFile, 'utf8')) : {};
+  let config = {};
+  if (existsSync(configFile)) {
+    try {
+      config = parseData('mise.json', await readFile(configFile, 'utf8'));
+    } catch (error) {
+      throw friendly(`mise.json:${error.line}  ${error.message}`);
+    }
+  }
   return { root, config, title: config.title ?? path.basename(root) };
 }
 
-/** 劇本檔：story/ 底下全部，加上直接放在專案最外層的 .mise。file 是報錯時顯示的名字。 */
+/** story/ 底下的 .md：有 :: 段落的才是劇本，README.md 之類的筆記不算。 */
+async function isStory(full) {
+  return full.endsWith('.mise') || (full.endsWith('.md') && /^::\s*\S/m.test(await readFile(full, 'utf8')));
+}
+
+/** 劇本檔：story/ 底下的 .mise 和 .md，加上直接放在專案最外層的 .mise。file 是報錯時顯示的名字。 */
 export async function storyFiles({ root }) {
   const names = existsSync(root) ? await readdir(root, { withFileTypes: true }) : [];
   const outer = names.filter((entry) => entry.isFile() && entry.name.endsWith('.mise') && !entry.name.startsWith('.')).map(({ name }) => name).sort();
-  const inner = (await walk(path.join(root, 'story'))).filter((file) => file.endsWith('.mise'));
+  const all = await walk(path.join(root, 'story'));
+  const yes = await Promise.all(all.map((file) => isStory(path.join(root, 'story', file))));
+  const inner = all.filter((_, i) => yes[i]);
   return [
     ...outer.map((file) => ({ file: inner.includes(file) ? `./${file}` : file.normalize('NFC'), full: path.join(root, file) })),
     ...inner.map((file) => ({ file, full: path.join(root, 'story', file) })),
   ];
 }
 
+/** game.js 沒寫 id、title 時，用 mise.json 的。 */
+const fallback = ({ config }) => Object.fromEntries(['id', 'title'].filter((key) => config[key]).map((key) => [key, config[key]]));
+
 /** 沒有 game.js 時用的定義。 */
 const plainGame = ({ root, config, title }) => ({ id: config.id ?? path.basename(root), title });
 
 /** 編譯全部劇本。一次收齊所有錯誤，不必改一個跑一次。 */
 export async function readStory(project) {
-  const skipped = (await walk(path.join(project.root, 'story'))).filter((file) => !file.endsWith('.mise'));
-  const notes = skipped.length ? [`story/ 裡只讀 .mise 檔，這些沒有讀進來：${skipped.join('、')}`] : [];
+  const files = await storyFiles(project);
+  const used = new Set(files.map(({ full }) => full));
+  const skipped = (await walk(path.join(project.root, 'story'))).filter((file) => !used.has(path.join(project.root, 'story', file)));
+  const notes = skipped.length ? [`story/ 裡只讀 .mise，和有 :: 段落的 .md，這些沒有讀進來：${skipped.join('、')}`] : [];
   const errors = [];
   const compiled = [];
   const seen = new Map();
   /** 編譯沒過的檔案裡，裸寫的 $名稱。 */
   const bare = [];
-  for (const { file, full } of await storyFiles(project)) {
+  for (const { file, full } of files) {
     const source = await readFile(full, 'utf8');
     const old = legacy(source);
     const flagged = new Set();
@@ -95,9 +122,15 @@ export async function readLayouts({ root }) {
   return { layouts: Object.fromEntries(entries), notes: skipped.length ? [`layouts/ 裡只讀 .html 檔，這些沒有讀進來：${skipped.join('、')}`] : [] };
 }
 
+/** 讀 data/：{ data, errors, notes }，見 data.js。 */
+export async function readData({ root, config }) {
+  const dir = path.join(root, 'data');
+  return readDataFiles(dir, await walk(dir), config.lang);
+}
+
 /** 作者自己寫的 JavaScript，全部接在一起。檢查名稱有沒有在程式裡用到時用。 */
 export async function readScripts({ root }) {
-  const outside = /^(?:node_modules|dist|assets|vendor|story)$/;
+  const outside = /^(?:node_modules|dist|assets|vendor|story|data)$/;
   const parts = [];
   for (const entry of await readdir(root, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || outside.test(entry.name)) continue;
@@ -126,10 +159,14 @@ async function assetModule(project, inline) {
   return `export default {${entries.join(',\n')}};`;
 }
 
+/** import 進來是一段文字。 */
+const TEXT_FILES = ['.html', '.md', '.txt', '.vtt', '.srt', '.glsl', '.vert', '.frag', '.wgsl', '.csv', '.tsv', '.yaml', '.yml'];
+/** import 進來是網址。圖片和字型在 CSS 裡也會用到，另外列。 */
+const MEDIA_FILES = /\.(?:mp3|ogg|oga|opus|m4a|aac|flac|wav|mp4|m4v|webm|ogv|mov|wasm|glb)$/i;
 const DATA_FILES = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.woff', '.woff2', '.ttf', '.otf', '.eot'];
 
 /** 打包設定：npm 套件直接 import；套件的 CSS 一律關進 vendor 圖層。 */
-function plugin(project, { story, layouts = {}, inline, dev, start = null, entry }) {
+function plugin(project, { story, layouts = {}, data = {}, inline, dev, start = null, entry }) {
   const { root } = project;
   return {
     name: 'mise',
@@ -143,15 +180,26 @@ function plugin(project, { story, layouts = {}, inline, dev, start = null, entry
           ...css.map((file) => `import ${JSON.stringify(`mise:layer:${path.join(root, 'vendor', file)}`)};`),
           `import game from ${JSON.stringify(existsSync(path.join(root, 'game.js')) ? path.join(root, 'game.js') : 'mise:game')};`,
           existsSync(path.join(root, 'style.css')) ? `import ${JSON.stringify(path.join(root, 'style.css'))};` : '',
-          "import story from 'mise:story'; import assets from 'mise:assets'; import layouts from 'mise:layouts';",
+          "import story from 'mise:story'; import assets from 'mise:assets'; import layouts from 'mise:layouts'; import data from 'mise:data';",
           "import { boot } from 'mise-engine';",
-          `boot(game, ${`{ story, assets, layouts, dev: ${dev}${project.config.lang ? `, lang: ${JSON.stringify(project.config.lang)}` : ''}${start ? `, start: ${JSON.stringify(start)}` : ''} }`});`,
+          `boot({ ...${JSON.stringify(fallback(project))}, ...game }, ${`{ story, assets, layouts, data, dev: ${dev}${project.config.lang ? `, lang: ${JSON.stringify(project.config.lang)}` : ''}${start ? `, start: ${JSON.stringify(start)}` : ''} }`});`,
         ];
         return { contents: entry ?? lines.join('\n'), resolveDir: root };
       });
       b.onLoad({ filter: /^mise:game$/, namespace: 'mise' }, () => ({ contents: `export default ${JSON.stringify(plainGame(project))}` }));
       b.onLoad({ filter: /^mise:story$/, namespace: 'mise' }, () => ({ contents: story.code }));
       b.onLoad({ filter: /^mise:layouts$/, namespace: 'mise' }, () => ({ contents: `export default ${JSON.stringify(layouts)}` }));
+      b.onLoad({ filter: /^mise:data$/, namespace: 'mise' }, () => ({ contents: JSON.stringify(data), loader: 'json' }));
+      // 表格和 YAML 直接轉成資料。想要原本的字就寫 import x from './a.csv' with { type: 'text' }
+      b.onLoad({ filter: /\.(?:csv|tsv|ya?ml)$/i }, async ({ path: file, with: how }) => {
+        if (how?.type === 'text') return undefined;
+        try {
+          return { contents: JSON.stringify(parseData(file, decode(await readFile(file), project.config.lang).text)), loader: 'json' };
+        } catch (error) {
+          return { errors: [{ text: error.message, location: { file: path.relative(root, file), line: error.line ?? 1 } }] };
+        }
+      });
+      b.onLoad({ filter: MEDIA_FILES }, async ({ path: file }) => ({ contents: `export default ${JSON.stringify(`data:${mimeOf(file)};base64,${(await readFile(file)).toString('base64')}`)}` }));
       b.onLoad({ filter: /^mise:assets$/, namespace: 'mise' }, async () => ({ contents: await assetModule(project, inline) }));
 
       // node_modules 裡的 CSS 換成 @import … layer(vendor)，連它自己 import 的檔案也一起包進去。
@@ -170,10 +218,38 @@ function plugin(project, { story, layouts = {}, inline, dev, start = null, entry
   };
 }
 
+const textLoaders = Object.fromEntries(TEXT_FILES.map((ext) => [ext, 'text']));
+
+/**
+ * mise.json 的 plugins：esbuild 的外掛，讓遊戲能 import .scss、.vue 之類的檔案。
+ * 每一項是套件名稱或檔案路徑；要給設定就寫成 ["名稱", { 設定 }]。
+ */
+async function ownPlugins({ root, config }) {
+  const list = config.plugins ?? [];
+  if (!Array.isArray(list)) throw friendly('mise.json 的 plugins 要寫成清單，例如 "plugins": ["esbuild-sass-plugin"]。');
+  const from = createRequire(path.join(root, 'mise.json'));
+  return Promise.all(list.map(async (item) => {
+    const [name, options] = [item].flat();
+    let file;
+    try {
+      file = from.resolve(name);
+    } catch {
+      throw friendly(`mise.json 的 plugins：找不到「${name}」。${/^\.{0,2}\//.test(name) ? '路徑從遊戲的資料夾算起。' : '是不是還沒在遊戲的資料夾裡 npm install？'}`);
+    }
+    const module = await import(pathToFileURL(file).href);
+    const own = module.default?.default ?? module.default;
+    const make = [own, ...Object.values(module)].find((one) => typeof one === 'function' || typeof one?.setup === 'function');
+    const made = typeof make === 'function' ? make(options) : make;
+    if (typeof made?.setup !== 'function') throw friendly(`mise.json 的 plugins：「${name}」不是 esbuild 的外掛。`);
+    return made;
+  }));
+}
+
 /** start 是 { passage, run }：開發時直接從那一段開始，見 src/index.js 的 boot()。 */
 export async function bundle(project, { inline = true, dev = false, minify = !dev, start = null } = {}) {
   const story = await readStory(project);
-  if (story.errors.length) throw Object.assign(new Error(story.errors.join('\n')), { friendly: true });
+  const { data, errors: wrong, notes: about } = await readData(project);
+  if (story.errors.length || wrong.length) throw friendly([...story.errors, ...wrong].join('\n'));
   const { layouts, notes } = await readLayouts(project);
   const result = await build({
     entryPoints: ['mise:entry'],
@@ -187,9 +263,9 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
     keepNames: false,
     sourcemap: dev ? 'inline' : false,
     logLevel: 'silent',
-    loader: Object.fromEntries(DATA_FILES.map((ext) => [ext, 'dataurl'])),
+    loader: { ...Object.fromEntries(DATA_FILES.map((ext) => [ext, 'dataurl'])), ...textLoaders },
     define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', global: 'globalThis' },
-    plugins: [plugin(project, { story, layouts, inline, dev, start })],
+    plugins: [plugin(project, { story, layouts, data, inline, dev, start }), ...(await ownPlugins(project))],
   }).catch((error) => {
     const text = (error.errors ?? []).map((e) => `${e.location ? `${e.location.file}:${e.location.line}  ` : ''}${e.text}`).join('\n');
     throw Object.assign(new Error(text || error.message), { friendly: true });
@@ -197,7 +273,7 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
   const pick = (ext) => result.outputFiles.find((file) => file.path.endsWith(ext))?.text ?? '';
   const classic = (await walk(path.join(project.root, 'vendor'))).filter((file) => file.endsWith('.js'));
   const vendor = await Promise.all(classic.map(async (file) => ({ file, code: await readFile(path.join(project.root, 'vendor', file), 'utf8') })));
-  return { js: pick('.js'), css: pick('.css'), vendor, notes: [...story.notes, ...notes] };
+  return { js: pick('.js'), css: pick('.css'), vendor, notes: [...story.notes, ...about, ...notes], ...(await readShell(project, inline)) };
 }
 
 /** 內嵌腳本時，字串裡的 </script 與 <!-- 會讓瀏覽器提早結束標籤。 */
@@ -205,14 +281,57 @@ export const safeScript = (code) => code.replace(/<\/(script)/gi, '<\\/$1').repl
 const safeStyle = (code) => code.replace(/<\/(style)/gi, '<\\/$1');
 const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-export function toHtml(project, { js, css, vendor }, extra = '') {
+/** 外殼要用的：自己寫的 shell.html，還有 mise.json 的 icon、description。 */
+async function readShell(project, inline) {
+  const { root, config } = project;
+  const file = path.join(root, 'shell.html');
+  const url = async (name) => {
+    const full = path.join(root, 'assets', name);
+    if (!existsSync(full)) return null;
+    return inline ? `data:${mimeOf(name)};base64,${(await readFile(full)).toString('base64')}` : `assets/${name.split('/').map(encodeURIComponent).join('/')}`;
+  };
+  const icon = config.icon ? await url(config.icon.replace(/^assets\//, '')) : null;
+  if (config.icon && !icon) throw friendly(`mise.json 的 icon：assets/ 裡沒有「${config.icon}」。`);
+  if (!existsSync(file)) return { icon, shell: null };
+  let shell = await readFile(file, 'utf8');
+  const lineOf = (at) => shell.slice(0, at).split('\n').length;
+  for (const tag of ['</head>', '</body>']) if (!shell.toLowerCase().includes(tag)) throw friendly(`shell.html 裡沒有 ${tag}。它要是一個完整的網頁。`);
+  if (!/\sid\s*=\s*["']?mise["'\s>]/.test(shell)) throw friendly('shell.html 裡要有 <div id="mise"></div>，遊戲會放在那裡。裡面可以先放載入時的畫面。');
+  // 指到 assets/ 的檔案：打包成單一檔案時要一起塞進去
+  for (const [whole, before, name] of shell.matchAll(/(\s(?:href|src|poster)\s*=\s*["'])assets\/([^"'?#]+)/g)) {
+    const found = await url(decodeURIComponent(name));
+    if (!found) throw friendly(`shell.html:${lineOf(shell.indexOf(whole))}  assets/ 裡沒有「${name}」。`);
+    shell = shell.replace(whole, () => before + found);
+  }
+  return { icon, shell };
+}
+
+/** 在 tag 前面插入：</head> 是第一個，</body> 是最後一個。 */
+const before = (html, tag, text) => {
+  const all = html.toLowerCase();
+  const at = tag === '</head>' ? all.indexOf(tag) : all.lastIndexOf(tag);
+  return `${html.slice(0, at)}${text}\n${html.slice(at)}`;
+};
+
+export function toHtml(project, { js, css, vendor, shell = null, icon = null }, extra = '') {
   const scripts = vendor.map(({ file, code }) => `<script data-vendor="${escape(file)}">${safeScript(code)}</script>`).join('\n');
+  const { description } = project.config;
+  if (shell) {
+    const head = [
+      icon && !/<link[^>]+rel=["']?[^"'>]*icon/i.test(shell) ? `<link rel="icon" href="${icon}">` : '',
+      description && !/<meta[^>]+name=["']?description/i.test(shell) ? `<meta name="description" content="${escape(description)}">` : '',
+      /<meta[^>]+charset/i.test(shell) ? '' : '<meta charset="utf-8">',
+      `<style data-mise>${safeStyle(css)}</style>`,
+    ].filter(Boolean).join('\n');
+    const filled = shell.replaceAll('{{title}}', () => escape(project.title));
+    return before(before(filled, '</body>', `${scripts}\n<script>${safeScript(js)}</script>${extra}`), '</head>', head);
+  }
   return `<!doctype html>
 <html lang="${escape(project.config.lang ?? 'zh-Hant')}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(project.title)}</title>
+<title>${escape(project.title)}</title>${icon ? `\n<link rel="icon" href="${icon}">` : ''}${description ? `\n<meta name="description" content="${escape(description)}">` : ''}
 <style data-mise>${safeStyle(css)}</style>
 </head>
 <body>
@@ -234,10 +353,10 @@ export async function loadDefinition(project) {
     format: 'esm',
     platform: 'node',
     logLevel: 'silent',
-    loader: { ...Object.fromEntries(DATA_FILES.map((ext) => [ext, 'empty'])), '.css': 'empty' },
-    plugins: [plugin(project, { story: { code: 'export default []' }, inline: false, dev: false })],
+    loader: { ...Object.fromEntries(DATA_FILES.map((ext) => [ext, 'empty'])), ...textLoaders, '.css': 'empty' },
+    plugins: [plugin(project, { story: { code: 'export default []' }, inline: false, dev: false }), ...(await ownPlugins(project))],
   });
   const code = result.outputFiles.find((file) => file.path.endsWith('.js')).contents;
   const module = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-  return module.default;
+  return { ...fallback(project), ...module.default };
 }

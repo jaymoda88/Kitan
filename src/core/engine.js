@@ -1,13 +1,14 @@
 import { Store, nearest, stat, isStat, toRaw } from './store.js';
-import { Output, WINDOW, deeper, dialogOf, escapeHtml, openReveal, placeKey, visibleText, windowOf } from './output.js';
+import { Output, TEXT, WINDOW, brief, deeper, dialogOf, escapeHtml, openReveal, placeKey, visibleText, whereIs, windowOf } from './output.js';
 import { dice, hash, step } from './random.js';
 import { DAY, PHASES, duration, parseTime, readClock } from './clock.js';
 import { startValues } from './expr.js';
-import { compileNow } from './lang.js';
+import { compileNow, compileText } from './lang.js';
 import { boardOf, isOpening, isWidget, tagged } from './parse.js';
 import { builtins } from './builtins.js';
 import { BUILTIN_DIALOGS, BUILTIN_PANELS, readLayout } from './layout.js';
 import { Settings, settingRule } from './settings.js';
+import { Memory } from './memory.js';
 import { translator } from './text.js';
 
 /** 引擎自己用的狀態，一律以底線開頭，跟著存檔走。 */
@@ -32,6 +33,7 @@ const INTERNAL = {
   _layout: null, // 用哪一個版面；null 是 default
   _theme: null, // 用哪一組顏色；null 是 game.js 的 theme
   _audio: {}, // 持續播放的聲音
+  _foreign: null, // 讀過別人給的存檔：'risky' 表示裡面有看起來像劇本的文字，見 script()
   _rest: {}, // 整數數值隨時間變化時，還沒滿 1 的零頭
 };
 
@@ -94,6 +96,8 @@ export class Engine {
     /** 選單以外的操作（例如面板按鈕），給 mise check 的亂走測試用。 */
     this.probes = new Map();
     this.migrations = new Map();
+    /** 資料表，來自 data/ 或定義裡的 data。 */
+    this.data = {};
     this.schema = {};
     this.defaults = structuredClone(INTERNAL);
     this.fn = {};
@@ -119,6 +123,10 @@ export class Engine {
       if (typeof value === 'number') this.deltas.set(id, { rule, change: (this.deltas.get(id)?.change ?? 0) + value - (old ?? 0) });
     };
     this.S = this.store.state;
+    /** 跨周目記憶：劇本用 @remember 寫、recall() 讀。 */
+    this.memory = new Memory(this.store);
+    /** 劇本裡的 data：唯讀，名稱打錯會說。 */
+    this.data = shelf(this.data, (name) => this.unknown('資料', `data.${name}`, Object.keys(this.data).map((one) => `data.${one}`)));
     /** 介面上的字：E.t('存檔')。 */
     this.t = translator(words, this.config.strings);
     this.settings = new Settings(new Map([...this.#options].map(([id, def]) => [id, settingRule(id, def)])), {
@@ -135,6 +143,8 @@ export class Engine {
 
   #hooks;
   #options;
+  #scripts = new Map(); // 當劇本印過的文字 → 編好的段落
+  #ours = null;
 
   // ---- 註冊 -------------------------------------------------------------
 
@@ -182,6 +192,11 @@ export class Engine {
     }
     if (part.actor) this.actors.set('hero', sized('actors', 'hero', { id: 'hero', ...part.actor }));
     Object.assign(this.fn, part.helpers);
+    for (const [name, value] of Object.entries(part.data ?? {})) {
+      const old = this.data[name];
+      if (value === false) delete this.data[name];
+      else this.data[name] = typeof value === 'function' ? value(old) : merged(old, value);
+    }
     for (const [version, migrate] of Object.entries(part.migrations ?? {})) this.migrations.set(Number(version), migrate);
     for (const [name, listener] of Object.entries(part.on ?? {})) this.on(name, listener);
     for (const passage of storyOf(part.story)) {
@@ -278,6 +293,7 @@ export class Engine {
     this.posed = false;
     this.again = false;
     this.store.begin();
+    this.memory.begin();
     const o = new Output(this);
     const S = this.S;
     this.popups = [];
@@ -305,6 +321,7 @@ export class Engine {
       if (this.again && input.type === 'start') throw new Error('開場段落一進來就 @restart，會永遠重來。');
     } catch (error) {
       this.store.abort();
+      this.memory.abort();
       this.deltas.clear();
       const report = { error, where: error.where ?? o.where(), input };
       this.emit('error', report);
@@ -313,6 +330,7 @@ export class Engine {
     } finally {
       this.busy = false;
     }
+    this.memory.commit();
     if (input.type === 'timer' && S._passage === input.from) this.store.merge();
     this.store.note({ turn: S._turn, type: input.type, label: input.label ?? input.name ?? null, passage: S._passage });
     this.emit('turn:done', { input });
@@ -507,10 +525,10 @@ export class Engine {
 
   /**
    * 把一段當成面板算一次：現在該顯示什麼、有哪些選項。只讀狀態，所以隨時能重算。
-   * given 是段落的名稱，或 { name, args, named }；也可以直接給編譯好的段落（piece）。
+   * given 是段落的名稱，或 { name, args, named }；也可以給一段文字（text），或編譯好的段落（piece）。
    */
   view(given) {
-    const { name, piece = this.piece(name), args = [], named = {} } = typeof given === 'string' ? { name: given } : given;
+    const { name, text, piece = text === undefined ? this.piece(name) : this.script(text), args = [], named = {} } = typeof given === 'string' ? { name: given } : given;
     if (!piece) throw new Error(this.unknown('段落', name, this.#shelves().flatMap((map) => [...map.keys()])));
     const H = this.steady(piece.name);
     const T = {};
@@ -527,9 +545,8 @@ export class Engine {
       }
       const html = o.finish();
       const items = this.#collect(new Menu(this, H, T), (m) => {
-        m.passage = piece;
         m.mark = T['?id'] ?? '';
-        piece.menu(this, this.S, T, H, m);
+        m.list(piece, T);
       });
       for (const item of items) if (item.place) item.placed = html.includes(`data-hole="${escapeHtml(item.place)}"`);
       return { html, items, T, wants: o.wants };
@@ -716,10 +733,9 @@ export class Engine {
     if (stage && !dialog) return [];
     return this.#collect(new Menu(this, this.steady(stage ?? S._passage)), (m) => {
       if (dialog) {
-        m.passage = this.piece(dialog.name);
         m.path = [stage];
         m.mark = this.local([stage])['?id'] ?? '';
-        m.passage.menu(this, S, this.local([stage]), m.H, m);
+        m.list(this.piece(dialog.name), this.local([stage]));
         return;
       }
       const edge = (kind) => {
@@ -740,7 +756,7 @@ export class Engine {
       try {
         run(m);
       } catch (error) {
-        error.where ??= `${m.passage?.file}:${m.line}（${m.passage?.name}）`;
+        error.where ??= whereIs(m.passage, m.line);
         throw error;
       }
       return m.items;
@@ -932,6 +948,11 @@ export class Engine {
       clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
       copy: (value) => structuredClone(toRaw(value)),
       num: (value, digits = 0) => Number(value).toFixed(digits),
+      get data() {
+        return engine.data;
+      },
+      recall: (name, fallback) => engine.memory.get(name, fallback),
+      lookup: (table, value, column) => lookup(table, value, column, engine),
       fn: engine.fn,
     };
   }
@@ -969,7 +990,64 @@ export class Engine {
   /** 段落、元件都算，找不到回傳 undefined。 */
   piece(name) {
     for (const map of this.#shelves()) if (map.has(name)) return map.get(name);
-    return undefined;
+    return name?.startsWith?.(TEXT) ? this.script(name.slice(TEXT.length), null) : undefined;
+  }
+
+  /**
+   * 把一段文字當成段落的內容編譯。編過的會記著。
+   * 這等於執行文字裡的程式，所以讀過別人給的存檔之後，只認得遊戲自己的文字，其他照原樣印。
+   * where 是誰要印的；null 表示名稱是從存檔裡找回來的（選項、計時、即時區塊），查得更嚴。
+   */
+  script(source, where = '') {
+    const text = String(source);
+    const known = this.#scripts.get(text);
+    const { _foreign } = this.S;
+    if (_foreign && !this.ours(text) && (where === null ? !known : _foreign === 'risky' && CODE.test(text))) return plainText(text);
+    if (known) return known;
+    let piece;
+    try {
+      piece = compileText(text, TEXT + text, textId(text));
+    } catch (error) {
+      if (error.name !== 'CompileError') throw error;
+      throw new Error(`要當劇本印的文字「${brief(text)}」第 ${error.line} 行看不懂：${error.reason}`);
+    }
+    piece.id = textId(text);
+    if (this.#scripts.size >= SCRIPT_LIMIT) this.#scripts.delete(this.#scripts.keys().next().value);
+    this.#scripts.set(text, piece);
+    return piece;
+  }
+
+  /** 當劇本印過哪些文字，給檢查工具看。 */
+  get scripts() {
+    return [...this.#scripts.keys()];
+  }
+
+  /** 這段文字是不是遊戲自己附的：資料表、狀態的起始值、NPC 的資料。 */
+  ours(text) {
+    if (!this.#ours) {
+      this.#ours = new Set();
+      const seen = new Set();
+      const collect = (value) => {
+        if (typeof value === 'string') this.#ours.add(value);
+        else if (value !== null && typeof value === 'object' && !seen.has(value)) {
+          seen.add(value);
+          Object.values(value).forEach(collect);
+        }
+      };
+      [{ ...this.data }, this.defaults, [...this.npcs.values()]].forEach(collect);
+    }
+    return this.#ours.has(text);
+  }
+
+  /** 別人給的存檔裡，有沒有看起來像劇本、又不是遊戲附的文字。文字紀錄和名稱另外查，不算在內。 */
+  suspect(state) {
+    const odd = (value) => {
+      if (typeof value === 'string') return CODE.test(value) && !this.ours(value);
+      if (value === null || typeof value !== 'object') return false;
+      return Object.entries(value).some(([key, one]) => key !== '?of' && (odd(one) || (!/^[?@]/.test(key) && !Array.isArray(value) && odd(key))));
+    };
+    const { _log, _dialogs, _timers, _once, _visits, _seen, _passage, _previous, _return, ...rest } = state;
+    return odd(rest) ? 'risky' : 'clean';
   }
 
   /** 遊戲的名字。title 可以是函式，跟著劇情變。 */
@@ -1032,12 +1110,19 @@ class Menu {
     this.insert(this.E.passage(name), key);
   }
 
+  /** 列出一段的選項，加上程式直接用 o.mise() 印出來的文字裡的。 */
+  list(piece, scope) {
+    const { E } = this;
+    this.passage = piece;
+    piece.menu(E, E.S, scope, this.H, this);
+    for (const id of Object.keys(scope)) if (id.startsWith(TEXT)) this.insert(E.piece(scope[id]['?of']), id);
+  }
+
   insert(piece, key) {
     const { passage, path } = this;
-    this.passage = piece;
     if (key) this.path = [...path, key];
     deeper(this, piece.name);
-    piece.menu(this.E, this.E.S, this.scope, this.H, this);
+    this.list(piece, this.scope);
     this.depth--;
     this.path = path;
     this.passage = passage;
@@ -1049,6 +1134,7 @@ class Menu {
     for (const [id, own] of Object.entries(scope)) {
       if (!keys.some((key) => id === key || id.startsWith(`${key}:`))) continue;
       if (this.E.widgets.has(own['?of'])) this.call(own['?of'], id);
+      else if (own['?of']?.startsWith(TEXT)) this.insert(this.E.piece(own['?of']), id);
       else this.include(own['?of'], id);
     }
   }
@@ -1065,15 +1151,15 @@ class Menu {
     const widget = E.widgets.get(name);
     if (!widget || E.blocks.has(name) || (E.directives.has(name) && !content)) {
       if (content && (live || scope[`?${key}`])) content();
+      this.printed(key);
       return;
     }
     if (!(key in scope)) return;
     this.frames.push({ content, passage, path, mark });
     this.path = [...path, key];
-    this.passage = widget;
     this.mark = mark + scope[key]['?id'];
     deeper(this, name);
-    widget.menu(E, E.S, scope[key], this.H, this);
+    this.list(widget, scope[key]);
     this.depth--;
     this.frames.pop();
     Object.assign(this, { passage, path, mark });
@@ -1148,6 +1234,58 @@ class Menu {
       },
     });
   }
+}
+
+/** 有這些字的文字可能會執行東西。 */
+const CODE = /[{}<>@[\]()`=\\]/;
+/** 編過的文字最多記幾段。 */
+const SCRIPT_LIMIT = 2000;
+/** 選項代號用的短名字。原文一樣就一樣，所以改版後一次性選項還認得。 */
+const textId = (text) => `文${(hash(text) >>> 0).toString(36)}`;
+
+/** 不能當劇本的文字：原樣印，沒有選項。 */
+const plainText = (text) => ({
+  name: TEXT + text, id: textId(text), tags: [], file: null, line: 1, lives: [],
+  body: (E, S, T, H, o) => o.w(`<p>${escapeHtml(text)}</p>`),
+  menu() {},
+});
+
+const isTable = (value) => value !== null && typeof value === 'object' && (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype);
+
+/** 同名的資料：對照表只換寫到的那幾項，清單和其他的整個換掉。 */
+const merged = (old, value) => (isTable(old) && isTable(value) && !Array.isArray(old) && !Array.isArray(value) ? { ...old, ...value } : value);
+
+/** 資料表不能改：改了不會進存檔，下次開就不見了。要改的先放進狀態，那時會自動抄一份。 */
+function freeze(value) {
+  if (!isTable(value) || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const one of Object.values(value)) freeze(one);
+  return value;
+}
+
+function shelf(data, lost) {
+  return new Proxy(freeze(data), {
+    get(target, key) {
+      if (typeof key === 'string' && !Object.hasOwn(target, key) && !['toJSON', 'then', 'constructor', 'valueOf', 'toString', 'hasOwnProperty'].includes(key)) throw new Error(lost(key));
+      return target[key];
+    },
+  });
+}
+
+/** 在表裡找一列。column 不寫就用第一欄。 */
+function lookup(table, value, column, engine) {
+  if (table === null || typeof table !== 'object') throw new Error('lookup() 的第一個要是資料表，例如 lookup(data.商品, \'繩子\')。');
+  const isList = Array.isArray(table);
+  if (!isList && column === undefined) {
+    if (Object.hasOwn(table, value)) return table[value];
+    throw new Error(engine.unknown('項目', value, Object.keys(table)));
+  }
+  const rows = isList ? table : Object.values(table);
+  column ??= Object.keys(rows[0] ?? {})[0];
+  if (rows.length && !rows.some((row) => row && Object.hasOwn(row, column))) throw new Error(engine.unknown('欄位', column, Object.keys(rows[0] ?? {})));
+  const found = rows.find((row) => Object.is(row?.[column], value));
+  if (found === undefined) throw new Error(`「${column}」這一欄${engine.unknown('', value, rows.map((row) => String(row?.[column])))}`);
+  return found;
 }
 
 /** 給視窗的參數要抄一份：同一個物件不能同時放在狀態的兩個地方。 */

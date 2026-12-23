@@ -2,7 +2,7 @@
 
 ## 第三方套件
 
-**npm 套件**：在遊戲資料夾 `npm install`，然後在 `game.js` 直接 `import`。CSS 也可以 `import`。
+**npm 套件**：在遊戲資料夾 `npm install`，然後在 `game.js` 直接 `import`。CSS 也可以 `import`，其他能 `import` 的檔案見 [game.js](game.md#檔案)。
 
 **傳統的 script**：把 `.js` 和 `.css` 丟進 `vendor/`，會依檔名順序先載入，掛在 `window` 上。jQuery 和它的外掛可以這樣用。
 
@@ -102,7 +102,8 @@ export const boxes = {
 
 | 檔案 | 效果 |
 |---|---|
-| `.mise` | 新增段落，或蓋掉同名段落 |
+| `.mise` `.md` | 新增段落，或蓋掉同名段落 |
+| `data/….json` | 換掉或加上[資料表](story.md#資料表)。`data/商店/魚.json` 就是 `data.商店.魚` |
 | `.js` | `Mise.mod({ … })`，內容和外掛相同。要換版面就寫 `layouts: { default: '<main>…</main>' }` |
 | 圖片、聲音 | 路徑和原本相同就直接取代，做美化包不用寫程式 |
 

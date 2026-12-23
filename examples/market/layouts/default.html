@@ -1,0 +1,15 @@
+<div class="帳">
+  <header>
+    <h1 data-bind="@title"></h1>
+    <p>第 <b data-bind="天"></b> 天／共 6 天</p>
+    <p><b data-bind="地點"></b>　<span data-bind="天氣"></span></p>
+    <p class="錢"><b data-bind="錢"></b> 元</p>
+    <nav><button data-action="back">反悔</button><button data-action="saves">存檔</button></nav>
+  </header>
+  <main>
+    <div data-panel="log"></div>
+    <div data-panel="choices"></div>
+  </main>
+  <section class="貨架" data-passage="貨架"></section>
+  <aside data-passage="籃子"></aside>
+</div>

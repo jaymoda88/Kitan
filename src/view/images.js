@@ -51,19 +51,35 @@ export class Images {
   /** 已載入就回傳圖片，否則開始載入並回傳 null；載完會通知重畫。 */
   get(path) {
     if (!path) return null;
+    const entry = this.#entry(path);
+    return entry.ready ? entry.image : null;
+  }
+
+  /** 等到圖片載好。載不到會丟錯誤。 */
+  load(path) {
+    return this.#entry(path).loaded;
+  }
+
+  #entry(path) {
     let entry = this.#loaded.get(path);
-    if (!entry) {
-      const image = new Image();
-      entry = { image, ready: false };
-      this.#loaded.set(path, entry);
+    if (entry) return entry;
+    const image = new Image();
+    entry = { image, ready: false, loaded: null };
+    this.#loaded.set(path, entry);
+    entry.loaded = new Promise((resolve, reject) => {
       image.onload = () => {
         entry.ready = true;
+        resolve(image);
         for (const listener of this.#listeners) listener();
       };
-      image.onerror = () => this.E.warn(`圖片載入失敗：${path}`);
-      image.src = this.url(path);
-    }
-    return entry.ready ? entry.image : null;
+      image.onerror = () => {
+        this.E.warn(`圖片載入失敗：${path}`);
+        reject(new Error(path));
+      };
+    });
+    entry.loaded.catch(() => {}); // 沒有人在等的時候，不要變成沒接住的錯誤
+    image.src = this.url(path);
+    return entry;
   }
 
   /** 染色（正片疊底，保留明暗）與遮罩。結果會快取。 */

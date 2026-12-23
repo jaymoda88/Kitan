@@ -24,6 +24,8 @@ export interface State {
   readonly _layout: string | null;
   readonly _theme: string | null;
   /** 開著的視窗，最後一個在最上面。用程式畫的不算 */
+  /** 匯入來的進度：clean 是沒有可疑的文字，risky 是有像程式的字。不是匯入的就是 null */
+  readonly _foreign: 'clean' | 'risky' | null;
   readonly _dialogs: { key: string; name: string; title: string | null }[];
 }
 
@@ -234,7 +236,7 @@ export interface Api {
   /** 角落的小訊息 */
   notify(text: string, isError?: boolean, detail?: string): void;
   /** 把一段劇本畫在 el 裡，跟著數值更新，裡面的按鈕也能按。第三個是給它的參數 */
-  passage(el: HTMLElement | ShadowRoot, name: string, params?: { args?: any[]; [name: string]: any }): void;
+  passage(el: HTMLElement | ShadowRoot, name: string | { text: string }, params?: { args?: any[]; [name: string]: any }): void;
   /** 開視窗。給段落或視窗的名稱，跟 @dialog 一樣 */
   dialog(name: string, look?: WindowLook): boolean;
   /** 當場畫一個視窗。回傳關掉它的函式 */
@@ -256,6 +258,8 @@ export interface Images {
   /** 已載入就回傳圖片，否則開始載入並回傳 null */
   get(path: string): HTMLImageElement | null;
   url(path: string): string;
+  /** 等到載好；載不到會丟出錯誤 */
+  load(path: string): Promise<any>;
   /** 染色、裁切過的圖 */
   styled(path: string, look?: { tint?: string; mask?: string }): CanvasImageSource | null;
   resolve(source: string | string[], vars?: Record<string, any>, label?: string): string | null;
@@ -393,7 +397,20 @@ export interface Definition {
   /** 玩家的設定。同名的改內建的，false 拿掉 */
   settings?: Record<string, Setting | false>;
   /** 存檔畫面有幾格、自動存檔留幾份 */
-  saves?: { slots?: number; autos?: number };
+  saves?: {
+    slots?: number;
+    autos?: number;
+    /** 現在准不准存：true，或不准的原因 */
+    allow?(S: State, E: Engine): boolean | string;
+    /** 寫在存檔格上的說明 */
+    note?(S: State, E: Engine): any;
+    /** 關掉再打開時：ask 先問，auto 直接接最近的存檔，false 連重新整理也從頭 */
+    resume?: 'ask' | 'auto' | false;
+  };
+  /** 開場前先載好的素材：true 是全部的圖；清單可以用 *；函式可以等別的東西 */
+  preload?: boolean | string | string[] | ((E: Engine) => any);
+  /** 劇本裡的 data。平常放 data/ 就好。函式會收到舊的，false 是拿掉 */
+  data?: Record<string, any>;
 
   stats?: Record<string, Stat>;
   shape?: Shape;
@@ -491,6 +508,12 @@ export interface Helpers {
   tags(...passages: string[]): string[];
   /** 玩家的設定 */
   setting(name: string): any;
+  /** data/ 裡的資料表，唯讀 */
+  readonly data: Record<string, any>;
+  /** 找出第一欄是 value 的那一列，或那一列的某一欄。找不到會丟出錯誤 */
+  lookup(table: any, value: any, column?: string): any;
+  /** 跨周目記憶 */
+  recall(name: string, fallback?: any): any;
   readonly clock: Clock;
   npc(id: string): Whereabouts | null;
   present(): Whereabouts[];
@@ -539,6 +562,12 @@ export interface Output {
   call(name: string, args: any[], named?: Record<string, any>): void;
   /** 印出 {#名稱}：外掛的句中標記，或劇本元件 */
   tag(name: string, args?: any[], named?: Record<string, any>): void;
+  /** 把一段文字當成劇本印出來。不要給玩家打的字 */
+  mise(text: any): void;
+  /** 記住一件事，下一輪也記得 */
+  remember(name: string, value: any): void;
+  /** 忘掉；不給名稱是全部 */
+  forget(name?: string | null): void;
   readonly passage: Passage;
   /** 正要去的段落；沒有要換段落就是 null */
   readonly dest: string | null;
@@ -568,6 +597,10 @@ export class Engine {
   /** 這一步裡有規則的數值變了多少 */
   readonly deltas: Map<string, { rule: Stat; change: number }>;
   readonly store: Store;
+  /** 就是劇本裡的 data，唯讀 */
+  readonly data: Record<string, any>;
+  /** 跨周目記憶 */
+  readonly memory: Memory;
 
   readonly passages: Map<string, Passage>;
   readonly actions: Map<string, Action>;
@@ -618,7 +651,7 @@ export class Engine {
   menu(key?: string | null): Choice[];
   choose(id: string, key?: string | null): boolean;
   /** 把一段當成面板算一次：現在該顯示什麼、有哪些選項。不改狀態 */
-  view(name: string | { name: string; args?: any[]; named?: Record<string, any> }): { html: string; items: Choice[] };
+  view(name: string | { text: string } | { name: string; args?: any[]; named?: Record<string, any> }): { html: string; items: Choice[] };
   /** 介面上的字，跟著語言走 */
   t(text: string, values?: Record<string, any>): string;
   /** 時間前進幾分鐘。只能在一步裡面用 */
@@ -645,6 +678,17 @@ export class Engine {
 }
 
 /** E.history() 的每一項。 */
+/** 跨周目記憶：跟著瀏覽器走，不跟著存檔。劇本的 @remember 和 recall() 就是用它。 */
+export interface Memory {
+  get(name: string, fallback?: any): any;
+  set(name: string, value: any): void;
+  delete(name: string): void;
+  clear(): void;
+  /** 全部的內容，是一份複本 */
+  all(): Record<string, any>;
+  readonly size: number;
+}
+
 export interface Step {
   at: number;
   turn: number;
@@ -688,15 +732,34 @@ export type Save = Omit<SaveInfo, 'slot'> & { state: Record<string, any> };
 
 /** 在瀏覽器裡是 Mise.saves。格子的名字是 slot-1、slot-2…… 和 auto-0、auto-1…… */
 export class Saves {
-  constructor(engine: Engine, options?: { slots?: number; autos?: number; backend?: any });
+  constructor(engine: Engine, options?: { slots?: number; autos?: number; allow?: ((S: State, E: Engine) => boolean | string) | null; note?: ((S: State, E: Engine) => any) | null; backend?: any });
   readonly slots: number;
   readonly autos: number;
+  readonly rules: { allow: Function | null; note: Function | null };
+  /** 現在為什麼不能存；可以存就是 null */
+  readonly blocked: string | null;
   /** 等存檔庫打開；kind 是 indexeddb、localstorage 或 memory */
   readonly ready: Promise<{ kind: string }>;
   write(slot: string, extra?: Record<string, any>): Promise<Save>;
-  auto(extra?: Record<string, any>): Promise<Save>;
+  /** 現在不准存就跳過，回傳 null */
+  auto(extra?: Record<string, any>): Promise<Save | null>;
   read(slot: string): Promise<void>;
+  /** 只看內容，不讀檔 */
+  get(slot: string): Promise<Save | null>;
   remove(slot: string): Promise<void>;
+  clear(): Promise<void>;
+  newest(): Promise<SaveInfo | null>;
+  /** 讀最近的那一格；沒有存檔就是 false */
+  continue(): Promise<boolean>;
+  /** 全部的格子和跨周目記憶 */
+  exportAll(): Promise<string>;
+  importAll(text: string, options?: { check?: boolean }): Promise<{ slots: string[]; taken: string[] }>;
+  /** 可以貼在聊天室的一串字 */
+  code(): Promise<string>;
+  readCode(text: string): Promise<void>;
+  /** 重新整理網頁時用的那一份，多留了最近幾步 */
+  keep(): string;
+  resume(text: string): void;
   list(): Promise<SaveInfo[]>;
   /** 目前進度變成一段文字 */
   export(): string;
@@ -717,7 +780,7 @@ export function escapeHtml(value: any): string;
 /** 建一個 HTML 元素 */
 export function make<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K];
 /** 開機。打包工具會自動呼叫 */
-export function boot(definition: Definition, options?: { target?: HTMLElement; dev?: boolean; story?: Passage[]; assets?: Record<string, string>; layouts?: Record<string, string>; lang?: string; start?: { passage: string; run: string } | null }): Promise<Engine>;
+export function boot(definition: Definition, options?: { target?: HTMLElement; dev?: boolean; story?: Passage[]; assets?: Record<string, string>; layouts?: Record<string, string>; data?: Record<string, any>; lang?: string; start?: { passage: string; run: string } | null }): Promise<Engine>;
 
 /** 玩家裝的模組檔（.js）裡，Mise 是這個。 */
 export interface ModKit {

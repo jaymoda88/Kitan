@@ -2,7 +2,7 @@ import { actorPanel } from './actor.js';
 import { apiFactory } from './api.js';
 import { audioSystem } from './audio.js';
 import { devPanel } from './dev.js';
-import { modsList, savesList } from './dialogs.js';
+import { continueButton, modsList, savesList, slotText } from './dialogs.js';
 import { Images } from './images.js';
 import { layoutSystem } from './layout.js';
 import { attach, button, choicesPanel, float, logPanel, make, passageView } from './prose.js';
@@ -34,7 +34,7 @@ function toolsPanel(el, { E, S, effect, open }) {
   el.append(button(E.t('存檔'), open.saves), button(E.t('設定'), open.settings));
 }
 
-export function mountApp(root, { E, saves, mods, restart, reload }) {
+export function mountApp(root, { E, saves, mods, restart, reload, images = new Images(E) }) {
   const { t } = E;
   const app = make('div', 'm-app');
   if (E.config.layout?.columns) app.style.setProperty('--m-columns', E.config.layout.columns);
@@ -44,7 +44,6 @@ export function mountApp(root, { E, saves, mods, restart, reload }) {
   app.append(notices);
   root.replaceChildren(app);
 
-  const images = new Images(E);
   const ticker = new Ticker();
   let cut = true; // 開場與讀檔時 NPC 直接就位，不從門口走進來
 
@@ -84,9 +83,10 @@ export function mountApp(root, { E, saves, mods, restart, reload }) {
   // 自己做視窗時，可以把內建的東西放進文字裡：{#setting 難度}、{#saves}、{#mods}
   E.mounts.set('@setting', (el, own) => (own.props.id === null ? settingsForm(el, own) : settingControl(el, own, own.props.id)));
   E.mounts.set('@saves', (el, own) => savesList(el, own, { saves, restart }));
+  E.mounts.set('@continue', (el, own) => continueButton(el, own, saves, own.props.label));
   E.mounts.set('@mods', (el, own) => modsList(el, own, { mods, reload }));
 
-  const stage = layoutSystem(app, makeApi(), { ...open, restart });
+  const stage = layoutSystem(app, makeApi(), { settings: open.settings, openSaves: open.saves, restart, saves });
 
   for (const def of E.panelList()) {
     const el = make('section', 'm-panel');
@@ -130,6 +130,20 @@ export function mountApp(root, { E, saves, mods, restart, reload }) {
 
   return {
     notify,
+    /** 開場時問要不要接著上次玩。 */
+    async askContinue() {
+      const newest = await saves.newest();
+      const close = windows.open({
+        title: t('接著上次玩？'),
+        mount(el, own) {
+          const row = make('div', 'm-row');
+          const go = make('span');
+          continueButton(go, own, saves);
+          row.append(go, button(t('從頭開始'), () => close()));
+          el.append(slotText(E, newest), row);
+        },
+      });
+    },
     /** 把「直接就位」的畫面更新做完，之後 NPC 才開始用走的。 */
     settle(work) {
       cut = true;

@@ -6,6 +6,7 @@
  */
 
 import { BINDINGS, BUILTIN_ACTIONS, DEFAULT_LAYOUT, bindName } from '../core/layout.js';
+import { hasSaves } from './dialogs.js';
 import { draw } from './draw.js';
 import { make } from './prose.js';
 
@@ -223,8 +224,11 @@ function wire(root, scope, E, S, run) {
     } else if (id === 'fullscreen') {
       press(node, () => E.settings.set('fullscreen', !E.settings.get('fullscreen')));
       node.hidden = !document.fullscreenEnabled;
+    } else if (id === 'continue') {
+      press(node, () => run.saves.continue().catch((error) => E.fault(error, 'data-action="continue"')));
+      hasSaves({ E, on: (name, listener) => scope.on(name, listener), signal: scope.signal }, run.saves, (yes) => able(node, yes));
     } else if (id === 'restart') press(node, twice(node, E.t('確定重新開始'), run.restart));
-    else if (Object.hasOwn(run, id)) press(node, run[id]);
+    else if (typeof run[id === 'saves' ? 'openSaves' : id] === 'function') press(node, run[id === 'saves' ? 'openSaves' : id]);
     else if (E.actions.has(id)) {
       press(node, () => E.choose(`action:${id}`));
       const empty = !node.textContent.trim() && !node.children.length;

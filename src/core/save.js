@@ -11,6 +11,10 @@ import { translator } from './text.js';
 
 const FORMAT = 1;
 const SLOT = /^(slot|auto)-\d+$/;
+/** 重新整理網頁時，順便留著最近幾步。 */
+const KEEP_STEPS = 10;
+/** 存檔碼解開後最多多大。別人給的可能是故意做得很肥的。 */
+const CODE_LIMIT = 50e6;
 
 const kind = (value) => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value);
 const isLog = (log) => Array.isArray(log) && log.every((entry) => kind(entry) === 'object');
@@ -72,11 +76,13 @@ export function memoryBackend() {
 }
 
 export class Saves {
-  constructor(engine, { slots = 12, autos = 5, backend } = {}) {
+  /** allow(S, E) 回傳 true 才准存，不然回傳原因。note(S, E) 是寫在存檔格上的說明。 */
+  constructor(engine, { slots = 12, autos = 5, allow = null, note = null, backend } = {}) {
     this.E = engine;
     this.t = engine.t ?? translator();
     this.slots = slots;
     this.autos = autos;
+    this.rules = { allow, note };
     this.ready = backend ? Promise.resolve(backend) : openBackend(`mise:${engine.config.id ?? engine.config.title ?? 'game'}`);
   }
 
@@ -84,8 +90,21 @@ export class Saves {
   #autoQueue = Promise.resolve();
   #lastWhen = 0;
 
+  /** 現在為什麼不能存檔；可以存就是 null。 */
+  get blocked() {
+    const answer = this.rules.allow?.(this.E.S, this.E) ?? true;
+    return answer === true ? null : typeof answer === 'string' && answer ? answer : answer ? null : this.t('現在不能存檔。');
+  }
+
+  #permit() {
+    const { blocked } = this;
+    if (blocked !== null) throw new Error(blocked);
+  }
+
+  /** 目前進度變成一個物件。不管 allow，因為重新整理網頁時也要用。 */
   pack(extra = {}) {
     const { S, config } = this.E;
+    const note = this.rules.note?.(S, this.E);
     const state = this.E.store.snapshot();
     // 同一毫秒內存兩次時也要分得出先後，「接著玩」才會接到最新的。
     this.#lastWhen = Math.max(Date.now(), this.#lastWhen + 1);
@@ -97,6 +116,7 @@ export class Saves {
       place: this.E.scenes.get(S._scene)?.name ?? S._passage,
       clock: config.clock ? `${this.t('第 {n} 天', { n: this.E.clock.day })} ${this.E.clock.text}` : null,
       turn: S._turn,
+      ...(note ? { note: String(note) } : {}),
       ...extra,
       state,
       gone: missing(state, this.E.initialState()),
@@ -109,17 +129,14 @@ export class Saves {
    */
   apply(save, { trusted = false } = {}) {
     const { t } = this;
-    if (kind(save) !== 'object' || save.format !== FORMAT || kind(save.state) !== 'object') {
-      throw new Error(t('這不是這個引擎的存檔。'));
-    }
-    const { config, migrations } = this.E;
-    if ((save.game ?? null) !== (config.id ?? null)) throw new Error(t('這是另一款遊戲的存檔。'));
-    const current = config.version ?? 0;
-    if (typeof save.version !== typeof current) throw new Error(t('存檔沒有寫版本，沒辦法判斷要不要轉換。'));
-    if (save.version > current) throw new Error(t('存檔來自較新的版本（{新}），目前遊戲是 {舊}。', { 新: save.version, 舊: current }));
-
+    this.#valid(save);
+    const { migrations } = this.E;
+    const current = this.E.config.version ?? 0;
     const state = structuredClone(save.state);
-    if (!trusted) cleanStrings(state);
+    if (!trusted) {
+      cleanStrings(state);
+      state._foreign = this.E.suspect(state);
+    }
     for (const [version, migrate] of [...migrations].sort((a, b) => a[0] - b[0])) {
       if (version > save.version && version <= current) migrate(state, this.E);
     }
@@ -157,9 +174,23 @@ export class Saves {
     this.E.store.note({ turn: state._turn, type: 'load', label: null, passage: state._passage });
   }
 
+  /** 是不是這款遊戲、這個版本讀得懂的存檔。 */
+  #valid(save) {
+    const { t } = this;
+    if (kind(save) !== 'object' || save.format !== FORMAT || kind(save.state) !== 'object') {
+      throw new Error(t('這不是這個引擎的存檔。'));
+    }
+    const { config } = this.E;
+    if ((save.game ?? null) !== (config.id ?? null)) throw new Error(t('這是另一款遊戲的存檔。'));
+    const current = config.version ?? 0;
+    if (typeof save.version !== typeof current) throw new Error(t('存檔沒有寫版本，沒辦法判斷要不要轉換。'));
+    if (save.version > current) throw new Error(t('存檔來自較新的版本（{新}），目前遊戲是 {舊}。', { 新: save.version, 舊: current }));
+  }
+
   /** 先打包再等資料庫：存到的是呼叫當下的狀態，不是幾毫秒後的。 */
   async write(slot, extra) {
     checkSlot(slot);
+    this.#permit();
     return this.#put(slot, this.pack(extra));
   }
 
@@ -169,8 +200,9 @@ export class Saves {
     return save;
   }
 
-  /** 自動存檔輪流寫，最近幾份都留著，不會一次蓋掉。 */
-  auto(extra) {
+  /** 自動存檔輪流寫，最近幾份都留著，不會一次蓋掉。現在不准存就跳過，回傳 null。 */
+  async auto(extra) {
+    if (this.blocked !== null) return null;
     const save = this.pack(extra);
     const run = async () => {
       if (this.#autoIndex === null) {
@@ -186,13 +218,38 @@ export class Saves {
   }
 
   async read(slot) {
-    const save = await (await this.ready).get(slot);
+    const save = await this.get(slot);
     if (!save) throw new Error(this.t('這一格是空的。'));
-    this.apply(save, { trusted: true });
+    this.apply(save, { trusted: !save.foreign }); // 整包匯入進來的，不算自己存的
+  }
+
+  /** 一格的完整內容；空的就是 null。 */
+  async get(slot) {
+    return (await (await this.ready).get(slot)) ?? null;
   }
 
   async remove(slot) {
     await (await this.ready).delete(slot);
+    this.E.emit('saved', { slot, removed: true });
+  }
+
+  /** 全部的格子都清掉，自動存檔也是。 */
+  async clear() {
+    const backend = await this.ready;
+    for (const slot of (await backend.keys()).filter((key) => SLOT.test(key))) await this.remove(slot);
+  }
+
+  /** 最近存的那一格的摘要；沒有存檔就是 null。 */
+  async newest() {
+    return (await this.list()).sort((a, b) => b.when - a.when)[0] ?? null;
+  }
+
+  /** 讀最近的那一格。沒有存檔就回傳 false。 */
+  async continue() {
+    const one = await this.newest();
+    if (!one) return false;
+    await this.read(one.slot);
+    return true;
   }
 
   /** 列出摘要，不含完整狀態。 */
@@ -204,18 +261,125 @@ export class Saves {
   }
 
   export() {
+    this.#permit();
     return JSON.stringify(this.pack());
+  }
+
+  /** 重新整理網頁之前留著的那一份：加上最近幾步，回來之後還能往回退。 */
+  keep() {
+    return JSON.stringify({ ...this.pack(), past: this.E.store.tail(KEEP_STEPS) });
+  }
+
+  /** 接回 keep() 留的那一份。只能給自己剛留的。 */
+  resume(text) {
+    const { past, ...save } = JSON.parse(text);
+    this.apply(save, { trusted: true });
+    if (!past || save.version !== (this.E.config.version ?? 0)) return;
+    // 開發時可能剛好把某一段刪掉或改名了，那一步之前的就不要了
+    const lost = past.steps.findIndex(({ put }) => '_passage' in put && !this.E.passages.has(put._passage));
+    this.E.store.recover(lost < 0 ? past : { steps: past.steps.slice(0, lost), base: past.steps[lost].note });
+  }
+
+  /** 全部的存檔格和跨周目記憶包成一段文字，換電腦時用。 */
+  async exportAll() {
+    const backend = await this.ready;
+    const keys = (await backend.keys()).filter((key) => SLOT.test(key));
+    const slots = Object.fromEntries(await Promise.all(keys.map(async (slot) => [slot, await backend.get(slot)])));
+    return JSON.stringify({ format: FORMAT, kind: 'all', game: this.E.config.id ?? null, slots, memory: this.E.memory.all() });
+  }
+
+  /**
+   * 讀進整包。check 是 true 時只看不寫。回傳 { slots: 會寫進哪幾格, taken: 其中哪幾格本來就有東西 }。
+   * 這是別人可以改的檔案，所以每一格都標成 foreign，讀取時照樣清洗。
+   */
+  async importAll(text, { check = false } = {}) {
+    const pack = parseSave(text, this.t);
+    if (kind(pack) !== 'object' || pack.kind !== 'all' || pack.format !== FORMAT || kind(pack.slots) !== 'object') throw new Error(this.t('這不是這個引擎的存檔。'));
+    if ((pack.game ?? null) !== (this.E.config.id ?? null)) throw new Error(this.t('這是另一款遊戲的存檔。'));
+    const entries = Object.entries(pack.slots).filter(([slot]) => SLOT.test(slot) && Number(slot.slice(5)) <= (slot.startsWith('slot') ? this.slots : this.autos - 1));
+    for (const [, save] of entries) this.#valid(save);
+    if (!entries.length && !Object.keys(pack.memory ?? {}).length) throw new Error(this.t('檔案裡沒有可以匯入的存檔。'));
+    const backend = await this.ready;
+    const have = new Set(await backend.keys());
+    const slots = entries.map(([slot]) => slot);
+    const result = { slots, taken: slots.filter((slot) => have.has(slot)) };
+    if (check) return result;
+    for (const [slot, save] of entries) await backend.set(slot, { ...save, foreign: true });
+    this.#autoIndex = null;
+    // 記憶會直接印出來，看起來像劇本或 HTML 的一律不收
+    if (kind(pack.memory) === 'object') for (const [name, value] of Object.entries(pack.memory)) if (this.E.suspect({ one: [name, value] }) === 'clean') this.E.memory.set(name, value);
+    this.E.emit('saved', { slot: null });
+    return result;
+  }
+
+  /** 目前進度變成一串可以貼在聊天室的字。 */
+  async code() {
+    this.#permit();
+    const bytes = new TextEncoder().encode(JSON.stringify(this.pack()));
+    if (typeof CompressionStream === 'undefined') return `M0:${toBase64(bytes)}`;
+    return `M1:${toBase64(await pour(bytes, new CompressionStream('deflate-raw')))}`;
+  }
+
+  /** 讀一串存檔碼。跟匯入檔案一樣，當成別人給的。 */
+  async readCode(text) {
+    const match = /^\s*M([01]):([\w\s-]+)$/.exec(text);
+    let json;
+    try {
+      const bytes = fromBase64(match[2].replace(/\s+/g, ''));
+      json = new TextDecoder().decode(match[1] === '0' ? bytes : await pour(bytes, new DecompressionStream('deflate-raw')));
+    } catch {
+      throw new Error(this.t('存檔碼讀不出來，可能沒有複製完整。'));
+    }
+    this.import(json);
   }
 
   /** 匯入別人給的存檔。trusted 只給自己剛匯出的用，例如重新整理前先留著的那一份。 */
   import(text, { trusted = false } = {}) {
-    let save;
-    try {
-      // __proto__ 之類的鍵一律丟掉，避免存檔汙染物件原型。
-      save = JSON.parse(text, (key, value) => (key === '__proto__' || key === 'constructor' || key === 'prototype' ? undefined : value));
-    } catch {
-      throw new Error(this.t('檔案讀不出來，可能不是存檔或已經損壞。'));
-    }
-    this.apply(save, { trusted });
+    this.apply(parseSave(text, this.t), { trusted });
   }
 }
+
+function parseSave(text, t) {
+  try {
+    // __proto__ 之類的鍵一律丟掉，避免存檔汙染物件原型。
+    return JSON.parse(text, (key, value) => (key === '__proto__' || key === 'constructor' || key === 'prototype' ? undefined : value));
+  } catch {
+    throw new Error(t('檔案讀不出來，可能不是存檔或已經損壞。'));
+  }
+}
+
+/** 是不是整包匯出的檔案。 */
+export const isBundle = (text) => /^\s*\{\s*"format"\s*:\s*\d+\s*,\s*"kind"\s*:\s*"all"/.test(text);
+
+/** 壓縮或解壓縮。太大就停下來。 */
+async function pour(bytes, stream) {
+  const writer = stream.writable.getWriter();
+  const sent = writer.write(bytes).then(() => writer.close());
+  sent.catch(() => {}); // 錯誤會從讀的那一邊丟出來
+  const parts = [];
+  let size = 0;
+  for (const reader = stream.readable.getReader(); ; ) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > CODE_LIMIT) {
+      await reader.cancel();
+      throw new Error('too big');
+    }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.length;
+  }
+  return all;
+}
+
+const toBase64 = (bytes) => {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(text).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+};
+const fromBase64 = (text) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));

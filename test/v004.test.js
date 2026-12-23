@@ -774,7 +774,7 @@ test('12 @set、@do 的括號可以寫到下一行', () => {
 });
 
 test('14 說話的人和表情可以用變數', () => {
-  assert.equal(show('[{$誰} {$情}] 早。', { state: { 誰: '明', 情: '笑' }, npcs: { 明: { name: '阿明' } } }), '<p class="m-say"><b class="m-who">阿明</b><i class="m-mood">笑</i><span class="m-line">早。</span></p>');
+  assert.equal(show('[{$誰} {$情}] 早。', { state: { 誰: '明', 情: '笑' }, npcs: { 明: { name: '阿明' } } }), '<p class="m-say" data-who="明"><b class="m-who">阿明</b><i class="m-mood">笑</i><span class="m-line">早。</span></p>');
 });
 
 test('11 選項清單是物件：指定顯示和存哪個欄位', () => {

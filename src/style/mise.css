@@ -238,6 +238,11 @@
   .m-slot span { color: var(--m-muted); font-size: 13px; }
   .m-slot.is-empty { background: none; border: 1px solid var(--m-raise-2); }
   .m-slot.is-empty b { display: none; }
+  .m-slot-note { overflow-wrap: anywhere; }
+  @media (max-width: 520px) { .m-slot:not(.is-empty) .m-slot-tools { grid-column: 2 / -1; } }
+  .m-save-area:empty { display: none; }
+  .m-save-area { display: grid; gap: 8px; }
+  .m-save-code { font: 12px/1.5 ui-monospace, monospace; color: inherit; background: var(--m-raise); border: 1px solid var(--m-line); border-radius: 4px; padding: 8px; width: 100%; word-break: break-all; }
   .m-slot-tools { display: flex; gap: 6px; }
   .m-field { display: grid; grid-template-columns: minmax(7em, max-content) 1fr; align-items: center; column-gap: 12px; }
   .m-field .m-note { grid-column: 1 / -1; }
@@ -280,6 +285,10 @@
   .m-source { font: 13px/1.7 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline-start: 3.5em; }
   .m-source li::marker { color: var(--m-muted); }
   .m-source li.is-here { background: color-mix(in srgb, var(--m-warn) 26%, transparent); }
+
+  /* 載入畫面 */
+  .m-loading { min-height: 100dvh; display: grid; place-content: center; gap: 12px; text-align: center; color: var(--m-muted); }
+  .m-loading progress { width: min(240px, 60vw); accent-color: var(--m-accent); }
 
   /* 文字特效 */
   .m-fx > span:not(.m-sr) { display: inline-block; white-space: pre; }

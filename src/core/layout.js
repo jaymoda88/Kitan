@@ -5,7 +5,7 @@
  *   data-region="left"    這裡放指定要在 left 的所有面板
  *   data-passage="背包"    這裡放劇本裡的這一段，跟著數值更新
  *   data-bind="體力"       印出狀態，數值一變就更新
- *   data-action="saves"   按下去開存檔、設定、回上一步、重新開始，或做一件 actions 裡的事
+ *   data-action="saves"   按下去開存檔、設定、回上一步、接著玩、重新開始，或做一件 actions 裡的事
  *   data-goto="背包"       按下去到某個段落
  */
 
@@ -20,7 +20,7 @@ export const BUILTIN_PANELS = {
   actor: { region: 'right', order: 10 },
 };
 
-export const BUILTIN_ACTIONS = ['saves', 'settings', 'back', 'forward', 'fullscreen', 'restart'];
+export const BUILTIN_ACTIONS = ['saves', 'settings', 'back', 'forward', 'fullscreen', 'continue', 'restart'];
 
 /** 內建的視窗。寫一段同名的段落，或 game.js 的 dialogs，就能換掉。 */
 export const BUILTIN_DIALOGS = ['saves', 'settings'];

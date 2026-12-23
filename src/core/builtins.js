@@ -25,6 +25,10 @@ export const builtins = {
     saves(o) {
       o.mount('@saves', {}, 'span');
     },
+    /** {#continue}、{#continue 接著玩}：讀最近的存檔。還沒有存檔時按不下去 */
+    continue(o, [label = null]) {
+      o.mount('@continue', { label }, 'span');
+    },
     /** {#mods}：玩家安裝的模組 */
     mods(o) {
       o.mount('@mods', {}, 'span');

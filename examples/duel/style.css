@@ -1,0 +1,48 @@
+:root {
+  --m-bg: #140d0c; --m-raise: #241816; --m-raise-2: #38231f; --m-line: #f6e9d2; --m-text: #f6e9d2; --m-muted: #b89f8c; --m-accent: #ff4a36; --m-warn: #ffb199;
+  --m-prose: var(--m-ui);
+}
+meter { width: 100%; height: 14px; }
+meter::-webkit-meter-bar { background: #38231f; border: 0; border-radius: 0; }
+meter::-webkit-meter-optimum-value { background: #ff4a36; }
+meter::-moz-meter-bar { background: #ff4a36; }
+
+.海報 { display: grid; grid-template-columns: 1fr 1fr; height: 100dvh; background: #d8261c; color: #f6e9d2; }
+.海報 img { width: 100%; height: 100dvh; object-fit: cover; }
+.海報 .字 { align-self: end; padding: 0 6vw 9vh 0; }
+.海報 h1 { margin: 0 0 3vh; font-size: clamp(56px, 10vw, 150px); line-height: .95; font-weight: 900; color: #140d0c; writing-mode: vertical-rl; max-height: 62vh; }
+.海報 button { display: block; font: inherit; color: inherit; background: none; border: 0; padding: 4px 0; cursor: pointer; text-align: left; }
+.海報 .大 { font-size: 26px; font-weight: 800; }
+.海報 .大:disabled { display: none; }
+[data-layout="標題"] .m-choice { display: block; font-size: 26px; font-weight: 800; background: none; border: 0; padding: 4px 0; color: #f6e9d2; }
+[data-layout="標題"] .m-choice kbd { display: none; }
+[data-layout="標題"] .m-choice:hover { color: #140d0c; }
+[data-layout="標題"] .m-log { font-size: 15px; }
+
+.樓梯 { display: grid; align-content: center; gap: 24px; width: min(560px, 100% - 40px); min-height: 100dvh; margin: auto; }
+.樓梯 nav { display: flex; gap: 18px; }
+.樓梯 nav button, .我 > button { font: inherit; font-size: 14px; color: #b89f8c; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.我 > button:disabled { opacity: .3; }
+
+.擂台 { display: grid; grid-template-rows: auto 1fr auto; height: 100dvh; }
+.擂台 .敵 { padding: 3vh 6vw 2vh; background: #d8261c; }
+.擂台 .敵 b { display: block; font-size: clamp(28px, 5vw, 60px); font-weight: 900; line-height: 1.2; color: #140d0c; }
+.擂台 .中 { display: grid; place-content: center; padding: 0 6vw; overflow-y: auto; }
+.擂台 .我 { display: grid; gap: 14px; padding: 2vh 6vw 4vh; border-top: 4px solid #f6e9d2; }
+.擂台 .命 { display: flex; align-items: center; gap: 14px; }
+.擂台 .命 span { white-space: nowrap; }
+[data-layout="戰鬥"] .m-log { font-size: clamp(20px, 2.6vw, 32px); line-height: 1.5; font-weight: 700; text-align: center; }
+[data-layout="戰鬥"] .m-echo { display: none; }
+[data-layout="戰鬥"] .m-group-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+[data-layout="戰鬥"] .m-choice { display: grid; grid-template-columns: 1fr; padding: 14px; font-size: 20px; font-weight: 800; border: 3px solid #f6e9d2; border-radius: 0; background: none; }
+[data-layout="戰鬥"] .m-choice:hover { background: #f6e9d2; color: #140d0c; }
+[data-layout="戰鬥"] .m-choice kbd { display: none; }
+[data-layout="戰鬥"] .m-choice .m-hint { grid-column: 1; font-size: 13px; font-weight: 400; }
+[data-tags~="危險"] .m-log { color: #ff4a36; }
+.m-dialog { border: 4px solid #f6e9d2; border-radius: 0; }
+
+@media (max-width: 720px) {
+  .海報 { grid-template-columns: 1fr; }
+  .海報 img { position: absolute; inset: 0; }
+  .海報 .字 { position: relative; padding: 0 24px 40px; }
+}

@@ -1,5 +1,5 @@
 /**
- * 瀏覽器檢查。先把 game/、ui/、en/ 三個小遊戲打包成 out/checks*.html（-dev 是開發版），再用找得到的瀏覽器打開。
+ * 瀏覽器檢查。先把 game/、ui/、en/、files/ 四個小遊戲打包成 out/checks*.html（-dev 是開發版），再用找得到的瀏覽器打開。
  *
  *   npm run test:browser              用 Chromium 跑
  *   npm run test:browser -- --build   只打包。用 Safari、Firefox 打開那幾頁也會自己跑完
@@ -19,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export async function buildPage({ dev = false, game = 'game' } = {}) {
   const project = await openProject(path.join(here, game));
-  const files = game === 'game' ? ['checks.js', 'checks-layout.js', 'checks-api.js', 'checks-story.js'] : ['checks.js', 'checks-ui.js'];
+  const files = game === 'game' ? ['checks.js', 'checks-layout.js', 'checks-api.js', 'checks-story.js'] : game === 'files' ? ['checks.js', 'checks-files.js'] : ['checks.js', 'checks-ui.js'];
   const parts = await Promise.all(files.map((name) => readFile(path.join(here, name), 'utf8')));
   // 文件「常用的 class」表格裡寫到的，頁面上都要找得到。
   const table = /\| class \| 是什麼 \|([\s\S]*?)\n\n/.exec(await readFile(path.join(here, '../../docs/layout.md'), 'utf8'))[1];
@@ -53,8 +53,8 @@ async function playwright() {
 }
 
 const files = [];
-for (const one of [{}, { dev: true }, { game: 'ui' }, { game: 'ui', dev: true }, { game: 'en' }]) files.push(await buildPage(one));
-const [file, devFile, uiFile, uiDevFile, enFile] = files;
+for (const one of [{}, { dev: true }, { game: 'ui' }, { game: 'ui', dev: true }, { game: 'en' }, { game: 'files' }]) files.push(await buildPage(one));
+const [file, devFile, uiFile, uiDevFile, enFile, filesFile] = files;
 const tool = process.argv.includes('--build') ? null : await playwright();
 if (!tool) {
   console.log(`已打包：\n${files.join('\n')}\n${process.argv.includes('--build') ? '' : '找不到 playwright-core，所以沒有自動跑。'}用瀏覽器打開這幾頁，結果會直接顯示。`);
@@ -76,7 +76,7 @@ if (!tool) {
       await browser.close();
     }
   };
-  const results = (await Promise.all([run(file, '#1,2,4,5,6'), run(file, '#7,8,9,10,11,13'), run(file, '#12,14,15'), run(devFile), run(uiFile), run(uiDevFile), run(uiDevFile, '?start=倉庫#start'), run(enFile)])).flat();
+  const results = (await Promise.all([run(file, '#1,2,4,5,6'), run(file, '#7,8,9,10,11,13'), run(file, '#12,14,15'), run(devFile), run(uiFile), run(uiDevFile), run(uiDevFile, '?start=倉庫#start'), run(enFile), run(filesFile)])).flat();
   for (const { ok, name, why } of results) console.log(`${ok ? '✓' : '✗'} ${name}${why ? `\n    ${why}` : ''}`);
   if (results.some((one) => !one.ok)) process.exitCode = 1;
 }

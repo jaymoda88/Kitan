@@ -27,6 +27,25 @@ export const en = {
   已存檔: 'Saved',
   已匯入: 'Imported',
   '這個瀏覽器不讓網頁存資料。關掉分頁進度就會消失，請用「匯出成檔案」保存。': 'This browser won’t let the page store data. Your progress will be lost when you close the tab, so use “Export to file” to keep it.',
+  '全部匯出': 'Export everything',
+  '存檔碼': 'Save code',
+  '複製': 'Copy',
+  '已複製': 'Copied',
+  '讀取這串存檔碼': 'Load this code',
+  '複製這串字就能留著進度，貼上別的存檔碼再按讀取也行。': 'Copy this text to keep your progress, or paste another code and load it.',
+  '這幾格已經有東西，會被蓋掉：{格}': 'These slots already have saves and will be overwritten: {格}',
+  '取消': 'Cancel',
+  '已匯入 {n} 格': 'Imported {n} saves',
+  '清除跨周目紀錄': 'Clear carried-over progress',
+  '確定清除': 'Yes, clear',
+  '已清除': 'Cleared',
+  '繼續遊戲': 'Continue',
+  '接著上次玩？': 'Pick up where you left off?',
+  '從頭開始': 'Start over',
+  '現在不能存檔。': 'You can’t save right now.',
+
+  // 載入畫面
+  載入中: 'Loading',
 
   // 設定視窗
   遊戲: 'Game',
@@ -89,4 +108,6 @@ export const en = {
   '存檔停在「{段落}」，但這個版本沒有這個段落。': 'This save stops at “{段落}”, which doesn’t exist in this version.',
   '存檔內容壞了：「{欄位}」的格式不對。': 'This save is damaged: “{欄位}” has the wrong format.',
   '存檔內容壞了：文字紀錄讀不出來。': 'This save is damaged: the text log can’t be read.',
+  '存檔碼讀不出來，可能沒有複製完整。': 'Couldn’t read that save code. Part of it may be missing.',
+  '檔案裡沒有可以匯入的存檔。': 'There are no saves to import in that file.',
 };

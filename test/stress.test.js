@@ -484,7 +484,7 @@ test('存檔：隨機狀態經過 寫入→讀取 與 匯出→匯入 都不變�
     await saves.write('slot-1');
     pick(E, labels(E)[0]);
     await saves.read('slot-1');
-    const strip = ({ _log, ...rest }) => rest;
+    const strip = ({ _log, _foreign, ...rest }) => rest; // 匯入時會標上 _foreign
     assert.deepEqual(strip(E.store.snapshot()), strip(want), `種子 ${seed}`);
     const other = boot(BOX, boxDef);
     savesOf(other).import(file);
