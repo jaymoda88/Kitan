@@ -32,7 +32,7 @@ export function logPanel(el, api) {
         shown.set(entry, item);
         el.append(node);
         fresh ??= node;
-        E.store.untracked(() => hydrate(node, item.scope));
+        E.store.untracked(() => hydrate(node, item.scope, () => entry.passage === S._passage));
       }
       item.node.classList.toggle('is-old', entry.turn < latest);
       // 已經離開的段落，裡面的連結不能再按。
@@ -67,8 +67,25 @@ function reveal(node) {
   scroller.scrollTo({ top: Math.max(0, top - 24), behavior: document.documentElement.dataset.motion === 'full' ? 'smooth' : 'auto' });
 }
 
-/** 讓靜態 HTML 裡的佔位復活：即時區塊、掛載元件、文字特效。讀檔後也走同一條路。 */
-export function hydrate(root, api) {
+/** 掛一個面板或元件。同步或非同步出錯都只影響它自己，並讓玩家看到通知。 */
+export function attach(E, scope, where, run) {
+  const fail = (error) => {
+    if (scope.signal.aborted) return; // 已經收掉的元件，遲來的錯誤不用管
+    scope.dispose();
+    E.fault(error, where);
+  };
+  try {
+    Promise.resolve(run()).catch(fail);
+  } catch (error) {
+    fail(error);
+  }
+}
+
+/**
+ * 讓靜態 HTML 裡的佔位復活：即時區塊、掛載元件、文字特效。讀檔後也走同一條路。
+ * current 說明這段文字是不是還在目前的段落；離開之後，即時區塊就停在最後的樣子。
+ */
+export function hydrate(root, api, current = () => true) {
   const { E, S, effect } = api;
 
   for (const node of root.querySelectorAll('.m-live')) {
@@ -77,33 +94,46 @@ export function hydrate(root, api) {
     const render = passage?.lives[index];
     if (!render) continue;
     let scope = null;
+    // 記住自己上次寫了什麼。不能拿 node.innerHTML 來比：元件會改它，瀏覽器也會改寫跳脫字元。
+    let shown = null;
     effect(() => {
+      const active = current();
+      if (!active && shown !== null) return;
       const o = new Output(E);
       o.passage = passage;
-      E.store.readonly(() => render(E, S, S._local, E.H, o));
+      try {
+        E.store.readonly(() => render(E, S, S._local, E.H, o));
+      } catch (error) {
+        if (active) throw error;
+        return; // 讀檔後補畫舊段落，它的 _變數 已經不在了
+      }
       const html = o.finish();
-      if (node.innerHTML === html) return;
+      if (html === shown) return;
+      shown = html;
       scope?.dispose();
       scope = api.child();
       node.innerHTML = html;
-      E.store.untracked(() => hydrate(node, scope));
+      E.store.untracked(() => hydrate(node, scope, current));
     });
   }
 
   for (const node of root.querySelectorAll('.m-mount')) {
-    const mount = E.mounts.get(node.dataset.mount);
-    if (mount && !node.dataset.ready) {
-      node.dataset.ready = '1';
-      mount(node, { ...api, props: JSON.parse(node.dataset.props || '{}') });
-    }
+    const { mount: name } = node.dataset;
+    const mount = E.mounts.get(name);
+    if (!mount || node.dataset.ready) continue;
+    node.dataset.ready = '1';
+    const scope = api.child();
+    attach(E, scope, `元件「${name}」`, () => mount(node, { ...scope, props: JSON.parse(node.dataset.props || '{}') }));
   }
 
   for (const node of root.querySelectorAll('.m-fx')) {
-    const fx = E.textFx.get(node.dataset.fx) ?? TEXT_FX[node.dataset.fx];
-    if (!fx) E.warn(E.unknown('文字特效', node.dataset.fx, [...E.textFx.keys(), ...Object.keys(TEXT_FX)]));
+    const { fx: name } = node.dataset;
+    const fx = E.textFx.get(name) ?? TEXT_FX[name];
+    if (!fx) E.warn(E.unknown('文字特效', name, [...E.textFx.keys(), ...Object.keys(TEXT_FX)]));
     else if (!node.dataset.ready) {
       node.dataset.ready = '1';
-      fx(node, api);
+      const scope = api.child();
+      attach(E, scope, `文字特效「${name}」`, () => fx(node, scope));
     }
   }
 }
@@ -182,13 +212,16 @@ export function choicesPanel(el, api) {
   });
   const onKey = (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
-    if (event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    if (isTyping(event)) return;
     const id = keyed[Number(event.key) - 1];
     if (id && /^[1-9]$/.test(event.key)) E.choose(id);
   };
   document.addEventListener('keydown', onKey);
   cleanup(() => document.removeEventListener('keydown', onKey));
 }
+
+/** 玩家是不是正在打字。Shadow DOM 裡的輸入框要從 composedPath 才看得到。 */
+export const isTyping = (event) => Boolean(event.composedPath()[0]?.closest?.('input, textarea, select, [contenteditable]'));
 
 export function make(tag, className, text) {
   const node = document.createElement(tag);

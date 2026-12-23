@@ -15,7 +15,7 @@ panels: {
     mount(el, { S, effect, cleanup }) {
       const canvas = el.appendChild(document.createElement('canvas'));
       const chart = new Chart(canvas, { type: 'line', data: … });
-      effect(() => { chart.data.datasets[0].data = [...S.紀錄]; chart.update(); });
+      effect(() => { chart.data.datasets[0].data = [...S.紀錄]; chart.update(); }); // 給複本
       cleanup(() => chart.destroy());
     },
   },
@@ -24,7 +24,20 @@ panels: {
 
 面板在遊戲開始時掛上，翻頁不會重建，所以 WebGL 畫面和計時器都能一直活著。
 
-第三方 CSS 會自動放進優先權最低的一層，順序是：套件 < 引擎 < 你的 `style.css`。它改了全域的 `button` 或 `body`，也不會弄壞介面。例外是 `!important`，那個仍然會贏，遇到時請用 `shadow: true` 把套件關在自己的面板裡。
+狀態裡的陣列和物件請給套件複本（`[...S.紀錄]`）。有些套件會直接改寫收到的陣列，那些改動回上一步時救不回來。
+
+一個元件掛載失敗，只有它自己不見，同一段的其他東西照常，玩家會看到通知。
+
+`examples/libs` 有 pixi.js、chart.js、anime.js、jQuery 和 animate.css 的實際寫法。
+
+第三方 CSS 會自動放進優先權較低的一層，順序是：套件 < 引擎 < 你的 `style.css`。它改了全域的 `button`、`h1` 或 `body`，也不會弄壞介面；它自己的元件在你的面板裡則照常顯示。
+
+兩種情況擋不住：
+
+- 套件的 CSS 用了 `!important`。
+- 套件在執行時自己往網頁塞 `<style>`。
+
+這時請在 `style.css` 把被改掉的地方寫回來（對付 `!important` 要一樣加上 `!important`）。`shadow: true` 只保護那塊面板裡面，救不了外面的介面。
 
 ## 外掛
 

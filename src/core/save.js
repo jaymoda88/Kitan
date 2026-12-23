@@ -3,10 +3,16 @@
  * 存檔檔案是純資料。匯入時會清洗 HTML，不會執行檔案裡的任何程式碼。
  */
 
-import { cleanHtml } from './sanitize.js';
+import { cleanHtml, cleanStrings } from './sanitize.js';
+import { missing } from './store.js';
 
 const FORMAT = 1;
 const SLOT = /^(slot|auto)-\d+$/;
+
+const kind = (value) => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value);
+const checkSlot = (slot) => {
+  if (!SLOT.test(slot)) throw new Error(`存檔格「${slot}」不對，要寫成 slot-1 或 auto-0 這種形式。`);
+};
 
 /** 三種後端介面相同：IndexedDB → localStorage → 記憶體，依序退讓。 */
 async function openBackend(name) {
@@ -67,34 +73,40 @@ export class Saves {
     this.slots = slots;
     this.autos = autos;
     this.ready = backend ? Promise.resolve(backend) : openBackend(`mise:${engine.config.id ?? engine.config.title ?? 'game'}`);
-    this.#autoIndex = null;
   }
 
-  #autoIndex;
+  #autoIndex = null;
+  #autoQueue = Promise.resolve();
+  #lastWhen = 0;
 
   pack(extra = {}) {
     const { S, config } = this.E;
+    const state = this.E.store.snapshot();
+    // 同一毫秒內存兩次時也要分得出先後，「接著玩」才會接到最新的。
+    this.#lastWhen = Math.max(Date.now(), this.#lastWhen + 1);
     return {
       format: FORMAT,
       game: config.id ?? null,
       version: config.version ?? 0,
-      when: Date.now(),
+      when: this.#lastWhen,
       place: this.E.scenes.get(S._scene)?.name ?? S._passage,
       clock: config.clock ? `第 ${this.E.clock.day} 天 ${this.E.clock.text}` : null,
       turn: S._turn,
       ...extra,
-      state: this.E.store.snapshot(),
+      state,
+      gone: missing(state, this.E.initialState()),
     };
   }
 
   /** 套用一份存檔。任何一步失敗，目前的遊戲都不會被動到。 */
   apply(save) {
-    if (!save || typeof save !== 'object' || save.format !== FORMAT || typeof save.state !== 'object') {
+    if (kind(save) !== 'object' || save.format !== FORMAT || kind(save.state) !== 'object') {
       throw new Error('這不是這個引擎的存檔。');
     }
     const { config, migrations } = this.E;
     if ((save.game ?? null) !== (config.id ?? null)) throw new Error('這是另一款遊戲的存檔。');
     const current = config.version ?? 0;
+    if (typeof save.version !== typeof current) throw new Error('存檔沒有寫版本，沒辦法判斷要不要轉換。');
     if (save.version > current) throw new Error(`存檔來自較新的版本（${save.version}），目前遊戲是 ${current}。`);
 
     const state = structuredClone(save.state);
@@ -102,34 +114,55 @@ export class Saves {
       if (version > save.version && version <= current) migrate(state, this.E);
     }
     if (!this.E.passages.has(state._passage)) throw new Error(`存檔停在「${state._passage}」，但這個版本沒有這個段落。`);
-    state._log = (Array.isArray(state._log) ? state._log : []).map((entry) => ({
+    const fresh = this.E.initialState();
+    for (const [key, want] of Object.entries(fresh)) {
+      if (!key.startsWith('_') || !(key in state) || want === null) continue;
+      if (kind(state[key]) !== kind(want)) throw new Error(`存檔內容壞了：「${key}」應該是 ${kind(want)}，裡面卻是 ${kind(state[key])}。`);
+    }
+    state._log ??= [];
+    if (state._log.some((entry) => kind(entry) !== 'object')) throw new Error('存檔內容壞了：文字紀錄讀不出來。');
+    state._log = state._log.map((entry) => ({
       ...entry,
       html: cleanHtml(String(entry.html ?? '')),
       ...(entry.label ? { label: cleanHtml(String(entry.label)) } : {}),
     }));
 
-    this.E.store.replace(state, this.E.initialState());
+    const restore = this.E.store.replace(state, fresh, Array.isArray(save.gone) ? save.gone : []);
     this.E.deltas.clear();
-    this.E.emit('load', { save });
+    try {
+      this.E.emit('load', { save });
+    } catch (error) {
+      restore();
+      throw error;
+    }
   }
 
+  /** 先打包再等資料庫：存到的是呼叫當下的狀態，不是幾毫秒後的。 */
   async write(slot, extra) {
-    if (!SLOT.test(slot)) throw new Error(`存檔格「${slot}」不對，要寫成 slot-1 或 auto-0 這種形式。`);
-    const backend = await this.ready;
-    const save = this.pack(extra);
-    await backend.set(slot, save);
+    checkSlot(slot);
+    return this.#put(slot, this.pack(extra));
+  }
+
+  async #put(slot, save) {
+    await (await this.ready).set(slot, save);
     this.E.emit('saved', { slot });
     return save;
   }
 
   /** 自動存檔輪流寫，最近幾份都留著，不會一次蓋掉。 */
-  async auto(extra) {
-    if (this.#autoIndex === null) {
-      const newest = (await this.list()).filter((s) => s.slot.startsWith('auto-')).sort((a, b) => b.when - a.when)[0];
-      this.#autoIndex = newest ? Number(newest.slot.slice(5)) + 1 : 0;
-    }
-    const slot = `auto-${this.#autoIndex++ % this.autos}`;
-    return this.write(slot, extra);
+  auto(extra) {
+    const save = this.pack(extra);
+    const run = async () => {
+      if (this.#autoIndex === null) {
+        const newest = (await this.list()).filter((s) => s.slot.startsWith('auto-')).sort((a, b) => b.when - a.when)[0];
+        this.#autoIndex = newest ? Number(newest.slot.slice(5)) + 1 : 0;
+      }
+      return this.#put(`auto-${this.#autoIndex++ % this.autos}`, save);
+    };
+    // 排隊寫，連續兩步才不會搶到同一格。
+    const done = this.#autoQueue.then(run);
+    this.#autoQueue = done.catch(() => {});
+    return done;
   }
 
   async read(slot) {
@@ -147,7 +180,7 @@ export class Saves {
     const backend = await this.ready;
     const keys = (await backend.keys()).filter((key) => SLOT.test(key));
     const saves = await Promise.all(keys.map(async (slot) => ({ slot, save: await backend.get(slot) })));
-    return saves.filter(({ save }) => save?.format === FORMAT).map(({ slot, save: { state, ...info } }) => ({ slot, ...info }));
+    return saves.filter(({ save }) => save?.format === FORMAT).map(({ slot, save: { state, gone, ...info } }) => ({ slot, ...info }));
   }
 
   export() {
@@ -162,6 +195,7 @@ export class Saves {
     } catch {
       throw new Error('檔案讀不出來，可能不是存檔或已經損壞。');
     }
+    cleanStrings(save?.state);
     this.apply(save);
   }
 }

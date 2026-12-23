@@ -18,7 +18,16 @@ npm install
 npm run demo
 ```
 
-打開 <http://localhost:4173>，就是示範遊戲「雨港旅店」。開自己的遊戲：
+打開 <http://localhost:4173>，就是示範遊戲「雨港旅店」。
+
+另一個範例示範怎麼放第三方套件，第一次要先裝：
+
+```bash
+npm install --prefix examples/libs
+node tools/cli.js dev examples/libs
+```
+
+開自己的遊戲：
 
 ```bash
 node tools/cli.js new ../我的遊戲

@@ -1,0 +1,12 @@
+/*
+ * 故意寫得很沒禮貌的舊佈景主題：不用 class，直接改標籤。
+ * vendor/ 的 CSS 會被關進 vendor 圖層，引擎介面和 style.css 都不受影響。
+ */
+body { margin: 60px; background: hotpink; color: lime; font: 700 34px/3 cursive; }
+button { padding: 30px; color: yellow; background: red; border: 8px dotted blue; border-radius: 40px; font: 700 34px/2 cursive; cursor: wait; }
+h1, h2 { margin: 50px; color: lime; font: 900 60px/2 cursive; }
+p { margin: 40px; }
+canvas { display: inline; width: 40px; }
+
+/* 正常的 class 還是能用。 */
+.rude-badge { display: inline-block; padding: 2px 10px; border: 2px dotted hotpink; border-radius: 999px; }

@@ -58,7 +58,7 @@ export function vitalsPanel(el, { E, S, effect, on }) {
       if (!row || !rounded) continue;
       row.querySelector('.m-delta')?.remove();
       const delta = make('span', `m-delta ${rounded > 0 ? 'is-up' : 'is-down'}`, `${rounded > 0 ? '+' : '−'}${E.format({ ...rule, format: null }, Math.abs(rounded))}`);
-      row.append(delta);
+      row.querySelector('.m-value').after(delta);
       delta.addEventListener('animationend', () => delta.remove());
     }
   });

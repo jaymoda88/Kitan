@@ -1,0 +1,13 @@
+{
+  "name": "mise-example-libs",
+  "version": "1.0.0",
+  "description": "套件展示間：第三方 JS／CSS 怎麼放進 Mise 遊戲",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "animate.css": "^4.1.1",
+    "animejs": "^5.1.0",
+    "chart.js": "^4.6.3",
+    "pixi.js": "^8.24.0"
+  }
+}

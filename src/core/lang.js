@@ -30,11 +30,54 @@ const str = JSON.stringify;
 // 表達式：$名稱 → S.名稱（遊戲狀態），_名稱 → T.名稱（本段落暫存）
 // ---------------------------------------------------------------------------
 
-/** 從 code[i] 的引號開始，回傳字串結束後的位置。 */
+/** 從 code[i] 的引號開始，回傳字串結束後的位置。樣板字串裡的 ${…} 會整段跳過。 */
 function skipString(code, i) {
   const quote = code[i++];
-  while (i < code.length && code[i] !== quote) i += code[i] === '\\' ? 2 : 1;
+  while (i < code.length && code[i] !== quote) {
+    if (code[i] === '\\') i += 2;
+    else if (quote === '`' && code[i] === '$' && code[i + 1] === '{') {
+      const end = matchBrace(code, i + 1);
+      if (end < 0) return code.length + 1;
+      i = end + 1;
+    } else i++;
+  }
   return i + 1;
+}
+
+const BEFORE_REGEX = new Set(['return', 'typeof', 'case', 'in', 'of', 'void', 'delete', 'else', 'do', 'new', 'instanceof']);
+
+/** 斜線可能是除號，也可能是正規表示式的開頭，要看前面是什麼。是的話回傳它結束後的位置，不是就回傳 i。 */
+function skipRegex(code, i) {
+  const before = code.slice(0, i).trimEnd();
+  const word = /[\p{ID_Continue}$]+$/u.exec(before)?.[0];
+  if (word ? !BEFORE_REGEX.has(word) : /[)\]}"'`]$/.test(before)) return i;
+  let inClass = false;
+  for (let k = i + 1; k < code.length && code[k] !== '\n'; k++) {
+    if (code[k] === '\\') k++;
+    else if (code[k] === '[') inClass = true;
+    else if (code[k] === ']') inClass = false;
+    else if (code[k] === '/' && !inClass) return k + 1 + /^[a-z]*/.exec(code.slice(k + 1))[0].length;
+  }
+  return i;
+}
+
+/** code[i] 如果是字串、樣板或正規表示式的開頭，回傳結束後的位置；不是就回傳 i。 */
+function skipLiteral(code, i) {
+  const c = code[i];
+  if (c === '"' || c === "'" || c === '`') return skipString(code, i);
+  if (c === '/' && !'/*'.includes(code[i + 1] ?? '*')) return skipRegex(code, i);
+  return i;
+}
+
+/** 把字串和正規表示式挖空，只看剩下的程式長什麼樣子。 */
+function blank(code) {
+  let out = '';
+  for (let i = 0; i < code.length; ) {
+    const end = skipLiteral(code, i);
+    out += end > i ? '""' : code[i];
+    i = end > i ? end : i + 1;
+  }
+  return out;
 }
 
 function rewrite(code, scope, vars) {
@@ -68,6 +111,10 @@ function rewrite(code, scope, vars) {
     } else if (c === '/' && code[i + 1] === '*') {
       const end = code.indexOf('*/', i + 2);
       i = end < 0 ? code.length : end + 2;
+    } else if (c === '/' && skipRegex(code, i) > i) {
+      const end = skipRegex(code, i);
+      out += code.slice(i, end);
+      i = end;
     } else {
       IDENT.lastIndex = i;
       const word = IDENT.exec(code)?.[0];
@@ -95,24 +142,45 @@ function rewrite(code, scope, vars) {
 
 /** text[open] 是 '{'，回傳對應 '}' 的位置；會略過字串。找不到回傳 -1。 */
 function matchBrace(text, open) {
+  const closing = /^\{\/[a-z]+\s*\}/.exec(text.slice(open, open + 12)); // {/if} 的斜線不是正規表示式
+  if (closing) return open + closing[0].length - 1;
   let depth = 0;
   for (let i = open; i < text.length; i++) {
     const c = text[i];
-    if (c === '"' || c === "'" || c === '`') i = skipString(text, i) - 1;
+    const end = skipLiteral(text, i);
+    if (end > i) i = end - 1;
     else if (c === '{') depth++;
     else if (c === '}' && --depth === 0) return i;
   }
   return -1;
 }
 
-/** 在最外層用分隔字元切開，略過括號與字串裡的。 */
+/** 切開給人看的文字：引號、括號都只是普通字元，只有 {表達式} 和 \\ 跳脫要略過。 */
+function splitText(text, separator) {
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === '{') i = Math.max(i, matchBrace(text, i));
+    else if (text.startsWith(separator, i)) {
+      parts.push(text.slice(start, i));
+      i += separator.length - 1;
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+/** 切開程式碼：只認最外層的分隔字元，略過括號、字串與正規表示式裡的。 */
 function splitTop(text, separator) {
   const parts = [];
   let depth = 0;
   let start = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (c === '"' || c === "'" || c === '`') i = skipString(text, i) - 1;
+    const end = skipLiteral(text, i);
+    if (end > i) i = end - 1;
     else if ('([{'.includes(c)) depth++;
     else if (')]}'.includes(c)) depth--;
     else if (depth === 0 && text.startsWith(separator, i)) {
@@ -201,7 +269,7 @@ function parseBlock(cursor, isEnd, inChoice = false) {
     } else if (choice) {
       flush();
       if (inChoice) cursor.fail('選項裡面不能再放選項。請用 -> 跳到另一個段落。', line);
-      nodes.push(parseChoice(cursor, choice, indentOf(raw), line));
+      nodes.push(parseChoice(cursor, choice, raw, line));
     } else if (jump) {
       flush();
       nodes.push({ type: 'goto', target: jump[1], line });
@@ -230,6 +298,7 @@ function parseDirective(cursor, name, rest, line, inChoice) {
         const stop = /^@(elseif|else|end)\s*(.*)$/.exec(text.trim());
         if (stop[1] === 'end') break;
         const isElse = stop[1] === 'else';
+        if (isElse && stop[2]) cursor.fail(`@else 後面不能接東西。要再加條件請寫 @elseif ${stop[2].replace(/^if\s+/, '')}`, at);
         if (!isElse && !stop[2]) cursor.fail('@elseif 後面要有條件。', at);
         branches.push({ test: isElse ? null : stop[2], line: at, nodes: isElse ? body('@end') : body('@elseif', '@else', '@end') });
       }
@@ -287,30 +356,52 @@ function parseDirective(cursor, name, rest, line, inChoice) {
   }
 }
 
-function parseChoice(cursor, [, mark, head], indent, line) {
-  const arrow = splitTop(head, '->');
-  const target = arrow.length > 1 ? arrow.pop().trim() : null;
-  const node = { type: 'choice', once: mark === '*', label: arrow.join('->').trim(), hint: null, needs: [], cost: null, line, nodes: [] };
+const isBlank = (text) => !text.trim() || text.trim().startsWith('//');
 
-  // 收集縮排比選項更深的行；中間的空行只有在後面還有縮排內容時才算進來。
+/** 這一行算不算選項底下的內容。 */
+function isInner(cursor, { text, line }, head) {
+  const [mine, base] = [indentOf(text), indentOf(head)];
+  if (mine !== base) return mine > base;
+  const space = (raw) => /^\s*/.exec(raw)[0];
+  if (space(text) !== space(head) && !/^\s*(?:[+*]\s|@(?:end|else|elseif)\b)/.test(text)) {
+    cursor.fail('這一行和上面的選項混用了 tab 和空白，看不出是不是選項的內容。縮排請統一用一種。', line);
+  }
+  return false;
+}
+
+function parseChoice(cursor, [, mark, head], raw, line) {
+  const arrow = splitText(head, '->');
+  const target = arrow.length > 1 ? arrow.pop().trim() : null;
+  const node = { type: 'choice', once: mark === '*', label: arrow.join('->').trim(), hint: null, needs: [], costs: [], line, nodes: [] };
+
+  // 收集縮排比選項更深的行；中間的空行和註解，只有後面還有縮排內容時才算進來。
   const inner = [];
   while (!cursor.done) {
     let ahead = cursor.i;
-    while (ahead < cursor.lines.length && !cursor.lines[ahead].text.trim()) ahead++;
-    if (ahead >= cursor.lines.length || indentOf(cursor.lines[ahead].text) <= indent) break;
+    while (ahead < cursor.lines.length && isBlank(cursor.lines[ahead].text)) ahead++;
+    if (ahead >= cursor.lines.length || !isInner(cursor, cursor.lines[ahead], raw)) break;
     while (cursor.i <= ahead) inner.push(cursor.next());
   }
 
   const body = [];
+  let depth = 0;
   for (const entry of inner) {
-    const meta = /^@(hint|need|cost)\s+(.+)$/.exec(entry.text.trim());
-    if (!meta) body.push(entry);
-    else if (meta[1] === 'hint') node.hint = { text: meta[2], line: entry.line };
-    else if (meta[1] === 'cost') node.cost = { text: meta[2], line: entry.line };
+    const text = entry.text.trim();
+    const meta = /^@(hint|need|cost)\s+(.+)$/.exec(text);
+    if (!meta) {
+      if (/^@(?:if|for|live|after)\b/.test(text) || text === '@js') depth++;
+      else if (/^@end\b/.test(text)) depth--;
+      body.push(entry);
+      continue;
+    }
+    if (depth > 0) cursor.fail(`@${meta[1]} 要直接寫在選項底下，不能放進 @if 之類的區塊。條件不同時，請用 @if 包兩個選項。`, entry.line);
+    if (meta[1] === 'hint') node.hint = { text: node.hint ? `${node.hint.text} ${meta[2]}` : meta[2], line: entry.line };
+    else if (meta[1] === 'cost') node.costs.push({ text: meta[2], line: entry.line });
     else {
-      const [test, reason] = splitTop(meta[2], '::').map((part) => part.trim());
+      const [test, ...rest] = splitTop(meta[2], '::');
+      const reason = rest.join('::').trim();
       if (!reason) cursor.fail('寫法是 @need 條件 :: 不符合時給玩家看的原因', entry.line);
-      node.needs.push({ test, reason, line: entry.line });
+      node.needs.push({ test: test.trim(), reason, line: entry.line });
     }
   }
   node.nodes = parseBlock(new Cursor(body, cursor.file), () => false, true);
@@ -322,6 +413,9 @@ function parseChoice(cursor, [, mark, head], indent, line) {
 // 產生程式碼
 // ---------------------------------------------------------------------------
 
+/** 每次算結果都可能不同的寫法。 */
+const RANDOM = /\b(?:chance|random|either|Math\s*\.\s*random)\s*\(/;
+
 class Generator {
   constructor(passage) {
     this.passage = passage;
@@ -329,8 +423,11 @@ class Generator {
     this.links = [];
     this.lives = [];
     this.calls = [];
-    this.choices = 0;
+    this.labels = new Map(); // 選項文字 → 出現過幾次
     this.loops = 0;
+    this.indexes = []; // 目前在哪幾層 @for 裡
+    this.rolls = 0;
+    this.inMenu = false;
   }
 
   fail(message, line) {
@@ -349,26 +446,34 @@ class Generator {
   }
 
   condition(code, line, scope) {
-    if (/(?<![=!<>])=(?![=>])/.test(code.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""'))) {
+    if (/(?<![=!<>])=(?![=>])/.test(blank(code))) {
       this.fail(`條件「${code}」裡的 = 是「寫入」。要比較請用 ==。`, line);
     }
     return this.expr(code, line, scope, '條件');
   }
 
   syntax(code, original, line) {
-    try {
-      new Function(code);
-    } catch (error) {
-      if (error instanceof SyntaxError) this.fail(`看不懂「${original.trim()}」：${error.message}`, line);
-      // 其他錯誤代表環境禁止動態編譯（CSP），跳過預先檢查。
-    }
+    const problem = syntaxError(code);
+    if (problem) this.fail(`看不懂「${original.trim()}」：${problem}`, line);
+  }
+
+  /**
+   * 內文進場時跑一次，選單則會一直重算。條件或清單裡有擲骰子時，只擲進場那一次，
+   * 選單沿用結果；不然會出現「有人敲門」的文字，卻沒有「開門」的選項。
+   */
+  settled(code, expression, node, owner = node) {
+    if (!hasMenu(owner) || !RANDOM.test(blank(code))) return expression;
+    node.roll ??= this.rolls++;
+    const key = [str(`?${this.passage.name}#${node.roll}`), ...this.indexes.map((k) => `":"+${k}`)].join('+');
+    return this.inMenu ? `(T[${key}]??${expression})` : `(T[${key}]=${expression})`;
   }
 
   /** 跳轉目標：一般文字就是段落名稱；{…} 則當成表達式。 */
   target(text, line, scope, kind = 'go') {
     const dynamic = /^\{(.+)\}$/s.exec(text);
     if (dynamic) return this.expr(dynamic[1], line, scope);
-    this.links.push({ target: text, line, kind });
+    // @include 在內文和選單各走一遍，只記一次。
+    if (!this.links.some((link) => link.target === text && link.line === line && link.kind === kind)) this.links.push({ target: text, line, kind });
     return str(text);
   }
 
@@ -414,14 +519,18 @@ class Generator {
   }
 
   call(node, scope) {
-    this.calls.push({ name: node.name, args: tokens(node.rest), line: node.line });
     const args = [];
     const named = [];
+    const plain = []; // 給檢查工具看的：去掉引號、不含具名參數
     for (const token of tokens(node.rest)) {
       const pair = /^([\p{L}_][\p{L}\p{N}_-]*)=(.+)$/su.exec(token);
       if (pair) named.push(`${str(pair[1])}:${this.value(pair[2], node.line, scope)}`);
-      else args.push(this.value(token, node.line, scope));
+      else {
+        args.push(this.value(token, node.line, scope));
+        plain.push(token.replace(/^(["'])(.*)\1$/s, '$2'));
+      }
     }
+    this.calls.push({ name: node.name, args: plain, line: node.line });
     return `o.call(${str(node.name)},[${args}],{${named}});if(o.dest)return;`;
   }
 
@@ -434,8 +543,9 @@ class Generator {
 
   branches(node, scope, emit) {
     return node.branches
-      .map(({ test, line, nodes }, i) => {
-        const head = test === null ? '' : `if${this.condition(test, line, scope)}`;
+      .map((branch, i) => {
+        const { test, line, nodes } = branch;
+        const head = test === null ? '' : `if(${this.settled(test, `!!${this.condition(test, line, scope)}`, branch, node)})`;
         return `${i ? 'else ' : ''}${head}{${emit(nodes)}}`;
       })
       .join('');
@@ -444,28 +554,31 @@ class Generator {
   loop(node, scope, emit) {
     const k = `$k${this.loops++}`;
     const inner = [...scope, node.item, ...(node.index ? [node.index] : [])];
-    const list = this.expr(node.list, node.line, scope, '清單');
+    const list = this.settled(node.list, this.expr(node.list, node.line, scope, '清單'), node);
     const index = node.index ? `const ${node.index}=${k};` : '';
-    return `{let ${k}=-1;for(const ${node.item} of E.iterate(${list})){${k}++;${index}${emit(inner, k)}}}`;
+    this.indexes.push(k);
+    const inside = emit(inner);
+    this.indexes.pop();
+    return `{let ${k}=-1;for(const ${node.item} of E.iterate(${list})){${k}++;${index}${inside}}}`;
   }
 
   // ---- menu ---------------------------------------------------------------
 
-  menu(nodes, scope, keys = []) {
+  menu(nodes, scope) {
     return nodes
       .map((node) => {
         switch (node.type) {
           case 'choice':
-            return this.choice(node, scope, keys);
+            return this.choice(node, scope);
           case 'group':
             return `m.group(${str(node.name)});`;
           case 'include':
             return `m.include(${this.target(node.target, node.line, scope, 'include')});`;
           case 'if':
-            return hasMenu(node) ? `m.line=${node.line};${this.branches(node, scope, (inner) => this.menu(inner, scope, keys))}` : '';
+            return hasMenu(node) ? `m.line=${node.line};${this.branches(node, scope, (inner) => this.menu(inner, scope))}` : '';
           case 'for':
             return hasMenu(node)
-              ? `m.line=${node.line};${this.loop(node, scope, (inner, k) => this.menu(node.nodes, inner, [...keys, k]))}`
+              ? `m.line=${node.line};${this.loop(node, scope, (inner) => this.menu(node.nodes, inner))}`
               : '';
           case 'live':
           case 'after':
@@ -478,32 +591,45 @@ class Generator {
       .join('');
   }
 
-  choice(node, scope, keys) {
-    const id = [str(`${this.passage.name}#${this.choices++}`), ...keys.map((k) => `":"+${k}`)].join('+');
+  choice(node, scope) {
+    // 用選項文字當代號，而不是第幾個：改版時在前面插入新選項，用過的一次性選項才不會認錯。
+    const seen = this.labels.get(node.label) ?? 0;
+    this.labels.set(node.label, seen + 1);
+    const id = [str(`${this.passage.name}#${node.label}${seen ? `~${seen + 1}` : ''}`), ...this.indexes.map((k) => `":"+${k}`)].join('+');
     const html = ({ text, line }) => `m.html(o=>{${this.inline(text, line, scope)}})`;
     const needs = node.needs.map(
       ({ test, reason, line }) => `{ok:!!${this.condition(test, line, scope)},reason:${html({ text: reason, line })}}`,
     );
     const names = `const {${HELPERS}}=H;`;
+    this.inMenu = false; // 選項的內容是按下去才跑一次，算內文
+    const run = this.body(node.nodes, scope);
+    this.inMenu = true;
     return (
       `m.line=${node.line};m.add({id:${id},line:${node.line},once:${node.once},label:${html({ text: node.label, line: node.line })},` +
-      `hint:${node.hint ? html(node.hint) : 'null'},needs:[${needs}],cost:${this.cost(node.cost, scope)},` +
-      `run(E,S,T,H,o){${names}{${this.body(node.nodes, scope)}}}});`
+      `hint:${node.hint ? html(node.hint) : 'null'},needs:[${needs}],cost:${this.cost(node.costs, scope)},` +
+      `run(E,S,T,H,o){${names}{${run}}}});`
     );
   }
 
-  cost(cost, scope) {
-    if (!cost) return 'null';
-    const entries = splitTop(cost.text, ',').map((part) => {
-      const text = part.trim();
-      const time = /^(?:(\d+)h)?(?:(\d+)m)?$/.exec(text);
-      if (text && time) return `time:${Number(time[1] ?? 0) * 60 + Number(time[2] ?? 0)}`;
-      const change = /^\$([\p{ID_Continue}.]+)\s*([+-].+)$/su.exec(text);
-      if (!change) this.fail(`看不懂代價「${text}」。寫法像 @cost 1h20m, $體力 -5, $金錢 -30`, cost.line);
-      this.noting(cost.line).add(change[1].split('.')[0]);
-      return `${str(change[1])}:${this.expr(change[2], cost.line, scope)}`;
-    });
-    return `{${entries}}`;
+  cost(costs, scope) {
+    if (!costs.length) return 'null';
+    const total = new Map(); // 同一項寫了兩次就加起來
+    const add = (key, amount) => total.set(key, total.has(key) ? `${total.get(key)}+${amount}` : amount);
+    for (const { text: whole, line } of costs) {
+      for (const part of splitTop(whole, ',')) {
+        const text = part.trim();
+        const time = /^(?:(\d+)h)?(?:(\d+)m)?$/.exec(text);
+        if (text && time) {
+          add('time', String(Number(time[1] ?? 0) * 60 + Number(time[2] ?? 0)));
+          continue;
+        }
+        const change = /^\$([\p{ID_Continue}.]+)\s*([+-].+)$/su.exec(text);
+        if (!change) this.fail(`看不懂代價「${text}」。寫法像 @cost 1h20m, $體力 -5, $金錢 -30`, line);
+        this.noting(line).add(change[1].split('.')[0]);
+        add(change[1], this.expr(change[2], line, scope));
+      }
+    }
+    return `{${[...total].map(([key, amount]) => `${str(key)}:${amount}`)}}`;
   }
 
   // ---- 行內文字 -------------------------------------------------------------
@@ -515,7 +641,13 @@ class Generator {
     const close = () => {
       if (!open.length) return;
       const raw = BLOCK_HTML.test(open[0].text);
-      const body = open.map(({ text, line }) => this.inline(text, line, scope)).join(raw ? '' : `o.w("<br>");`);
+      let body = '';
+      let tag = null; // 上一行的 HTML 標籤還沒寫完
+      for (const [i, { text, line }] of open.entries()) {
+        if (i) body += raw || tag ? 'o.w("\\n");' : 'o.w("<br>");';
+        body += this.inline(text, line, scope, tag);
+        tag = this.tagLeft;
+      }
       code += raw ? body : `o.w("<p>");${body}o.w("</p>");`;
       open = [];
     };
@@ -532,7 +664,8 @@ class Generator {
     return code;
   }
 
-  inline(text, line, scope) {
+  /** tag 是上一行沒寫完的 HTML 標籤（null 代表沒有）；這一行結束時還沒寫完就留在 this.tagLeft。 */
+  inline(text, line, scope, tag = null) {
     const code = [`o.line=${line};`];
     const stack = [];
     let buffer = '';
@@ -545,7 +678,22 @@ class Generator {
 
     for (let i = 0; i < text.length; ) {
       const c = text[i];
-      if (c === '\\' && i + 1 < text.length) {
+      if (tag) {
+        // HTML 標籤原樣帶過，但屬性裡的 {表達式} 仍然有效。引號裡的 > 不算結束。
+        if (c === '{') {
+          const end = matchBrace(text, i);
+          if (end < 0) this.fail('有 { 沒有對應的 }。', line);
+          flush();
+          code.push(`o.v(${this.expr(text.slice(i + 1, end), line, scope)});`);
+          i = end + 1;
+          continue;
+        }
+        if (tag.quote) tag.quote = c === tag.quote ? null : tag.quote;
+        else if ((c === '"' || c === "'") && text[i - 1] === '=') tag.quote = c;
+        else if (c === '>') tag = null;
+        buffer += c;
+        i++;
+      } else if (c === '\\' && i + 1 < text.length) {
         buffer += text[i + 1];
         i += 2;
       } else if (c === '{') {
@@ -557,27 +705,18 @@ class Generator {
       } else if (text.startsWith('[[', i)) {
         const end = text.indexOf(']]', i);
         if (end < 0) this.fail('連結 [[ 沒有對應的 ]]。', line);
-        const [label, target = label] = splitTop(text.slice(i + 2, end), '->').map((part) => part.trim());
+        const [label, target = label] = splitText(text.slice(i + 2, end), '->').map((part) => part.trim());
         flush();
         code.push(`o.link(${this.target(target, line, scope)},()=>{${this.inline(label, line, scope)}});`);
         i = end + 2;
       } else if (c === '<' && /[a-z/]/i.test(text[i + 1] ?? '')) {
-        // HTML 標籤原樣帶過，但屬性裡的 {表達式} 仍然有效。
-        const end = text.indexOf('>', i);
-        const stop = end < 0 ? text.length : end + 1;
-        while (i < stop) {
-          if (text[i] === '{') {
-            const close = matchBrace(text, i);
-            if (close < 0) this.fail('有 { 沒有對應的 }。', line);
-            flush();
-            code.push(`o.v(${this.expr(text.slice(i + 1, close), line, scope)});`);
-            i = close + 1;
-          } else buffer += text[i++];
-        }
+        tag = { quote: null };
+        buffer += c;
+        i++;
       } else if (c === '*') {
         const mark = text.startsWith('**', i) ? '**' : '*';
         const closing = openMarks.has(mark);
-        if (closing || text.indexOf(mark, i + mark.length) >= 0) {
+        if (closing || hasMark(text, i + mark.length, mark)) {
           buffer += `<${closing ? '/' : ''}${marks[mark]}>`;
           if (closing) openMarks.delete(mark);
           else openMarks.add(mark);
@@ -589,7 +728,8 @@ class Generator {
       }
     }
     flush();
-    if (stack.length) this.fail(`{${stack.at(-1)}} 沒有對應的 {/${stack.at(-1)}}。`, line);
+    if (stack.length) this.fail(`{${stack.at(-1)}} 沒有對應的 {/${stack.at(-1).replace('else', 'if')}}。`, line);
+    this.tagLeft = tag;
     return code.join('');
   }
 
@@ -602,19 +742,24 @@ class Generator {
       stack.push('if');
       return `if${this.condition(match[1], line, scope)}{`;
     }
+    if (/^else\s*if\b/.test(source) && !/^elseif\s/.test(source)) this.fail('要再加條件請寫 {elseif 條件}。', line);
     if ((match = /^elseif\s+(.+)$/s.exec(source))) {
+      if (stack.at(-1) === 'else') this.fail('{elseif} 要寫在 {else} 前面。', line);
       if (stack.at(-1) !== 'if') this.fail('{elseif} 前面沒有 {if}。', line);
       return `}else if${this.condition(match[1], line, scope)}{`;
     }
     if (source === 'else') {
+      if (stack.at(-1) === 'else') this.fail('一個 {if} 只能有一個 {else}。', line);
       if (stack.at(-1) !== 'if') this.fail('{else} 前面沒有 {if}。', line);
+      stack[stack.length - 1] = 'else';
       return '}else{';
     }
     if (source === '/if') {
+      if (stack.at(-1) === 'else') stack[stack.length - 1] = 'if';
       pop('if');
       return '}';
     }
-    if ((match = /^fx\s+([\w-]+)$/.exec(source))) {
+    if ((match = /^fx\s+([\p{L}\p{N}_-]+)$/u.exec(source))) {
       stack.push('fx');
       return `o.w(${str(`<span class="m-fx" data-fx="${match[1]}">`)});`;
     }
@@ -636,6 +781,32 @@ const hasMenu = (node) =>
   node.type === 'include' ||
   Boolean(node.nodes?.some(hasMenu)) ||
   Boolean(node.branches?.some((branch) => branch.nodes.some(hasMenu)));
+
+/** 後面還有沒有同樣的 * 可以配對；跳脫、{表達式} 和 HTML 標籤裡的不算。 */
+function hasMark(text, from, mark) {
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === '{') i = Math.max(i, matchBrace(text, i));
+    else if (text[i] === '<' && /[a-z/]/i.test(text[i + 1] ?? '')) i = text.indexOf('>', i) < 0 ? text.length : text.indexOf('>', i);
+    else if (text[i] === '*') {
+      const found = text.startsWith('**', i) ? '**' : '*';
+      if (found === mark) return true;
+      i += found.length - 1;
+    }
+  }
+  return false;
+}
+
+/** 用執行時同樣的嚴格模式檢查語法。沒問題回傳 null。 */
+function syntaxError(code) {
+  try {
+    new Function(`"use strict";${code}`);
+  } catch (error) {
+    if (error instanceof SyntaxError) return error.message;
+    // 其他錯誤代表環境禁止動態編譯（CSP），跳過預先檢查。
+  }
+  return null;
+}
 
 /** 指令參數：以空白分隔，但 {…} 和引號內的空白保留。 */
 function tokens(text) {
@@ -663,10 +834,34 @@ function tokens(text) {
 
 /** 編譯一個段落，回傳 JS 物件原始碼與靜態資訊（給檢查工具用）。 */
 function compilePassage(passage) {
+  const result = generate(passage, passage.nodes);
+  const problem = syntaxError(`return ${result.code}`);
+  if (problem) throw new CompileError(`單看每一行都沒錯，合起來卻看不懂：${problem}`, passage.file, culprit(passage, passage.nodes) ?? passage.line);
+  return result;
+}
+
+/** 合起來才出錯（例如同一段宣告兩次 const t）時，一個一個加回去，看是哪一行弄壞的。 */
+function culprit(passage, nodes, wrap = (list) => list) {
+  for (const [i, node] of nodes.entries()) {
+    const before = nodes.slice(0, i);
+    if (!syntaxError(`return ${generate(passage, wrap([...before, node])).code}`)) continue;
+    if (node.nodes) return culprit(passage, node.nodes, (list) => wrap([...before, { ...node, nodes: list }])) ?? node.line;
+    for (const [k, branch] of (node.branches ?? []).entries()) {
+      const swap = (list) => wrap([...before, { ...node, branches: [...node.branches.slice(0, k), { ...branch, nodes: list }] }]);
+      const line = culprit(passage, branch.nodes, swap);
+      if (line) return line;
+    }
+    return node.line;
+  }
+  return null;
+}
+
+function generate(passage, nodes) {
   const g = new Generator(passage);
   const names = `const {${HELPERS}}=H;`;
-  const body = g.body(passage.nodes, []);
-  const menu = g.menu(passage.nodes, []);
+  const body = g.body(nodes, []);
+  g.inMenu = true;
+  const menu = g.menu(nodes, []);
   const lives = g.lives.map((code) => `(E,S,T,H,o)=>{${names}{${code}}}`);
   const code =
     `{name:${str(passage.name)},tags:${str(passage.tags)},file:${str(passage.file)},line:${passage.line},` +

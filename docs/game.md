@@ -39,6 +39,10 @@ shape: { 人: { '*': { 交情: { min: 0, max: 5, int: true } } } },
 
 讀寫沒宣告過的名稱會報錯，並提示最接近的名字。
 
+- 不管是改一個數值，還是一次寫入整個物件，規則都會套用。
+- `int` 配 `perHour` 時，零頭會先存著，滿 1 才動。走十二次五分鐘和走一次一小時，結果一樣。
+- 把 `game.js` 裡的物件放進狀態會抄一份，之後怎麼改都不會動到原本的定義。
+
 ## 立繪
 
 ```js
@@ -129,10 +133,11 @@ layout: { columns: '320px 1fr 280px', hide: ['vitals'] },
 
 - `region`：`left` `center` `right` `overlay`。
 - `effect(() => …)` 裡讀到的狀態一變就會重跑。
-- `cleanup(fn)` 在面板卸下時執行。
+- `cleanup(fn)` 在元件收掉時執行。面板會一直掛著，所以主要是給 `mounts` 用的。
+- `signal` 是元件收掉時會觸發的 `AbortSignal`。非同步載入的套件，`await` 回來後先看 `signal.aborted`；收掉後才登記的 `effect` 和 `on` 會自動作廢。
 - 要改狀態請用 `E.act((o) => …)`，這樣算一步，能回上一步，也會存檔。
-- `shadow: true` 放進 Shadow DOM，樣式完全隔開。
-- 內建面板是 `place` `scene` `vitals` `tools` `log` `choices` `actor`，同名就能換掉。
+- `shadow: true` 放進 Shadow DOM，外面的樣式進不去，裡面的也出不來。
+- 內建面板是 `place` `scene` `vitals` `tools` `log` `choices` `actor`，同名就能換掉，設成 `false` 就是拿掉。
 
 `mounts` 寫法相同，用來做 `@mount` 放進文字裡的元件。
 
@@ -142,13 +147,15 @@ layout: { columns: '320px 1fr 280px', hide: ['vitals'] },
 
 | 事件 | 時機 |
 |---|---|
-| `turn:before` `turn:after` | 每一步前後。在 `turn:after` 可以用 `o.goto()` 改道 |
+| `turn:before` `turn:after` | 每一步前後。在 `turn:after` 可以用 `o.goto()` 改道；改道後會再檢查一次，`first` 只有第一次是 `true` |
 | `enter` | 進入段落 |
 | `time` | 時間前進 |
 | `turn:done` | 這一步確定成立 |
 | `load` `back` `saved` `error` | 讀檔、回上一步、存好、出錯 |
 
-任何一步途中出錯，整步都會還原，玩家停在按下去之前的狀態。
+任何一步途中出錯，整步都會還原，玩家停在按下去之前的狀態。`turn:done` 之後才出的錯只會跳通知，不影響進度。
+
+`turn:after` 裡每步只該算一次的事，要看 `first`：`'turn:after'({ o, first }, E) { if (first) E.S.步數++; }`
 
 ## 存檔與改版
 
@@ -159,4 +166,6 @@ version: 2,
 migrations: { 2: (state) => { state.金錢 = state.錢; delete state.錢; } },
 ```
 
-新增的狀態會自動補預設值，不用寫轉換。
+新增的狀態會自動補預設值，不用寫轉換。玩家用掉、刪掉的東西不會被補回來。
+
+讀檔時也會檢查規則：超出上下限的會收回範圍內，型別不對或選項已經不存在的，那一格改用預設值。

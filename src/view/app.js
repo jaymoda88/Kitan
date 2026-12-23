@@ -3,7 +3,7 @@ import { audioSystem } from './audio.js';
 import { devPanel } from './dev.js';
 import { savesDialog, settingsDialog } from './dialogs.js';
 import { Images } from './images.js';
-import { choicesPanel, logPanel, make } from './prose.js';
+import { attach, choicesPanel, logPanel, make } from './prose.js';
 import { scenePanel } from './scene.js';
 import { placePanel, vitalsPanel } from './status.js';
 import { Ticker } from './ticker.js';
@@ -75,38 +75,55 @@ export function mountApp(root, { E, saves, settings, mods, restart, reload }) {
     setTimeout(() => node.remove(), isError ? 12000 : 2600);
   }
 
-  /** 每塊面板拿到自己的一份工具；面板收掉時，它開的 effect 與監聽也一起收。 */
+  /**
+   * 每塊面板、每個元件拿到自己的一份工具；收掉時，它開的 effect 與監聽也一起收。
+   * 非同步初始化的套件可能在收掉之後才跑到這裡：那時登記的不算數，清理的工作馬上做。
+   */
   function makeApi() {
     const undo = new Set();
+    const leaving = new AbortController();
+    const gone = () => leaving.signal.aborted;
     const api = {
       E, S, H: E.H, images, ticker, settings, notify, open,
       props: {},
+      /** 收掉時會觸發，可以交給 fetch、addEventListener 或 await 之後檢查 signal.aborted。 */
+      signal: leaving.signal,
       asset: (path) => images.url(path),
       isCut: () => cut,
-      cleanup: (fn) => void undo.add(fn),
+      cleanup: (fn) => void (gone() ? fn() : undo.add(fn)),
       effect(fn) {
+        if (gone()) return;
         undo.add(
           store.effect(() => {
             try {
               fn();
             } catch (error) {
-              report({ error, where: error.where ?? '畫面更新', soft: true });
+              E.fault(error, error.where ?? '畫面更新');
             }
           }),
         );
       },
-      on: (name, listener) => void undo.add(E.on(name, listener)),
+      on: (name, listener) => void (gone() || undo.add(E.on(name, listener))),
       child() {
         const child = makeApi();
+        if (gone()) child.dispose();
         const off = () => child.dispose();
         undo.add(off);
         child.cleanup(() => undo.delete(off));
         return child;
       },
       dispose() {
+        if (gone()) return;
+        leaving.abort();
         const all = [...undo].reverse();
         undo.clear();
-        for (const fn of all) fn();
+        for (const fn of all) {
+          try {
+            fn();
+          } catch (error) {
+            E.fault(error, '收掉元件');
+          }
+        }
       },
     };
     return api;
@@ -125,7 +142,10 @@ export function mountApp(root, { E, saves, settings, mods, restart, reload }) {
   E.on('error', report);
 
   const panels = new Map(Object.entries(PANELS).map(([id, def]) => [id, { id, ...def }]));
-  for (const [id, def] of E.panels) panels.set(id, { ...panels.get(id), ...def });
+  for (const [id, def] of E.panels) {
+    if (def === false) panels.delete(id);
+    else panels.set(id, { ...panels.get(id), ...def });
+  }
   for (const id of E.config.layout?.hide ?? []) panels.delete(id);
   const mount = (def) => {
     const el = make('section', 'm-panel');
@@ -135,11 +155,8 @@ export function mountApp(root, { E, saves, settings, mods, restart, reload }) {
     if (body !== el) el.append(body);
     const target = def.shadow ? body.attachShadow({ mode: 'open' }) : body;
     regions[def.region ?? 'right'].append(el);
-    try {
-      def.mount(target, makeApi());
-    } catch (error) {
-      report({ error, where: `面板「${def.id}」`, soft: true });
-    }
+    const scope = makeApi();
+    attach(E, scope, `面板「${def.id}」`, () => def.mount(target, scope));
   };
   [...panels.values()].sort((a, b) => (a.order ?? 50) - (b.order ?? 50)).forEach(mount);
 
@@ -165,7 +182,13 @@ export function mountApp(root, { E, saves, settings, mods, restart, reload }) {
     node.classList.remove(className);
     void node.offsetWidth;
     node.classList.add(className);
-    node.addEventListener('animationend', (event) => event.target === node && node.classList.remove(className), { once: true });
+    // 子元素的動畫播完也會冒泡到這裡，要等到自己的才算數。
+    const done = (event) => {
+      if (event.target !== node) return;
+      node.classList.remove(className);
+      node.removeEventListener('animationend', done);
+    };
+    node.addEventListener('animationend', done);
   });
 
   return {

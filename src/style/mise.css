@@ -1,8 +1,32 @@
 /*
- * 圖層順序：第三方套件 → 引擎 → 遊戲自己的 style.css（不分層，永遠最大）。
+ * 圖層順序：底 → 第三方套件 → 隔離 → 引擎 → 遊戲自己的 style.css（不分層，永遠最大）。
  * 所以 Bootstrap 之類的套件蓋不掉引擎介面，遊戲作者則什麼都蓋得掉。
  */
-@layer vendor, mise;
+@layer base, vendor, guard, mise;
+
+/* 最底層的歸零。套件自己的元件在面板裡可以蓋過它，所以卡片、清單的間距不會被引擎壓平。 */
+@layer base {
+  .m-app :where(h1, h2, h3, p, dl, dd, ul, ol) { margin: 0; padding: 0; }
+}
+
+/*
+ * 隔離層：引擎沒設過的屬性，套件還是會漏進來（例如全域的 h1 { color }）。
+ * 先把引擎自己的元素還原成瀏覽器預設，再由 mise 層往上畫。
+ * 只管引擎的元素和文字區的一般文字標籤；元件裡面、圖片和 SVG 都不碰。
+ */
+@layer guard {
+  body { all: revert; }
+  .m-app {
+    all: revert;
+    font-style: normal; letter-spacing: normal; word-spacing: normal; line-height: normal; white-space: normal;
+    text-align: start; text-indent: 0; text-shadow: none; text-transform: none; cursor: auto; visibility: visible;
+  }
+  .m-app :where([class^='m-'], [class*=' m-']) { all: revert; }
+  :where(.m-place, .m-vitals, .m-log, .m-choices, .m-actor, .m-dialog)
+    :where(h1, h2, h3, h4, h5, h6, p, a, b, i, em, strong, small, s, u, mark, ruby, rt, span, div, section, header, blockquote, ul, ol, li, dl, dt, dd, pre, code, kbd, hr, label, button, input, select, textarea, summary, details):not([class], .m-mount *) {
+    all: revert;
+  }
+}
 
 @layer mise {
   :root {
@@ -35,7 +59,8 @@
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }
-  .m-app :is(h1, h2, h3, p, dl, dd, ul, ol) { margin: 0; padding: 0; }
+  :where(.m-place, .m-vitals, .m-log, .m-choices, .m-actor, .m-dialog) :where(h1, h2, h3, p, dl, dd, ul, ol):where(:not(.m-mount *)),
+  :where(h1, h2, h3, p, dl, dd, ul, ol):where([class^='m-'], [class*=' m-']) { margin: 0; padding: 0; }
   .m-app [hidden] { display: none; }
   .m-app :focus-visible { outline: 2px solid var(--m-accent); outline-offset: 2px; }
   .m-center:focus { outline: none; }
@@ -70,7 +95,7 @@
   .m-bar::before { content: ''; display: block; height: 100%; background: var(--m-stat, var(--m-calm)); transform: scaleX(var(--ratio, 0)); transform-origin: left; transition: transform .45s cubic-bezier(.2, .7, .2, 1); }
   .m-vital.is-low :is(.m-value, .m-tier) { color: var(--m-warn); }
   .m-vital.is-low .m-bar::before { background: var(--m-warn); }
-  .m-delta { position: absolute; left: 7.6em; top: 0; font-weight: 600; pointer-events: none; animation: m-delta 1.6s ease-out both; }
+  .m-delta { margin-right: auto; font-weight: 600; white-space: nowrap; pointer-events: none; animation: m-delta 1.6s ease-out both; }
   .m-delta.is-up { color: var(--m-calm); }
   .m-delta.is-down { color: var(--m-warn); }
   @keyframes m-delta { 0% { opacity: 0; translate: 0 6px; } 15%, 65% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -6px; } }
@@ -198,5 +223,7 @@
   }
   @media (max-width: 1023px) { .m-choice { grid-template-columns: 1fr auto; } .m-choice kbd { display: none; } }
 
-  :root[data-motion='off'] .m-app :is(*, *::before) { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  :root[data-motion='off'] .m-app *,
+  :root[data-motion='off'] .m-app *::before,
+  :root[data-motion='off'] .m-app *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }

@@ -32,9 +32,18 @@ const isPlain = (value) => {
   return proto === Object.prototype || proto === null || Array.isArray(value);
 };
 
-/** 剝掉 Proxy，並確認整串都是存得進存檔的純資料。 */
-function clean(value, where, seen = new Set()) {
-  value = toRaw(value);
+const isBox = (value) => value !== null && typeof value === 'object';
+
+const forbid = (key) => {
+  if (key === '__proto__') throw new StateError('「__proto__」不能當名稱，換一個。');
+};
+
+/**
+ * 把要寫進狀態的值收成純資料。
+ * 已經在狀態裡的東西（Proxy）直接沿用，搬動陣列元素才不必重抄；
+ * 外面來的物件一律抄一份，之後改狀態才不會改到 game.js 裡的定義。
+ */
+function clean(value, where, host = null, above = []) {
   const type = typeof value;
   if (value === null || type === 'undefined' || type === 'string' || type === 'boolean') return value;
   if (type === 'number') {
@@ -44,18 +53,34 @@ function clean(value, where, seen = new Set()) {
   if (type !== 'object') {
     throw new StateError(`「${where}」不能放 ${type}。狀態只收純資料，函式請放進 helpers 或外掛。`);
   }
+  const raw = toRaw(value);
+  if (raw !== value) {
+    if (host && contains(raw, host)) throw circular(where);
+    return raw;
+  }
   if (!isPlain(value)) {
     const name = value.constructor?.name ?? '物件';
     throw new StateError(`「${where}」不能放 ${name} 的實體。請改存純物件或陣列，存檔才讀得回來。`);
   }
-  if (seen.has(value)) return value;
-  seen.add(value);
+  if (above.includes(value)) throw circular(where);
+  above.push(value);
+  const copy = Array.isArray(value) ? new Array(value.length) : {};
   for (const key of Object.keys(value)) {
-    const before = value[key];
-    const after = clean(before, `${where}.${key}`, seen);
-    if (after !== before) value[key] = after;
+    forbid(key);
+    copy[key] = clean(value[key], `${where}.${key}`, host, above);
   }
-  return value;
+  above.pop();
+  return copy;
+}
+
+const circular = (where) => new StateError(`「${where}」繞一圈又放回自己裡面。狀態只收純資料，這樣存不了檔。`);
+
+/** node 底下（含自己）有沒有 target。 */
+function contains(node, target, seen = new Set()) {
+  if (node === target) return true;
+  if (seen.has(node)) return false;
+  seen.add(node);
+  return Object.values(node).some((value) => isBox(value) && contains(value, target, seen));
 }
 
 /** 找最像的名字，用在「你是不是要打……」。 */
@@ -92,7 +117,9 @@ export class Store {
   #scheduled = false;
   #active = null;
   #frames = [];
+  #evicted = null;
   #locks = 0;
+  #declared = new Set();
 
   /**
    * @param {object} options
@@ -120,9 +147,10 @@ export class Store {
       get: (t, key, receiver) => {
         if (key === RAW) return t;
         if (typeof key === 'symbol') return Reflect.get(t, key, receiver);
-        const rule = ruleFor(schema, key);
+        forbid(key);
+        const rule = ruleFor(schema, key, t);
         if (isStat(rule) && rule.computed) return rule.computed(this.state, receiver);
-        if (isRoot && this.strict && !(key in t) && !PASS_THROUGH.has(key)) throw this.#unknown(key);
+        if (isRoot && this.strict && !this.#knows(t, key) && !PASS_THROUGH.has(key)) throw this.#unknown(key);
         this.#track(t, key);
         const value = t[key];
         return value !== null && typeof value === 'object' ? this.#wrap(value, isStat(rule) ? null : rule) : value;
@@ -130,12 +158,14 @@ export class Store {
 
       set: (t, key, value) => {
         this.#assertWritable(key);
-        const rule = ruleFor(schema, key);
+        forbid(key);
+        const rule = ruleFor(schema, key, t);
         const name = rule?.id ?? String(key);
-        if (isStat(rule) && rule.computed) throw new StateError(`「${name}」是算出來的數值，不能直接寫入。`);
-        if (isRoot && this.strict && !(key in t)) throw this.#unknown(key);
-        value = clean(value, name);
+        if (isStat(rule) && rule.computed) throw computedError(name);
+        if (isRoot && this.strict && !this.#knows(t, key)) throw this.#unknown(key);
+        value = clean(value, name, t);
         if (isStat(rule)) value = this.#coerce(rule, name, value);
+        else this.#fit(value, rule, name);
         this.#write(t, key, value, isStat(rule) ? rule : null);
         return true;
       },
@@ -143,7 +173,9 @@ export class Store {
       deleteProperty: (t, key) => {
         this.#assertWritable(key);
         if (!Object.hasOwn(t, key)) return true;
-        this.#record({ t, key, had: true, old: t[key] });
+        // 記下後面有哪些鍵，還原時才能放回原來的順序。
+        const keys = Array.isArray(t) ? [] : Object.keys(t);
+        this.#record({ t, key, had: true, old: t[key], after: keys.slice(keys.indexOf(key) + 1) });
         delete t[key];
         this.#trigger(t, key);
         this.#trigger(t, KEYS);
@@ -159,6 +191,10 @@ export class Store {
       ownKeys: (t) => {
         this.#track(t, KEYS);
         return Reflect.ownKeys(t);
+      },
+
+      preventExtensions: () => {
+        throw new StateError('狀態不能凍結，凍結後就沒辦法還原了。');
       },
     });
 
@@ -217,8 +253,39 @@ export class Store {
     return value;
   }
 
+  /**
+   * 一次寫入一整個物件時，裡面有規則的數值也要照規則走。
+   * 讀檔時多給一份 defaults：舊存檔或別人改過的檔案可能有不合規則的值，那一格改用預設值。
+   */
+  #fit(value, schema, where, defaults = null) {
+    if (!schema || !isBox(value)) return;
+    for (const key of Object.keys(value)) {
+      const rule = ruleFor(schema, key, value);
+      if (!rule) continue;
+      const name = isStat(rule) ? (rule.id ?? key) : where ? `${where}.${key}` : key;
+      if (!isStat(rule)) {
+        this.#fit(value[key], rule, name, defaults && (isBox(defaults[key]) ? defaults[key] : {}));
+      } else if (rule.computed) {
+        if (!defaults) throw computedError(name);
+        delete value[key];
+      } else {
+        try {
+          this.#write(value, key, this.#coerce(rule, name, value[key]), null);
+        } catch (error) {
+          if (!defaults || defaults[key] === undefined) throw error;
+          value[key] = this.#coerce(rule, name, defaults[key]);
+        }
+      }
+    }
+  }
+
+  /** 宣告過的欄位就算被刪掉，也還是認得。 */
+  #knows(t, key) {
+    return key in t || this.#declared.has(key);
+  }
+
   #unknown(key) {
-    const hint = nearest(String(key), Object.keys(this.#root));
+    const hint = nearest(String(key), new Set([...Object.keys(this.#root), ...this.#declared]));
     return new StateError(`沒有宣告過「${String(key)}」這個狀態。${hint ? `是不是要用「${hint}」？` : '請先寫進 state 或 stats。'}`);
   }
 
@@ -238,12 +305,13 @@ export class Store {
 
   /** 宣告頂層欄位（已存在就不動）。 */
   declare(defaults) {
-    fill(this.#root, clean(structuredClone(defaults), 'state'));
+    for (const key of Object.keys(defaults)) this.#declared.add(key);
+    fill(this.#root, clean(defaults, 'state'));
     this.#trigger(this.#root, KEYS);
   }
 
   has(key) {
-    return key in this.#root || isStat(this.schema[key]);
+    return this.#knows(this.#root, key) || isStat(this.schema[key]);
   }
 
   /** 用 'npc.yen.trust' 這種路徑讀寫。 */
@@ -359,12 +427,20 @@ export class Store {
   begin() {
     this.#frames.push([]);
     // 至少留一步：就算關掉「回上一步」，出錯時還是要能整步還原。
-    if (this.#frames.length > Math.max(1, this.depth)) this.#frames.shift();
+    this.#evicted = this.#frames.length > Math.max(1, this.depth) ? this.#frames.shift() : null;
+  }
+
+  /** 這一步失敗了：整步還原，連開始時擠掉的那一步歷史也放回來。 */
+  abort() {
+    this.undo();
+    if (this.#evicted) this.#frames.unshift(this.#evicted);
+    this.#evicted = null;
   }
 
   /** 忘掉過去，把現在當成起點。 */
   forget() {
     this.#frames = [];
+    this.#evicted = null;
   }
 
   /** 還原最近一步，沒有可還原的就回傳 false。 */
@@ -372,9 +448,14 @@ export class Store {
     const frame = this.#frames.pop();
     if (!frame) return false;
     for (let i = frame.length - 1; i >= 0; i--) {
-      const { t, key, had, old } = frame[i];
+      const { t, key, had, old, after } = frame[i];
       if (had) t[key] = old;
       else delete t[key];
+      for (const later of after ?? []) {
+        const value = t[later];
+        delete t[later];
+        t[later] = value;
+      }
       this.#trigger(t, key);
       this.#trigger(t, KEYS);
       if (Array.isArray(t)) this.#trigger(t, 'length');
@@ -398,33 +479,66 @@ export class Store {
     return structuredClone(this.#root);
   }
 
-  /** 換上另一份資料；存檔裡沒有的新欄位用 defaults 補齊。 */
-  replace(data, defaults = {}) {
-    const next = clean(structuredClone(data), 'state');
-    fill(next, structuredClone(defaults));
-    const keys = new Set([...Object.keys(this.#root), ...Object.keys(next)]);
-    for (const key of Object.keys(this.#root)) delete this.#root[key];
-    Object.assign(this.#root, next);
-    this.#frames = [];
-    for (const key of keys) this.#trigger(this.#root, key);
-    this.#trigger(this.#root, KEYS);
+  /**
+   * 換上另一份資料；裡面沒有的新欄位用 defaults 補齊，gone 列出的除外（那是玩家用掉的）。
+   * 失敗就維持原樣；成功則回傳一個「反悔」函式，連回上一步的歷史一起換回來。
+   */
+  replace(data, defaults = {}, gone = []) {
+    const next = clean(data, 'state');
+    const extra = clean(defaults, 'state');
+    const swap = (content, frames) => {
+      const keys = new Set([...Object.keys(this.#root), ...Object.keys(content)]);
+      for (const key of Object.keys(this.#root)) delete this.#root[key];
+      Object.assign(this.#root, content);
+      this.#frames = frames;
+      this.#evicted = null;
+      for (const key of keys) this.#trigger(this.#root, key);
+      this.#trigger(this.#root, KEYS);
+    };
+    const before = { ...this.#root };
+    const frames = this.#frames;
+    for (const key of Object.keys(extra)) this.#declared.add(key);
+    fill(next, extra, new Set(gone.map((path) => JSON.stringify(path))));
+    swap(next, []);
+    try {
+      this.#fit(this.#root, this.schema, '', clean(defaults, 'state'));
+    } catch (error) {
+      swap(before, frames);
+      throw error;
+    }
+    return () => swap(before, frames);
   }
 }
 
-function ruleFor(schema, key) {
+const computedError = (name) => new StateError(`「${name}」是算出來的數值，不能直接寫入。`);
+
+function ruleFor(schema, key, target) {
   if (!schema || isStat(schema) || typeof key === 'symbol') return null;
+  if (key === 'length' && Array.isArray(target)) return null; // '*' 管的是元素，不是長度
   return (Object.hasOwn(schema, key) ? schema[key] : schema['*']) ?? null;
 }
 
 /** 只補缺的鍵，不覆蓋既有的值。陣列視為整體，不逐項補。 */
-export function fill(target, defaults) {
+export function fill(target, defaults, gone = new Set(), path = []) {
   for (const key of Object.keys(defaults)) {
+    const here = [...path, key];
+    if (gone.size && gone.has(JSON.stringify(here))) continue;
     const have = target[key];
     const want = defaults[key];
     if (!Object.hasOwn(target, key)) target[key] = want;
-    else if (have && want && typeof have === 'object' && typeof want === 'object' && !Array.isArray(have) && !Array.isArray(want)) {
-      fill(have, want);
-    }
+    else if (isBox(have) && isBox(want) && !Array.isArray(have) && !Array.isArray(want)) fill(have, want, gone, here);
   }
   return target;
+}
+
+/** fill 會補回來、但其實是玩家用掉或清空的鍵。存檔時記下來，讀檔才不會復活。 */
+export function missing(target, defaults, path = []) {
+  const found = [];
+  for (const key of Object.keys(defaults)) {
+    const have = target[key];
+    const want = defaults[key];
+    if (!Object.hasOwn(target, key) || have === undefined) found.push([...path, key]);
+    else if (isBox(have) && isBox(want) && !Array.isArray(have) && !Array.isArray(want)) found.push(...missing(have, want, [...path, key]));
+  }
+  return found;
 }

@@ -3,6 +3,13 @@
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ENTITIES[c]);
 
+const INCLUDE_LIMIT = 40;
+
+/** 數 @include 疊了幾層；互相引用時給看得懂的錯誤。 */
+export function deeper(host, name) {
+  if (++host.depth > INCLUDE_LIMIT) throw new Error(`@include 疊了超過 ${INCLUDE_LIMIT} 層，「${name}」可能和別的段落互相引用。`);
+}
+
 export class Output {
   constructor(engine) {
     this.E = engine;
@@ -10,6 +17,7 @@ export class Output {
     this.line = 0;
     this.dest = null;
     this.passage = null;
+    this.depth = 0;
   }
 
   /** 原樣輸出（作者寫的 HTML）。 */
@@ -62,7 +70,9 @@ export class Output {
     const passage = this.E.passage(name);
     const outer = this.passage;
     this.passage = passage;
+    deeper(this, name);
     passage.body(this.E, this.E.S, this.E.S._local, this.E.H, this);
+    this.depth--;
     this.passage = outer;
   }
 
@@ -73,7 +83,9 @@ export class Output {
   }
 
   where() {
-    return this.passage ? `${this.passage.file}:${this.line}（${this.passage.name}）` : '（程式碼）';
+    const { file, name } = this.passage ?? {};
+    if (!file) return name ?? '（程式碼）';
+    return `${file}${this.line ? `:${this.line}` : ''}（${name}）`;
   }
 
   /** 收成一段 HTML，順便拿掉條件不成立而留下的空段落。 */

@@ -59,7 +59,7 @@ const commands = {
     for (const note of notes) console.log(`・ ${note}`);
     if (stats) console.log(`走過 ${stats.visited}/${stats.passages} 個段落，亂走 ${stats.runs} 輪共 ${stats.taken} 步，最大存檔 ${size(stats.largest)}。`);
     if (errors.length) process.exitCode = 1;
-    else console.log('✓ 沒有錯誤');
+    else console.log(stats ? '✓ 沒有錯誤' : '劇本的連結沒有問題，但其他都沒檢查到。');
   },
 };
 

@@ -1,0 +1,24 @@
+/* 這份不分圖層，永遠蓋得過引擎與套件。 */
+:root { --m-accent: #e08a55; }
+.m-choice { border-radius: 2px; }
+
+.lib-trend { position: relative; height: 230px; }
+
+.lib-tank { border: 3px solid var(--m-line); background: #1d5a73; min-height: 40px; }
+.lib-tank canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.m-mount .lib-tank { width: min(320px, 100%); }
+
+.lib-blocks { display: flex; gap: 6px; padding: 30px 0 14px; }
+.lib-blocks i { width: 16px; height: 16px; background: var(--m-accent); }
+.lib-blocks i:nth-child(3n) { background: var(--m-calm); }
+
+.lib-notes { display: grid; gap: 6px; list-style: none; font: 15px/1.6 var(--m-ui); }
+.lib-notes li { padding: 6px 12px; background: var(--m-raise); border-left: 3px solid var(--m-accent); }
+.lib-note-form { display: flex; gap: 8px; margin-top: 10px; }
+.lib-note-input { flex: 1; min-width: 0; font: 15px/1.6 var(--m-ui); color: var(--m-text); background: var(--m-raise); border: 1px solid var(--m-line); border-radius: 4px; padding: 6px 10px; }
+
+/* 元件裡的按鈕用介面字，不跟著內文的明體。 */
+.m-mount .m-button { font: 14px/1.6 var(--m-ui); }
+
+/* 借用 animate.css 的 keyframes 當舞台效果：@effect tada 水族箱 */
+.do-tada { animation: tada .9s; }

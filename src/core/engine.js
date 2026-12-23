@@ -1,5 +1,5 @@
 import { Store, nearest, stat, isStat } from './store.js';
-import { Output, escapeHtml } from './output.js';
+import { Output, deeper, escapeHtml } from './output.js';
 import { dice, hash, step } from './random.js';
 import { DAY, PHASES, duration, parseTime, readClock } from './clock.js';
 import { compileNow } from './lang.js';
@@ -20,10 +20,13 @@ const INTERNAL = {
   _actor: null, // 右側顯示哪一個角色
   _look: {}, // 立繪目前的差分
   _audio: {}, // 持續播放的聲音
+  _rest: {}, // 整數數值隨時間變化時，還沒滿 1 的零頭
 };
 
 const LOG_LIMIT = 80;
 const HOP_LIMIT = 40;
+/** 這些事件發生時，這一步已經定案。監聽者出錯只回報，不能拖垮遊戲。 */
+const SETTLED = new Set(['start', 'turn:done', 'back', 'saved', 'settings', 'warn', 'refresh', 'effect', 'emote', 'sfx']);
 
 /** 遊戲定義、外掛、模組都是同一種形狀，差別只在誰先誰後；後面的蓋掉前面的。 */
 export class Engine {
@@ -82,8 +85,11 @@ export class Engine {
     Object.assign(this.config.strings, part.strings);
 
     for (const [id, def] of Object.entries(part.stats ?? {})) {
-      this.schema[id] = stat({ ...this.schema[id], ...def, id, label: def.label ?? this.schema[id]?.label ?? id });
-      if (!def.computed) this.defaults[id] = def.start ?? def.min ?? 0;
+      const rule = stat({ ...this.schema[id], ...def, id, label: def.label ?? this.schema[id]?.label ?? id });
+      this.schema[id] = rule;
+      // 模組可能只改其中一項（例如上限），起始值要看合併後的規則。
+      if (rule.computed) delete this.defaults[id];
+      else this.defaults[id] = rule.start ?? rule.options?.[0] ?? (typeof rule.min === 'number' ? rule.min : 0);
     }
     if (part.shape) mergeShape(this.schema, part.shape, []);
     const state = typeof part.state === 'function' ? part.state() : part.state;
@@ -100,7 +106,9 @@ export class Engine {
     };
     for (const [key, map] of Object.entries(maps)) {
       for (const [id, value] of Object.entries(part[key] ?? {})) {
-        if (value === false) map.delete(id);
+        // 內建面板由畫面層提供，這裡沒有東西可刪，要留下「不要這塊」的記號。
+        if (value === false && key === 'panels') map.set(id, false);
+        else if (value === false) map.delete(id);
         else map.set(id, typeof value === 'object' ? { id, ...value } : value);
       }
     }
@@ -119,7 +127,23 @@ export class Engine {
   }
 
   emit(name, payload = {}) {
-    for (const listener of this.#hooks.get(name) ?? []) listener(payload, this);
+    for (const listener of this.#hooks.get(name) ?? []) {
+      if (!SETTLED.has(name)) {
+        listener(payload, this);
+        continue;
+      }
+      try {
+        listener(payload, this);
+      } catch (error) {
+        this.fault(error, `「${name}」的監聽程式`);
+      }
+    }
+  }
+
+  /** 回報一個不影響進度的錯誤。沒有人接就印在主控台。 */
+  fault(error, where) {
+    if (this.#hooks.get('error')?.length) this.emit('error', { error, where, soft: true });
+    else console.error(`[Mise] ${where}`, error);
   }
 
   // ---- 開局 -------------------------------------------------------------
@@ -132,6 +156,7 @@ export class Engine {
   }
 
   start(seed = Math.floor(Math.random() * 2 ** 31)) {
+    if (this.busy) throw new Error('這一步還沒結束，不能直接重新開始。劇本裡請用 @restart。');
     this.store.replace(this.initialState());
     this.S._rng = seed;
     this.deltas.clear();
@@ -162,18 +187,22 @@ export class Engine {
       this.emit('turn:before', { input, o });
       run(o);
       this.#write(o, input.label);
+      let first = true;
       for (let hops = 0; ; hops++) {
         if (hops > HOP_LIMIT) throw new Error(`連續跳轉超過 ${HOP_LIMIT} 次，段落之間可能互相跳來跳去。`);
         if (o.dest === null) {
           // 規則檢查的時機：時間到了、體力歸零之類的，可以在這裡 o.goto() 改道。
-          this.emit('turn:after', { input, o });
+          // 改道之後會再檢查一次；first 只有第一次是 true，每步只該算一次的事要看它。
+          this.emit('turn:after', { input, o, first });
+          first = false;
           this.#write(o);
           if (o.dest === null) break;
         }
         this.#enter(o);
       }
+      if (this.again && input.type === 'start') throw new Error('開場段落一進來就 @restart，會永遠重來。');
     } catch (error) {
-      this.store.undo();
+      this.store.abort();
       this.deltas.clear();
       const report = { error, where: o.where(), input };
       this.emit('error', report);
@@ -231,6 +260,7 @@ export class Engine {
   }
 
   back() {
+    if (this.busy) throw new Error('這一步還沒結束，不能在裡面回上一步。');
     if (!this.canBack) return false;
     this.store.undo();
     this.deltas.clear();
@@ -274,7 +304,11 @@ export class Engine {
       o.line = choice.line ?? 0;
       if (choice.once) this.S._once[id] = this.S._turn;
       this.pay(choice.cost);
+      // 選項可能是 @include 或 actions 帶進來的，出錯時要指到它自己的位置。
+      const here = o.passage;
+      o.passage = choice.from ?? here;
       choice.run?.(this, this.S, this.S._local, this.H, o);
+      o.passage = here;
     });
   }
 
@@ -320,7 +354,15 @@ export class Engine {
     for (const [id, rule] of Object.entries(this.schema)) {
       if (!isStat(rule) || !rule.perHour) continue;
       const rate = typeof rule.perHour === 'function' ? rule.perHour(this.S, this) : rule.perHour;
-      if (rate) this.S[id] += (rate * minutes) / 60;
+      if (!rate) continue;
+      let change = (rate * minutes) / 60;
+      if (rule.int) {
+        // 整數數值先把零頭存著，滿 1 才動；否則五分鐘一步時永遠不會變。
+        const total = change + (this.S._rest[id] ?? 0);
+        change = Math.trunc(total + Math.sign(total) * 1e-6);
+        this.S._rest[id] = total - change;
+      }
+      if (change) this.S[id] += change;
     }
     this.emit('time', { from, to: this.S._time, minutes });
   }
@@ -422,6 +464,7 @@ class Menu {
     this.line = 0;
     this.groupName = null;
     this.passage = null;
+    this.depth = 0;
   }
 
   group(name) {
@@ -438,7 +481,9 @@ class Menu {
   include(name) {
     const outer = this.passage;
     this.passage = this.E.passage(name);
+    deeper(this, name);
     this.passage.menu(this.E, this.E.S, this.E.S._local, this.H, this);
+    this.depth--;
     this.passage = outer ?? this.passage;
   }
 
@@ -446,7 +491,7 @@ class Menu {
     if (choice.once && this.E.S._once[choice.id]) return;
     const reasons = needs.filter((need) => !need.ok).map((need) => need.reason);
     if (!reasons.length) reasons.push(...this.E.shortfalls(choice.cost).map(escapeHtml));
-    this.items.push({ group: this.groupName, ...choice, costs: this.E.describeCost(choice.cost), locked: reasons.length ? reasons : null });
+    this.items.push({ group: this.groupName, from: this.passage, ...choice, costs: this.E.describeCost(choice.cost), locked: reasons.length ? reasons : null });
   }
 
   /** 用資料定義的行動：條件符合就自動出現，不必寫進每個段落。 */
@@ -462,6 +507,7 @@ class Menu {
     const label = escapeHtml(read(def.label) ?? def.id);
     this.add({
       id: `action:${def.id}`,
+      from: { name: `行動 ${def.id}` },
       group: def.group ?? null,
       once: Boolean(def.once),
       label,

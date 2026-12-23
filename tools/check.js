@@ -1,7 +1,7 @@
 import { Engine } from '../src/core/engine.js';
 import { compileNow } from '../src/core/lang.js';
 import { Output } from '../src/core/output.js';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { listAssets, loadDefinition, readStory } from './project.js';
 
@@ -10,6 +10,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   const story = await readStory(project);
   const errors = [...story.errors];
   const notes = [];
+  const remark = (text) => notes.includes(text) || notes.push(text);
   if (errors.length) return { errors, notes, stats: null };
 
   let definition;
@@ -53,45 +54,53 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   const visited = new Set();
   const failures = new Map();
   const deadEnds = new Map();
+  const browserOnly = await vendorNames(project);
   let taken = 0;
   let largest = 0;
   for (let run = 0; run < runs; run++) {
     const game = create();
     const trail = [];
-    game.on('error', ({ error, where }) => failures.set(`${where}  ${error.message}`, trail.slice(-6)));
+    const fail = (error, where) => {
+      // 傳統 script 套件只存在瀏覽器裡，這裡叫不到不代表寫錯。
+      const missing = /^(\S+) is not defined$/.exec(error.message)?.[1];
+      if (missing && browserOnly(missing)) remark(`${where}  用到瀏覽器裡的 ${missing}，這一段要自己在瀏覽器測。`);
+      else failures.set(`${where}  ${error.message}`, trail.slice(-6));
+    };
+    game.on('error', ({ error, where }) => fail(error, where));
+    // 當場記下來：@restart 會把造訪紀錄清空。
+    game.on('enter', ({ passage }) => visited.add(passage.name));
     let dice = run + 1;
     const next = (n) => ((dice = (Math.imul(dice, 1103515245) + 12345) & 0x7fffffff) >>> 8) % n;
+    const probes = [...game.probes.values()];
+    const probe = () => probes[next(probes.length)](game, next);
     if (!game.start(run + 1)) break;
     for (let step = 0; step < steps; step++) {
-      let menu;
+      if (probes.length && next(6) === 0) probe();
+      let ways;
       try {
-        menu = game.menu();
+        ways = waysOut(game);
+        // 選項全鎖住時，面板操作可能會解開。
+        for (let i = 0; i < 20 && probes.length && !ways.open.length; i++) {
+          probe();
+          ways = waysOut(game);
+        }
       } catch (error) {
-        failures.set(`${error.where ?? game.S._passage}  ${error.message}`, trail.slice(-6));
+        fail(error, error.where ?? game.S._passage);
         break;
       }
-      try {
-        renderLive(game);
-      } catch (error) {
-        failures.set(`${game.S._passage} 的即時區塊  ${error.message}`, trail.slice(-6));
-      }
-      const probes = [...game.probes.values()];
-      if (probes.length && next(6) === 0) probes[next(probes.length)](game, next);
-      const open = menu.filter((item) => !item.locked);
+      const { open, locked, broken } = ways;
+      if (broken) fail(broken, `${game.S._passage} 的即時區塊`);
       if (!open.length) {
         const passage = game.passage(game.S._passage);
-        const links = story.passages.find((p) => p.name === passage.name)?.links ?? [];
-        if (!passage.tags.includes('結局') && !links.length) deadEnds.set(passage.name, `${passage.file}:${passage.line}  段落「${passage.name}」走到這裡沒有任何可以選的事${menu.length ? '（全部鎖住）' : ''}。如果是結局，請加上 [結局] 標籤。`);
+        if (!passage.tags.includes('結局')) deadEnds.set(passage.name, `${passage.file}:${passage.line}  段落「${passage.name}」走到這裡沒有任何可以選的事${locked ? '（全部鎖住）' : ''}。如果是結局，請加上 [結局] 標籤。`);
         break;
       }
-      const choice = open[next(open.length)];
-      trail.push(choice.label.replace(/<[^>]+>/g, ''));
-      // 面板操作可能剛好讓這個選項鎖住，那就下一輪重抽；真的出錯才停。
-      if (!game.choose(choice.id) && failures.size) break;
+      const way = open[next(open.length)];
+      trail.push(way.name);
+      if (!way.go()) break;
       taken++;
     }
-    for (const name of Object.keys(game.S._visits)) visited.add(name);
-    for (const text of game.warnings) if (!notes.includes(text)) notes.push(text);
+    for (const text of game.warnings) remark(text);
     largest = Math.max(largest, JSON.stringify(game.store.snapshot()).length);
   }
   for (const [text, trail] of failures) errors.push(`${text}\n      重現路徑：${trail.join(' → ') || '開場'}`);
@@ -102,15 +111,45 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   return { errors, notes, stats: { passages: E.passages.size, visited: E.passages.size - never.length, runs, taken, largest } };
 }
 
-/** 即時區塊平常由畫面層執行；這裡替它跑一遍，錯誤才不會等到玩家看見。 */
-function renderLive(game) {
+/** 玩家現在能做的事：沒鎖住的選項，加上目前文字裡還能按的 [[連結]]。 */
+function waysOut(game) {
+  const menu = game.menu();
+  const open = menu.filter((item) => !item.locked).map((item) => ({ name: item.label.replace(/<[^>]+>/g, ''), go: () => game.choose(item.id) }));
+  const { html, broken } = visibleText(game);
+  const targets = new Set([...html.matchAll(/ data-goto="([^"]*)"/g)].map(([, name]) => unescape(name)));
+  for (const name of targets) open.push({ name: `[[${name}]]`, go: () => game.go(name) });
+  return { open, locked: menu.length > 0, broken };
+}
+
+/** 目前這一段看得到的文字。即時區塊平常由畫面層執行，這裡替它跑一遍，錯誤才不會等到玩家看見。 */
+function visibleText(game) {
+  let html = '';
+  let broken = null;
   for (const entry of game.S._log) {
+    if (entry.passage !== game.S._passage) continue;
+    html += entry.html;
     for (const [, name, index] of entry.html.matchAll(/data-live="([^"]+)\|(\d+)"/g)) {
-      const passage = game.passages.get(name);
-      if (!passage || name !== game.S._passage) continue;
+      const passage = game.passages.get(unescape(name));
+      if (!passage) continue;
       const o = new Output(game);
       o.passage = passage;
-      game.store.readonly(() => passage.lives[index](game, game.S, game.S._local, game.H, o));
+      try {
+        game.store.readonly(() => passage.lives[index](game, game.S, game.S._local, game.H, o));
+        html += o.html;
+      } catch (error) {
+        broken = error;
+      }
     }
   }
+  return { html, broken };
+}
+
+const unescape = (text) => text.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[name]);
+
+/** vendor/ 裡的傳統 script 有沒有提到這個全域名稱。 */
+async function vendorNames(project) {
+  const dir = path.join(project.root, 'vendor');
+  const files = await readdir(dir, { recursive: true }).catch(() => []);
+  const code = (await Promise.all(files.filter((file) => file.endsWith('.js')).map((file) => readFile(path.join(dir, file), 'utf8')))).join('\n');
+  return (name) => code.includes(name);
 }

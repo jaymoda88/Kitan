@@ -103,10 +103,11 @@ function plugin(project, { story, inline, dev, entry }) {
       b.onLoad({ filter: /^mise:assets$/, namespace: 'mise' }, async () => ({ contents: await assetModule(project, inline) }));
 
       // node_modules 裡的 CSS 換成 @import … layer(vendor)，連它自己 import 的檔案也一起包進去。
-      b.onResolve({ filter: /\.css$/ }, async (args) => {
-        if (args.pluginData === 'inner' || args.kind === 'import-rule' || args.namespace === 'mise') return undefined;
-        const found = await b.resolve(args.path, { kind: args.kind, resolveDir: args.resolveDir, importer: args.importer, pluginData: 'inner' });
-        if (found.errors.length || !found.path.includes(`${path.sep}node_modules${path.sep}`)) return found;
+      // 'swiper/css' 這種寫法看不出是 CSS，所以套件名稱一律先問清楚實際是哪個檔案。
+      b.onResolve({ filter: /\.css$|^[^./]/ }, async (args) => {
+        if (args.pluginData === 'inner' || args.kind === 'entry-point' || args.kind === 'import-rule' || args.kind === 'url-token' || args.namespace === 'mise') return undefined;
+        const found = await b.resolve(args.path, { kind: args.kind, resolveDir: args.resolveDir, importer: args.importer, namespace: args.namespace, pluginData: 'inner' });
+        if (found.errors.length || !found.path.endsWith('.css') || !found.path.includes(`${path.sep}node_modules${path.sep}`)) return undefined;
         return { path: `mise:layer:${found.path}`, namespace: 'mise' };
       });
       b.onLoad({ filter: /^mise:layer:/, namespace: 'mise' }, ({ path: id }) => {

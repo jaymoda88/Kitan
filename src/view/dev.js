@@ -1,4 +1,4 @@
-import { make } from './prose.js';
+import { isTyping, make } from './prose.js';
 
 /** 開發面板（只有 mise dev 會載入）：按 ` 開關。看狀態、改狀態、跳段落、讀警告。 */
 export function devPanel(app, { E, S, effect, notify }) {
@@ -40,7 +40,7 @@ export function devPanel(app, { E, S, effect, notify }) {
     });
   }
   document.addEventListener('keydown', (event) => {
-    if (event.key !== '`' || event.target.closest?.('input, textarea')) return;
+    if (event.key !== '`' || isTyping(event)) return;
     box.hidden = !box.hidden;
   });
 }
