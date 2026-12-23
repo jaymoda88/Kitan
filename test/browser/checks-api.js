@@ -18,6 +18,7 @@
     let told = 0;
     api.on('settings', () => told++);
     api.settings.set('size', 1.2);
+    await wait();
     same([Math.round((size() / before) * 10), told], [12, 1], '放大文字：');
     api.settings.set('size', 1);
     api.notify('你好');
@@ -80,12 +81,13 @@
     await wait(60);
     look();
     yes(DOC_CLASSES.length > 25, '文件的表格讀不到');
-    same(DOC_CLASSES.filter((name) => !found.has(name)), [], '找不到：');
+    const elsewhere = ['m-field', 'm-note', 'm-tip', 'm-tooltip', 'm-passage', 'm-header', 'm-footer']; // 在 checks-ui.js 看
+    same(DOC_CLASSES.filter((name) => !found.has(name) && !elsewhere.includes(name)), [], '找不到：');
   });
 
   check('7 工具列有回上一步、存檔、設定；回到開場就不能再退', async () => {
     await fresh();
-    const buttons = () => $$('.m-tools .m-button');
+    const buttons = () => $$('.m-tools .m-button').filter((node) => !node.hidden);
     same(buttons().map((node) => node.textContent), ['回上一步', '存檔', '設定']);
     same(buttons()[0].disabled, true);
     await go('二');
@@ -174,7 +176,8 @@
     document.dispatchEvent(new KeyboardEvent('keydown', { key: '`' }));
     const panel = $('.m-dev');
     yes(!panel.hidden, '按 ` 要打開');
-    const row = (name) => [...panel.querySelectorAll('label')].find((node) => node.firstChild.textContent === name)?.querySelector('textarea');
+    await wait();
+    const row = (name) => panel.querySelector(`textarea[aria-label="${name}"]`);
     for (const name of Object.keys(Mise.engine.S)) yes(row(name), `沒有列出 ${name}`);
     row('體力').value = '3';
     row('體力').dispatchEvent(new Event('change'));

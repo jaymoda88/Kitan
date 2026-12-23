@@ -2,6 +2,8 @@
 
 三件事可以改：整頁怎麼排、長什麼樣子、什麼時候換。都不用寫 JavaScript。
 
+只想在旁邊多一塊東西，不用換版面，寫一段[標 `[面板:左]` 的劇本](story.md#側欄頁首頁尾)就好。
+
 ## 換掉整頁
 
 在遊戲資料夾建 `layouts/default.html`，寫自己的 HTML，用 `data-panel` 指出每塊面板放哪：
@@ -28,15 +30,17 @@
 
 | 寫法 | 作用 |
 |---|---|
-| `data-panel="log"` | 這裡放哪一塊面板。內建的有 `place`（地點時間）`scene`（場景）`vitals`（數值）`tools`（工具列）`log`（文字）`choices`（選項）`actor`（立繪），自己在 `panels` 寫的也可以 |
-| `data-region="left"` | 這裡放所有 `region` 是 `left` 的面板。區的名字可以自己取 |
+| `data-panel="log"` | 這裡放哪一塊面板。內建的有 `place`（地點時間）`scene`（場景）`vitals`（數值）`tools`（工具列）`log`（文字）`choices`（選項）`actor`（立繪），自己在 `panels` 寫的、標 `[面板]` 的段落也可以 |
+| `data-passage="背包"` | 這裡放一段劇本，數值一變就更新，裡面的選項能按。寫法見[側欄](story.md#側欄頁首頁尾)，這裡指名的不用標 `[面板]` |
+| `data-region="left"` | 這裡放所有 `region` 是 `left` 的面板，和標 `[面板:左]` 的段落。區的名字可以自己取，劇本裡就寫 `[面板:名字]` |
 | `data-bind="體力"` | 印出狀態，數值一變就更新。巢狀的寫 `人.顏.交情` |
-| `data-action="saves"` | 按下去做一件事：`saves` 存檔、`settings` 設定、`back` 回上一步、`restart` 重新開始（要按兩下），或 `actions` 裡任何一個行動 |
-| `data-goto="背包"` | 按下去到那一段 |
+| `data-action="saves"` | 按下去做一件事：`saves` 存檔、`settings` 設定、`back` 回上一步、`forward` 往前一步、`fullscreen` 全螢幕、`restart` 重新開始（要按兩下），或 `actions` 裡任何一個行動 |
+| `data-goto="背包"` | 按下去到那一段。寫 `@dialog 地圖` 就是開視窗，寫 `@return` 是回到上一段 |
 
 - `data-bind` 還能印 `@title` 遊戲名稱、`@place` 場景名稱、`@passage` 段落名稱、`@clock` 時間、`@day` 第幾天。
 - 寫在 `<progress data-bind="體力">` 或 `<meter>` 上會變成長條，上下限照 `stats` 的設定。
 - `data-action` 的按鈕裡面不寫字，就會用那個行動的 `label`；做不到時會自動變灰，滑過去看得到原因。做成按鈕的行動不會在選項區再出現一次。
+- 用 `<button>` 以外的標籤也行，鍵盤一樣能按。不能按的時候會有 `aria-disabled="true"`，灰掉的樣子要自己在 `style.css` 寫。
 - 圖片直接寫 `<img src="邊框.png">`，檔案放 `assets/`。
 - 最外層只放一個元素時，它會撐滿整頁。
 - 版面沒放到的面板就不會顯示，但還活著，換回來時一切照舊。`region` 是 `overlay` 的面板不受版面影響，永遠蓋在最上面。
@@ -44,7 +48,7 @@
 
 `mise check` 會檢查名字有沒有寫錯，也會提醒你漏放了選項區。
 
-沒有 `layouts/default.html` 就用內建的三欄。只想改寬度，在 `game.js` 寫 `layout: { columns: '320px 1fr 280px' }` 就好。
+沒有 `layouts/default.html` 就用內建的三欄；沒有立繪、右邊也沒放面板時，自動變成兩欄。只想改寬度，在 `game.js` 寫 `layout: { columns: '320px 1fr 280px' }` 就好。
 
 ## 玩到一半換版面
 
@@ -119,7 +123,11 @@
 | `.m-say` `.m-who` `.m-line` `.m-mood` | 台詞、名字、說的話、表情（預設藏起來） |
 | `.m-vital` `.m-bar` `.m-delta` | 一條數值、長條、變化的數字。太低時多一個 `.is-low` |
 | `.m-button` `.m-tools` | 介面按鈕、工具列 |
-| `.m-dialog` `.m-dialog-body` | 存檔、設定視窗 |
+| `.m-dialog` `.m-dialog-body` | 視窗。帶 `data-dialog="名稱"`，外面變暗的地方是 `.m-dialog::backdrop` |
+| `.m-field` `.m-note` | 設定裡的一條、小字說明 |
+| `.m-tip` `.m-tooltip` | 有提示框的字、跳出來的小框 |
+| `.m-passage` | 用劇本寫的面板。`data-panel` 是段落的名稱 |
+| `.m-header` `.m-footer` | `[頁首]` `[頁尾]` 印出來的部分 |
 | `.m-notice` | 角落的小訊息 |
 | `.m-panel` `.m-panel-title` | 每塊面板、它的標題。面板帶 `data-panel="名字"` |
 | `.m-left` `.m-center` `.m-right` | 內建三欄 |

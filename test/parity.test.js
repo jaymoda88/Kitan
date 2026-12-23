@@ -9,7 +9,6 @@ import path from 'node:path';
 import test from 'node:test';
 import { Engine, Saves, compileNow, memoryBackend } from '../src/core/index.js';
 import { audioSystem } from '../src/view/audio.js';
-import { Settings } from '../src/view/settings.js';
 import { bundle, openProject, toHtml } from '../tools/project.js';
 import { STATUS, readParity, tally, testNames } from '../tools/parity.js';
 
@@ -290,12 +289,17 @@ test('對標 玩家設定：改了會記住，下次打開還在', (t) => {
   const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key) => box.get(key) ?? null, setItem: (key, value) => box.set(key, value) } });
   t.after(() => (real ? Object.defineProperty(globalThis, 'localStorage', real) : delete globalThis.localStorage));
-  const settings = new Settings('t');
+  const open = (id) => {
+    const { settings } = boot(':: a\n一', { id });
+    settings.attach({ get: () => localStorage.getItem(id), set: (text) => localStorage.setItem(id, text) });
+    return settings;
+  };
+  const settings = open('t');
   assert.equal(settings.get('size'), 1);
   settings.set('size', 1.2);
   settings.set('自己的', '也行');
-  const next = new Settings('t');
-  assert.deepEqual([next.get('size'), next.get('自己的'), new Settings('別款').get('size')], [1.2, '也行', 1]);
+  const next = open('t');
+  assert.deepEqual([next.get('size'), next.get('自己的'), open('別款').get('size')], [1.2, '也行', 1]);
 });
 
 test('對標 背景音樂等到玩家第一次點擊才播，不會被瀏覽器擋掉', (t) => {

@@ -1,15 +1,40 @@
-import { renderLive } from '../core/output.js';
+import { dialogOf, isCurrent, renderLive } from '../core/output.js';
 import { draw } from './draw.js';
 import { scrollerOf, viewTop } from './layout.js';
-import { currentLayout } from '../core/layout.js';
+import { BUILTIN_DIALOGS, currentLayout } from '../core/layout.js';
 import { toRaw } from '../core/store.js';
 import { wireInputs } from './inputs.js';
 import { Painted, within } from './patch.js';
 import { TEXT_FX } from './text-fx.js';
 
-/** 文字區。每段文字印出來之後就定稿；只有 {live:} 與 @live 會跟著數值更新。 */
+/** 目前焦點在哪，Shadow DOM 裡的也找得到。 */
+export function focused() {
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return at === document.body ? null : at;
+}
+
+/** 放進頂層，開著視窗時才不會被蓋住。舊瀏覽器沒有這個功能，就只是照樣式擺著。 */
+export function float(node) {
+  if (!node.showPopover) return false;
+  if (node.matches(':popover-open')) node.hidePopover();
+  node.showPopover();
+  return true;
+}
+
+/** 主要的文字區。已經離開的段落還看得到，但不能再按。 */
 export function logPanel(el, api) {
+  const { S } = api;
+  pages(el, api, { entries: () => S._log, live: (entry) => isCurrent(S, entry), stage: null });
+}
+
+/**
+ * 一段一段往下接的文字：主要的文字區和視窗都是。印出來之後就定稿，只有 {live:} 與 @live 會跟著數值更新。
+ * entries 是要顯示哪些，live 說明那一段還能不能操作，stage 是裡面的按鈕算在哪裡（見 Engine.menu）。
+ */
+export function pages(el, api, { entries: read, live, stage }) {
   const { E, S, effect, on } = api;
+  const main = stage === null;
   el.classList.add('m-log');
   el.setAttribute('role', 'log');
   el.setAttribute('aria-live', 'polite');
@@ -26,10 +51,13 @@ export function logPanel(el, api) {
     holes = api.child();
     holes.effect(() => {
       void S._turn;
-      for (const entry of S._log) void entry.html;
+      for (const entry of read()) void entry.html;
       if (!el.querySelector('.m-hole')) return;
-      const placed = new Map(E.menu().filter((item) => item.place).map((item) => [item.place, item]));
-      for (const hole of el.querySelectorAll('.m-hole')) if (!hole.closest('.m-reveal > [hidden]')) fillHole(E, hole, placed.get(hole.dataset.hole));
+      const placed = new Map(E.menu(stage).filter((item) => item.place).map((item) => [item.place, item]));
+      for (const [entry, { node }] of shown) {
+        const usable = live(entry); // 走回同一段時，上一次印的那些不能再按
+        for (const hole of node.querySelectorAll('.m-hole')) if (!hole.closest('.m-reveal > [hidden]')) fillHole(E, hole, usable ? placed.get(hole.dataset.hole) : null);
+      }
     });
   };
   el.addEventListener('mise:holes', (event) => {
@@ -53,11 +81,12 @@ export function logPanel(el, api) {
     return Promise.allSettled(last.map((one) => one.finished)).then(() => leaving.has(drop) && drop());
   }
 
+  let first = true;
   effect(() => {
-    const entries = [...S._log].map((entry) => (void entry.html, toRaw(entry))); // @replace 會改已經印出來的，所以也要看著
+    const entries = [...read()].map((entry) => (void entry.html, toRaw(entry))); // @replace 會改已經印出來的，所以也要看著
     const turn = S._turn;
     // 以最後一段文字為準：換衣服這種沒有文字的動作，不該讓眼前的文字變暗。
-    const latest = S._log.at(-1)?.turn ?? turn;
+    const latest = entries.at(-1)?.turn ?? turn;
     for (const [entry, item] of shown) {
       if (entries.includes(entry)) continue;
       shown.delete(entry);
@@ -75,31 +104,32 @@ export function logPanel(el, api) {
         el.append(node);
         fresh ??= node;
         E.store.untracked(() => {
-          hydrate(node, item.scope, () => entry.passage === S._passage);
+          hydrate(node, item.scope, () => live(entry));
           E.emit('render', { el: node, passage: entry.passage, cleanup: item.scope.cleanup });
         });
       } else if (item.html !== entry.html) {
         item.html = entry.html;
         E.store.untracked(() => repaint(item, entry));
       }
-      item.node.classList.toggle('is-old', entry.turn < latest);
+      item.node.classList.toggle('is-old', main && entry.turn < latest);
       // 已經離開的段落，裡面的連結不能再按。
-      markLinks(E, item.node, entry.passage === S._passage);
+      markLinks(E, item.node, live(entry));
     }
     // 開場不捲，讓人先看到場景；計時器在同一段裡印的字也不捲，玩家可能還在讀前面
-    if (fresh && turn > 1 && !(ticking && fresh.dataset.from === ticking)) requestAnimationFrame(() => scrollTo(fresh));
+    if (fresh && (main ? turn > 1 : !first) && !(ticking && fresh.dataset.from === ticking)) requestAnimationFrame(() => scrollTo(fresh));
     ticking = null;
+    first = false;
   });
   watchHoles();
 
   /** 已經印出來的文字被改了：只換有變的地方。 */
   function repaint({ scope, painted }, entry) {
-    const focus = document.activeElement;
+    const focus = focused();
     const changes = painted.update(draw(E, whole(entry)));
     for (const gone of changes.removed) release(gone);
     const parts = new Set();
     for (const come of changes.added) {
-      hydrate(come, scope, () => entry.passage === S._passage);
+      hydrate(come, scope, () => live(entry));
       parts.add((come.nodeType === Node.ELEMENT_NODE ? come : come.parentElement).closest('.m-part, .m-revealed') ?? come);
     }
     for (const part of parts) {
@@ -110,7 +140,7 @@ export function logPanel(el, api) {
       E.emit('render', { el: part, passage: entry.passage, cleanup: scope.cleanup });
     }
     // 剛按的按鈕被換掉了：焦點留在原地，用鍵盤的人才不會被丟回最上面
-    if (focus && focus !== document.body && !focus.isConnected) {
+    if (focus && !focus.isConnected) {
       const [next] = parts;
       if (next?.nodeType !== Node.ELEMENT_NODE) return;
       next.tabIndex = -1;
@@ -118,24 +148,7 @@ export function logPanel(el, api) {
     }
   }
 
-  const follow = (event) => {
-    const button = event.target.closest('.m-reveal > button, .m-hole > button');
-    if (button && !button.disabled) {
-      if (button.dataset.id) E.choose(button.dataset.id);
-      else E.reveal(button.parentElement.dataset.reveal);
-      return;
-    }
-    const link = event.target.closest('[data-goto]');
-    if (!link || link.disabled || link.getAttribute('aria-disabled') === 'true') return;
-    event.preventDefault();
-    if (link.dataset.act) E.choose(link.dataset.act);
-    else E.go(link.dataset.goto);
-  };
-  el.addEventListener('click', follow);
-  // <button> 自己會把 Enter 變成點擊，其他標籤要幫忙。
-  el.addEventListener('keydown', (event) => event.key === 'Enter' && event.target.matches('[data-goto]:not(button, a[href])') && follow(event));
-  // 作者把輸入框包在 <form> 裡時，按 Enter 不能讓整頁重新載入
-  el.addEventListener('submit', (event) => event.preventDefault());
+  listen(el, E, stage);
   on('refresh', () => {
     for (const drop of [...leaving]) drop();
     for (const { node, scope } of shown.values()) {
@@ -144,6 +157,71 @@ export function logPanel(el, api) {
     }
     shown.clear();
   });
+}
+
+/** 文字裡的按鈕和連結按下去。stage 說明這些字在哪裡，同名的選項才不會按到別處的。 */
+function listen(el, E, stage) {
+  const follow = (event) => {
+    const button = event.target.closest('.m-reveal > button, .m-hole > button');
+    if (button && !button.disabled) {
+      if (button.dataset.id) E.choose(button.dataset.id, stage);
+      else E.reveal(button.parentElement.dataset.reveal);
+      return;
+    }
+    const link = event.target.closest('[data-goto]');
+    if (!link || link.disabled || link.getAttribute('aria-disabled') === 'true') return;
+    event.preventDefault();
+    if (link.dataset.act) E.choose(link.dataset.act, stage);
+    else E.go(link.dataset.goto);
+  };
+  el.addEventListener('click', follow);
+  // <button> 自己會把 Enter 變成點擊，其他標籤要幫忙。
+  el.addEventListener('keydown', (event) => event.key === 'Enter' && event.target.matches('[data-goto]:not(button, a[href])') && follow(event));
+  // 作者把輸入框包在 <form> 裡時，按 Enter 不能讓整頁重新載入
+  el.addEventListener('submit', (event) => event.preventDefault());
+}
+
+/**
+ * 把一段劇本畫在 el 裡，數值一變就更新。側欄的面板、自己寫的元件都用這個。
+ * given 是段落的名稱，或 { name, args, named }。只換有變的地方，所以打字打到一半不會斷。
+ */
+export function passageView(el, api, given, { choices = true } = {}) {
+  const { E, effect } = api;
+  const target = typeof given === 'string' ? { name: given } : given;
+  const text = make('div', 'm-passage');
+  const list = make('div');
+  el.append(text);
+  if (choices) el.append(list);
+  let painted = null;
+  let shown = null;
+  let drawn = null; // 這一次畫的，下次重畫就收掉
+  effect(() => {
+    const { html, items } = E.view(target);
+    E.store.untracked(() => {
+      const buttons = () => [...el.querySelectorAll('.m-hole > button, .m-choice')];
+      const at = buttons().indexOf(focused());
+      if (html !== shown) {
+        shown = html;
+        const next = draw(E, html);
+        let changes = { added: [...next.childNodes], removed: [] };
+        if (painted) changes = painted.update(next);
+        else painted = new Painted(text, next);
+        for (const gone of changes.removed) release(gone);
+        for (const come of changes.added) hydrate(come, api);
+        drawn?.dispose();
+        drawn = api.child();
+        E.emit('render', { el: text, passage: target.name ?? target.piece?.name ?? null, cleanup: drawn.cleanup });
+      }
+      markLinks(E, text, true);
+      const placed = new Map(items.filter((item) => item.place).map((item) => [item.place, item]));
+      for (const hole of within(text, '.m-hole')) fillHole(E, hole, placed.get(hole.dataset.hole));
+      if (choices) drawChoices(list, E, items.filter((item) => !item.placed && !item.link));
+      // 剛按的按鈕不見了（例如東西丟掉了）：焦點給原來那個位置的下一個
+      if (at >= 0 && !el.contains(focused())) buttons()[Math.min(at, buttons().length - 1)]?.focus({ preventScroll: true });
+    });
+  });
+  listen(el, E, target);
+  list.addEventListener('click', (event) => pickFrom(event, E, target));
 }
 
 /** 捲到新文字的開頭，而不是最底：玩家要從第一行讀起。 */
@@ -159,16 +237,34 @@ function markLinks(E, root, active) {
   for (const button of within(root, '.m-reveal > button')) button.disabled = !active;
   for (const link of within(root, '[data-goto]')) {
     const { goto: target } = link.dataset;
-    if (link.localName === 'button') link.disabled = !active;
+    const works = active && (target !== '@back' || E.canBack);
+    if (link.localName === 'button') link.disabled = !works;
     else {
       link.setAttribute('role', 'link');
-      link.setAttribute('aria-disabled', String(!active));
-      if (active) link.setAttribute('tabindex', '0');
+      link.setAttribute('aria-disabled', String(!works));
+      if (works) link.setAttribute('tabindex', '0');
       else link.removeAttribute('tabindex');
     }
     link.classList.toggle('is-visited', Boolean(E.S._visits[target]));
-    link.classList.toggle('is-broken', target !== '@return' && !E.passages.has(target));
+    link.classList.toggle('is-broken', !leads(E, target));
   }
+}
+
+/** 連結有沒有地方去。 */
+function leads(E, target) {
+  if (['@return', '@back', '@close'].includes(target)) return true;
+  const dialog = dialogOf(target);
+  return dialog === null ? E.passages.has(target) : Boolean(E.piece(dialog)) || E.dialogs.has(dialog) || BUILTIN_DIALOGS.includes(dialog);
+}
+
+/** 開發版才有：在出錯的地方放一個記號，點下去看劇本原文（見 dev.js）。 */
+function flag(E, node, error) {
+  node.querySelector(':scope > .m-flag')?.remove();
+  if (!E.dev || !error) return;
+  const mark = make('span', 'm-flag', '!');
+  mark.dataset.at = error.where ?? '';
+  mark.title = `${error.where ?? ''} ${error.message}`.trim();
+  node.append(mark);
 }
 
 /** 掛一個面板或元件。同步或非同步出錯都只影響它自己，並讓玩家看到通知。 */
@@ -212,8 +308,13 @@ export function hydrate(root, api, current = () => true) {
       let html = null;
       try {
         html = renderLive(E, node.dataset);
+        flag(E, node, null);
       } catch (error) {
-        if (active) throw error; // 讀檔後補畫舊段落時，它的 _變數 已經不在了，算不出來不用管
+        // 讀檔後補畫舊段落時，它的 _變數 已經不在了，算不出來不用管
+        if (active) {
+          flag(E, node, error);
+          throw error;
+        }
       }
       if (html === null || html === shown) return;
       shown = html;
@@ -268,7 +369,7 @@ function fillHole(E, hole, item) {
   const sign = item ? JSON.stringify([item.id, item.label, item.locked, item.costs, item.hint]) : '';
   if (before === sign) return; // 沒變就不動，焦點和動畫才不會斷
   holeText.set(hole, { label, sign });
-  const focused = hole.contains(document.activeElement);
+  const held = hole.contains(focused());
   hole.classList.toggle('is-locked', Boolean(item?.locked));
   hole.classList.toggle('is-empty', !item);
   if (!item) return void (hole.innerHTML = label);
@@ -282,93 +383,131 @@ function fillHole(E, hole, item) {
   hole.replaceChildren(button);
   if (item.locked) {
     const why = make('span', 'm-locked-why');
-    why.append(draw(E, item.locked.join('；')));
+    why.append(draw(E, item.locked.join(E.t('；'))));
     hole.append(' ', why);
   }
-  if (focused) button.focus({ preventScroll: true });
+  if (held) button.focus({ preventScroll: true });
 }
 
 // ---------------------------------------------------------------------------
 
-/** 選項區：依群組排列，鎖住的說明原因，數字鍵可以直接選。 */
+/** 選項區。數字鍵可以直接選。 */
 export function choicesPanel(el, api) {
-  const { E, S, effect, cleanup } = api;
-  el.classList.add('m-choices');
+  const { E, S, effect } = api;
   let keyed = [];
-
   effect(() => {
     void S._turn;
-    const focused = el.contains(document.activeElement) ? document.activeElement.dataset.id : null;
-    const groups = new Map();
     const placed = new Set(currentLayout(E).action.map(({ name }) => `action:${name}`));
-    for (const item of E.menu()) {
-      if (item.placed || placed.has(item.id)) continue; // 已經在文字裡，或做成版面按鈕了
-      if (!groups.has(item.group)) groups.set(item.group, []);
-      groups.get(item.group).push(item);
-    }
-    const settings = E.config.groups ?? {};
-    const order = [...groups].sort((a, b) => (settings[a[0]]?.order ?? 0) - (settings[b[0]]?.order ?? 0));
-
-    keyed = [];
-    el.replaceChildren(
-      ...order.map(([name, items]) => {
-        const group = make('section', `m-group${settings[name]?.compact ? ' is-compact' : ''}`);
-        if (name) group.append(make('h2', 'm-group-name', name));
-        const list = make('div', 'm-group-list');
-        const locked = new Map();
-        for (const item of items) {
-          if (!item.locked) {
-            list.append(button(item, keyed.push(item.id)));
-            continue;
-          }
-          const reason = item.locked.join('；');
-          if (!locked.has(reason)) locked.set(reason, []);
-          locked.get(reason).push(item);
-        }
-        group.append(list);
-        // 原因相同的合成一行，不會同一句話洗版。
-        for (const [reason, same] of locked) {
-          const row = make('div', 'm-locked');
-          const names = make('span', 'm-locked-names');
-          names.append(draw(E, same.map((item) => `<span>${item.label}</span>`).join('')));
-          const why = make('span', 'm-locked-why');
-          why.append(draw(E, reason));
-          row.append(names, why);
-          group.append(row);
-        }
-        return group;
-      }),
-    );
-    if (focused) (el.querySelector(`[data-id="${CSS.escape(focused)}"]`) ?? el.querySelector('button'))?.focus({ preventScroll: true });
+    // 已經在文字裡，或做成版面按鈕了，就不用再列一次
+    keyed = drawChoices(el, E, E.menu().filter((item) => !item.placed && !placed.has(item.id)), true);
   });
+  el.addEventListener('click', (event) => pickFrom(event, E, null));
+  digitKeys(api, () => keyed, null, () => document.querySelector('dialog[open]') === null);
+}
 
-  function button(item, number) {
-    const node = make('button', 'm-choice');
-    node.type = 'button';
-    node.dataset.id = item.id;
-    const key = number <= 9 ? `<kbd aria-hidden="true">${number}</kbd>` : '<kbd aria-hidden="true"></kbd>';
-    const costs = item.costs.length ? `<span class="m-cost">${item.costs.join('　')}</span>` : '';
-    const hint = item.hint ? `<span class="m-hint">${item.hint}</span>` : '';
-    node.append(draw(E, `${key}<span class="m-label">${item.label}</span>${costs}${hint}`));
-    return node;
+/** 按 1 到 9 直接選。ready 說明現在輪不輪得到這一區。 */
+export function digitKeys({ E, signal }, ids, stage, ready) {
+  document.addEventListener('keydown', (event) => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !/^[1-9]$/.test(event.key) || !ready() || isTyping(event)) return;
+    const id = ids()[Number(event.key) - 1];
+    if (id) E.choose(id, stage);
+  }, { signal });
+}
+
+export function pickFrom(event, E, stage) {
+  const node = event.target.closest('.m-choice');
+  if (node) E.choose(node.dataset.id, stage);
+}
+
+/** 把選項畫成清單：依群組排列，鎖住的說明原因。回傳可以選的，照順序。 */
+export function drawChoices(el, E, items, numbered = false) {
+  el.classList.add('m-choices');
+  const at = focused();
+  const held = el.contains(at) ? at.dataset.id : null;
+  const groups = new Map();
+  for (const item of items) {
+    if (!groups.has(item.group)) groups.set(item.group, []);
+    groups.get(item.group).push(item);
   }
+  const looks = E.config.groups ?? {};
+  const order = [...groups].sort((a, b) => (looks[a[0]]?.order ?? 0) - (looks[b[0]]?.order ?? 0));
 
-  el.addEventListener('click', (event) => {
-    const node = event.target.closest('.m-choice');
-    if (node) E.choose(node.dataset.id);
-  });
-  const onKey = (event) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
-    if (isTyping(event)) return;
-    const id = keyed[Number(event.key) - 1];
-    if (id && /^[1-9]$/.test(event.key)) E.choose(id);
-  };
-  document.addEventListener('keydown', onKey);
-  cleanup(() => document.removeEventListener('keydown', onKey));
+  const keyed = [];
+  el.replaceChildren(
+    ...order.map(([name, items]) => {
+      const group = make('section', `m-group${looks[name]?.compact ? ' is-compact' : ''}`);
+      if (name) group.append(make('h2', 'm-group-name', name));
+      const list = make('div', 'm-group-list');
+      const locked = new Map();
+      for (const item of items) {
+        if (!item.locked) {
+          list.append(choiceButton(E, item, numbered ? keyed.push(item.id) : null));
+          continue;
+        }
+        const reason = item.locked.join(E.t('；'));
+        if (!locked.has(reason)) locked.set(reason, []);
+        locked.get(reason).push(item);
+      }
+      group.append(list);
+      // 原因相同的合成一行，不會同一句話洗版。
+      for (const [reason, same] of locked) {
+        const row = make('div', 'm-locked');
+        const names = make('span', 'm-locked-names');
+        names.append(draw(E, same.map((item) => `<span>${item.label}</span>`).join('')));
+        const why = make('span', 'm-locked-why');
+        why.append(draw(E, reason));
+        row.append(names, why);
+        group.append(row);
+      }
+      return group;
+    }),
+  );
+  if (held) (el.querySelector(`[data-id="${CSS.escape(held)}"]`) ?? el.querySelector('button'))?.focus({ preventScroll: true });
+  return keyed;
+}
+
+function choiceButton(E, item, number) {
+  const node = make('button', `m-choice${number === null ? ' is-plain' : ''}`);
+  node.type = 'button';
+  node.dataset.id = item.id;
+  const key = number === null ? '' : `<kbd aria-hidden="true">${number <= 9 ? number : ''}</kbd>`;
+  const costs = item.costs.length ? `<span class="m-cost">${item.costs.join('　')}</span>` : '';
+  const hint = item.hint ? `<span class="m-hint">${item.hint}</span>` : '';
+  node.append(draw(E, `${key}<span class="m-label">${item.label}</span>${costs}${hint}`));
+  return node;
 }
 
 /** 玩家是不是正在打字。Shadow DOM 裡的輸入框要從 composedPath 才看得到。 */
 export const isTyping = (event) => Boolean(event.composedPath()[0]?.closest?.('input, textarea, select, [contenteditable]'));
+
+export const button = (text, onClick, className = 'm-button') => {
+  const node = make('button', className, text);
+  node.type = 'button';
+  node.addEventListener('click', onClick);
+  return node;
+};
+
+/** 需要按兩下的按鈕：第一下變成確認，不另外跳視窗。 */
+export function confirmButton(text, ask, onConfirm) {
+  let armed = 0;
+  const disarm = () => {
+    clearTimeout(armed);
+    armed = 0;
+    node.textContent = text;
+    node.classList.remove('is-armed');
+  };
+  const node = button(text, () => {
+    if (!armed) {
+      node.textContent = ask;
+      node.classList.add('is-armed');
+      armed = setTimeout(disarm, 3500);
+      return;
+    }
+    disarm();
+    onConfirm();
+  });
+  return node;
+}
 
 export function make(tag, className, text) {
   const node = document.createElement(tag);

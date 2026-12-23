@@ -1,7 +1,44 @@
-/** 內建的劇本指令。寫法和外掛完全相同，不喜歡就用同名指令蓋掉。 */
+/** 內建的指令和設定。寫法和外掛完全相同，不喜歡就用同名的蓋掉。 */
 
 export const builtins = {
+  /** 玩家的設定。作者可以改（只寫不一樣的地方）、設成 false 拿掉，或加自己的，寫法相同。 */
+  settings: {
+    閱讀: { type: 'header' },
+    size: { label: '文字大小', type: 'range', min: 0.85, max: 1.4, step: 0.05, start: 1 },
+    motion: { label: '動態效果', type: 'toggle', on: 'full', off: 'off', start: 'full' },
+    theme: { label: '配色', type: 'value', start: null }, // 作者寫了 options 才會出現
+    fullscreen: { label: '全螢幕', type: 'toggle', keep: false },
+    聲音: { type: 'header' },
+    'volume.master': { label: '主音量', type: 'range', min: 0, max: 1, step: 0.05, start: 0.7 },
+    'volume.bgm': { label: '音樂', type: 'range', min: 0, max: 1, step: 0.05, start: 0.8 },
+    'volume.ambient': { label: '環境音', type: 'range', min: 0, max: 1, step: 0.05, start: 0.8 },
+    'volume.sfx': { label: '音效', type: 'range', min: 0, max: 1, step: 0.05, start: 1 },
+  },
+
+  tags: {
+    /** {#setting 難度}：放一條設定的控制項；{#setting} 是全部。自己做設定視窗時用。 */
+    setting(o, [id = null]) {
+      if (id !== null && !this.settings.rules.has(id)) throw new Error(this.unknown('設定', id, this.settings.rules.keys()));
+      o.mount('@setting', { id }, 'span');
+    },
+    /** {#saves}：存檔清單，還有匯出、匯入、重新開始 */
+    saves(o) {
+      o.mount('@saves', {}, 'span');
+    },
+    /** {#mods}：玩家安裝的模組 */
+    mods(o) {
+      o.mount('@mods', {}, 'span');
+    },
+  },
+
   directives: {
+    /** @dialog 地圖 title=港區 ／ @dialog close ／ @dialog close all */
+    dialog(o, [name, ...args], { title, class: className, close, ...named }) {
+      if (name === undefined) throw new Error('@dialog 後面要有段落的名稱，例如 @dialog 地圖。');
+      if (name === 'close') return o.close(args[0] === 'all');
+      return o.dialog(String(name), { args, named, title: title ?? null, class: className ?? null, close });
+    },
+
     /** @scene 大廳 */
     scene(o, [id]) {
       if (id !== 'none' && !this.scenes.has(id)) throw new Error(this.unknown('場景', id, this.scenes.keys()));

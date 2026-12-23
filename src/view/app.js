@@ -2,15 +2,16 @@ import { actorPanel } from './actor.js';
 import { apiFactory } from './api.js';
 import { audioSystem } from './audio.js';
 import { devPanel } from './dev.js';
-import { savesDialog, settingsDialog } from './dialogs.js';
+import { modsList, savesList } from './dialogs.js';
 import { Images } from './images.js';
 import { layoutSystem } from './layout.js';
-import { attach, choicesPanel, logPanel, make } from './prose.js';
+import { attach, button, choicesPanel, float, logPanel, make, passageView } from './prose.js';
 import { scenePanel } from './scene.js';
+import { applySettings, settingControl, settingsForm } from './settings.js';
 import { placePanel, vitalsPanel } from './status.js';
 import { Ticker } from './ticker.js';
 import { timerSystem } from './timers.js';
-import { BUILTIN_PANELS } from '../core/layout.js';
+import { tipSystem, windowSystem } from './windows.js';
 
 /**
  * 畫面由面板組成，內建的也不例外。遊戲可以用同名面板取代任何一塊，設成 false 就是拿掉。
@@ -20,25 +21,21 @@ const MOUNTS = { place: placePanel, scene: scenePanel, vitals: vitalsPanel, tool
 
 function toolsPanel(el, { E, S, effect, open }) {
   el.classList.add('m-tools');
-  const button = (text, onClick) => {
-    const node = make('button', 'm-button', text);
-    node.type = 'button';
-    node.addEventListener('click', onClick);
-    el.append(node);
-    return node;
-  };
   if (E.config.undo > 0) {
-    const back = button('回上一步', () => E.back());
+    const back = button(E.t('回上一步'), () => E.back());
+    const forward = button(E.t('往前一步'), () => E.forward());
+    el.append(back, forward);
     effect(() => {
       void S._turn;
       back.disabled = !E.canBack;
     });
+    effect(() => void (forward.hidden = !E.canForward)); // 退回來之後才會出現
   }
-  button('存檔', open.saves);
-  button('設定', open.settings);
+  el.append(button(E.t('存檔'), open.saves), button(E.t('設定'), open.settings));
 }
 
-export function mountApp(root, { E, saves, settings, mods, restart, reload }) {
+export function mountApp(root, { E, saves, mods, restart, reload }) {
+  const { t } = E;
   const app = make('div', 'm-app');
   if (E.config.layout?.columns) app.style.setProperty('--m-columns', E.config.layout.columns);
   const notices = make('div', 'm-notices');
@@ -51,66 +48,69 @@ export function mountApp(root, { E, saves, settings, mods, restart, reload }) {
   const ticker = new Ticker();
   let cut = true; // 開場與讀檔時 NPC 直接就位，不從門口走進來
 
-  function notify(text, isError = false, detail = '') {
+  function notify(text, isError = false, detail = '', at = '') {
     const node = make('div', `m-notice${isError ? ' is-error' : ''}`, text);
     if (detail) node.append(make('pre', '', detail));
+    if (at) node.dataset.at = at; // 開發版點下去看劇本原文，見 dev.js
     notices.append(node);
-    if (notices.matches(':popover-open')) notices.hidePopover();
-    notices.showPopover();
+    // 舊瀏覽器沒有頂層可以放，就搬進最上面的視窗裡
+    if (!float(notices)) ([...document.querySelectorAll('dialog[open]')].at(-1) ?? app).append(notices);
     node.addEventListener('click', () => node.remove());
     setTimeout(() => node.remove(), isError ? 12000 : 2600);
   }
 
   function report({ error, where, soft }) {
     console.error(`[Mise] ${where}`, error);
-    notify(soft ? '有一塊畫面更新失敗。' : '這一步出了問題，已經還原到按下之前。', true, `${where}\n${error.message}`);
+    notify(soft ? t('有一塊畫面更新失敗。') : t('這一步出了問題，已經還原到按下之前。'), true, `${where}\n${error.message}`, where);
   }
 
-  const open = {
-    saves: () => savesDialog({ E, saves, notify, restart }),
-    settings: () => settingsDialog({ settings, mods, notify, reload }),
-  };
-
-  const makeApi = apiFactory({ E, images, ticker, settings, notify, open, isCut: () => cut });
+  const open = { saves: () => E.open('saves'), settings: () => E.open('settings') };
+  const makeApi = apiFactory({ E, images, ticker, notify, open, popup: (...args) => windows.open(...args), isCut: () => cut });
 
   E.on('error', report);
 
+  const api = makeApi();
+  const windows = windowSystem(app, api, {
+    saves: { title: '存檔', mount: (el, own) => savesList(el, own, { saves, restart, done: own.close }) },
+    settings: {
+      title: '設定',
+      mount(el, own) {
+        settingsForm(el, own);
+        return modsList(el, own, { mods, reload });
+      },
+    },
+  });
+  const tips = tipSystem(app, api);
+  // 自己做視窗時，可以把內建的東西放進文字裡：{#setting 難度}、{#saves}、{#mods}
+  E.mounts.set('@setting', (el, own) => (own.props.id === null ? settingsForm(el, own) : settingControl(el, own, own.props.id)));
+  E.mounts.set('@saves', (el, own) => savesList(el, own, { saves, restart }));
+  E.mounts.set('@mods', (el, own) => modsList(el, own, { mods, reload }));
+
   const stage = layoutSystem(app, makeApi(), { ...open, restart });
 
-  const panels = new Map(Object.entries(BUILTIN_PANELS).map(([id, def]) => [id, { id, ...def, mount: MOUNTS[id] }]));
-  for (const [id, def] of E.panels) {
-    if (def === false) panels.delete(id);
-    else panels.set(id, { ...panels.get(id), ...def });
-  }
-  for (const id of E.config.layout?.hide ?? []) panels.delete(id);
-  const mount = (def) => {
+  for (const def of E.panelList()) {
     const el = make('section', 'm-panel');
     el.dataset.panel = def.id;
     if (def.title) el.append(make('h2', 'm-panel-title', def.title));
     const body = def.title || def.shadow ? make('div') : el;
     if (body !== el) el.append(body);
     const target = def.shadow ? body.attachShadow({ mode: 'open' }) : body;
-    stage.place(el, def.id, def.region ?? 'right');
+    if (def.shadow) tips.watch(target);
+    stage.place(el, def.id, def.region);
     const scope = makeApi();
-    attach(E, scope, `面板「${def.id}」`, () => def.mount(target, scope));
-  };
-  [...panels.values()].sort((a, b) => (a.order ?? 50) - (b.order ?? 50)).forEach(mount);
+    const mount = def.passage ? (box, own) => passageView(box, own, def.passage) : (def.mount ?? MOUNTS[def.id]);
+    attach(E, scope, `面板「${def.id}」`, () => mount(target, scope));
+  }
 
-  const api = makeApi();
   audioSystem(api);
   timerSystem(api);
   if (E.dev) devPanel(app, api);
 
-  const applySettings = () => {
-    for (const node of [app, document.documentElement]) node.dataset.motion = settings.get('motion');
-    app.style.setProperty('--m-size', settings.get('size'));
-    ticker.setMotion(settings.get('motion'));
-  };
-  settings.onChange = () => {
-    applySettings();
-    E.emit('settings');
-  };
-  applySettings();
+  applySettings(app, api);
+  // 遊戲名稱可以跟著劇情變
+  api.effect(() => {
+    if (E.title) document.title = E.dev ? `${E.title}（開發）` : E.title;
+  });
 
   // 瞬間效果：給目標加上 class，動畫播完就拿掉。
   E.on('effect', ({ name, target }) => {

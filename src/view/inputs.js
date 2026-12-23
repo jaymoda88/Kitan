@@ -3,6 +3,7 @@
  * 改值不算一步，由 E.put 收進規則裡（min、max、選項、數值自己的上下限）。
  */
 import { within } from './patch.js';
+import { focused } from './prose.js';
 
 const NUMERIC = new Set(['number', 'range']);
 
@@ -62,7 +63,7 @@ function wire(node, { E, effect, signal }, current) {
     if (!active) return; // 離開這一段之後，停在最後的樣子
     const value = E.read(spec.to);
     // 數字打到一半（例如想打 15，先打了 1）時不要搶著改
-    if (kind === 'number' && document.activeElement === node && E.fit(spec, node.value) !== value) return;
+    if (kind === 'number' && focused() === node && E.fit(spec, node.value) !== value) return;
     show(value);
   });
 

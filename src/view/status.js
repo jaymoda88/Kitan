@@ -8,8 +8,8 @@ export function placePanel(el, { E, S, effect }) {
   const clock = make('p', 'm-clock');
   el.append(name, clock);
   effect(() => {
-    name.textContent = E.scenes.get(S._scene)?.name ?? E.config.title ?? '';
-    clock.textContent = E.config.clock ? `第 ${E.clock.day} 天　${E.clock.text}` : '';
+    name.textContent = E.scenes.get(S._scene)?.name ?? E.title;
+    clock.textContent = E.config.clock ? `${E.t('第 {n} 天', { n: E.clock.day })}　${E.clock.text}` : '';
   });
 }
 

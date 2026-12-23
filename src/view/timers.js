@@ -1,4 +1,9 @@
-/** @timer、@every：替引擎看時間。視窗開著或分頁藏起來時停住，玩家去查存檔不會被偷走時間。 */
+import { windowOf } from '../core/output.js';
+
+/**
+ * @timer、@every：替引擎看時間。分頁藏起來時停住，玩家去查存檔不會被偷走時間。
+ * 有視窗開著的時候，只有最上面那個視窗自己的計時在走。
+ */
 const STEP = 50;
 
 export function timerSystem({ E, S, effect, cleanup }) {
@@ -7,21 +12,25 @@ export function timerSystem({ E, S, effect, cleanup }) {
   let loop = 0;
   let last = 0;
 
-  const paused = () => document.hidden || E.busy || document.querySelector('dialog[open]') !== null;
+  const paused = () => document.hidden || E.busy;
 
   const step = () => {
     const now = performance.now();
     const passed = now - last;
     last = now;
     if (paused()) return;
+    const top = [...document.querySelectorAll('dialog[open]')].at(-1);
+    const front = S._dialogs.at(-1)?.key ?? null;
+    if (top && top.dataset.key !== front) return; // 最上面是存檔、設定之類的
     for (const [id, left] of [...waiting]) {
       if (!waiting.has(id)) continue; // 前一個計時換了段落，這個已經取消
+      const timer = S._timers.find((one) => one.id === id);
+      if (timer && windowOf(timer.path) !== front) continue;
       const rest = left - passed;
       if (rest > 0) {
         waiting.set(id, rest);
         continue;
       }
-      const timer = S._timers.find((one) => one.id === id);
       // 電腦睡醒之類的，不要一次補好幾下
       if (timer?.every) waiting.set(id, Math.max(rest + timer.ms, 0));
       else waiting.delete(id);

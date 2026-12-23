@@ -23,6 +23,8 @@ export interface State {
   readonly _actor: string | null;
   readonly _layout: string | null;
   readonly _theme: string | null;
+  /** 開著的視窗，最後一個在最上面。用程式畫的不算 */
+  readonly _dialogs: { key: string; name: string; title: string | null }[];
 }
 
 /** 固定的值，或是一個算出這個值的函式。 */
@@ -231,6 +233,12 @@ export interface Api {
   asset(path: string): string;
   /** 角落的小訊息 */
   notify(text: string, isError?: boolean, detail?: string): void;
+  /** 把一段劇本畫在 el 裡，跟著數值更新，裡面的按鈕也能按。第三個是給它的參數 */
+  passage(el: HTMLElement | ShadowRoot, name: string, params?: { args?: any[]; [name: string]: any }): void;
+  /** 開視窗。給段落或視窗的名稱，跟 @dialog 一樣 */
+  dialog(name: string, look?: WindowLook): boolean;
+  /** 當場畫一個視窗。回傳關掉它的函式 */
+  dialog(what: Dialog | Dialog['mount'], look?: WindowLook): () => void;
   /** 打開內建視窗 */
   open: { saves(): void; settings(): void };
   settings: Settings;
@@ -264,11 +272,66 @@ export interface Ticker {
 export interface Settings {
   get(key: 'motion'): 'full' | 'off';
   get(key: 'size' | 'volume.master' | 'volume.bgm' | 'volume.ambient' | 'volume.sfx'): number;
+  get(key: 'fullscreen'): boolean;
+  get(key: 'theme'): string | null;
   get(key: string): any;
+  /** 值不合規則會丟錯誤，例如選項裡沒有這個 */
   set(key: string, value: any): void;
+  /** 回到預設值；不給名稱就是全部 */
+  reset(key?: string): void;
+  /** 有哪些設定，順序就是畫面上的順序 */
+  readonly rules: Map<string, Setting>;
+  readonly values: Record<string, any>;
 }
 
-export type TurnInput = { type: 'start' | 'go' | 'act' | 'choice'; id?: string; name?: string; label?: string };
+/** 玩家的設定。寫在 game.js 的 settings，會自動出現在設定視窗裡。 */
+export interface Setting {
+  /** 看得出來就不用寫：有 options 是 list，有 min 是 range，start 是 true 或 false 就是 toggle */
+  type?: 'toggle' | 'list' | 'range' | 'header' | 'value';
+  /** 畫面上的名字，不寫就用欄位名 */
+  label?: string;
+  /** 底下的小字 */
+  desc?: string;
+  /** 一開始是什麼 */
+  start?: any;
+  /** list 的選項：['輕鬆', '普通']，或 { 存起來的值: '顯示的字' } */
+  options?: any[] | Record<string, string>;
+  min?: number;
+  max?: number;
+  step?: number;
+  /** toggle 打開和關掉時的值，不寫是 true 和 false */
+  on?: any;
+  off?: any;
+  /** 什麼時候出現在畫面上 */
+  when?(S: State, E: Engine): any;
+  /** false：關掉網頁就忘記 */
+  keep?: boolean;
+  /** 開機時拿到現在的值 */
+  onInit?(value: any, E: Engine): void;
+  /** 玩家改了 */
+  onChange?(value: any, E: Engine): void;
+}
+
+/** 視窗的樣子。其他欄位是給那一段的參數。 */
+export interface WindowLook {
+  title?: string | null;
+  /** 加在視窗上的 CSS class */
+  class?: string | null;
+  /** false：沒有關閉按鈕，Esc 也關不掉，只能靠裡面的選項離開 */
+  close?: boolean;
+  args?: any[];
+  [param: string]: any;
+}
+
+/** 用程式畫的視窗。mount 的 api 多一個 close()；props 是開它的時候給的參數。 */
+export interface Dialog {
+  title?: string;
+  class?: string;
+  close?: boolean;
+  mount(el: HTMLElement, api: Api & { close(): void }): any;
+}
+
+export type TurnInput = { type: 'start' | 'go' | 'act' | 'choice' | 'dialog' | 'timer'; id?: string; name?: string; label?: string };
 
 /** 事件名稱 → 監聽時拿到的東西。 */
 export interface Events {
@@ -281,8 +344,12 @@ export interface Events {
   'time': { from: number; to: number; minutes: number };
   'load': { save: Save };
   'back': {};
+  'forward': {};
   'saved': { slot: string };
-  'settings': {};
+  'settings': { key: string; value: any };
+  'dialog': { name: string; args: any[]; named: Record<string, any>; title?: string | null; class?: string | null; close?: boolean };
+  'dialog:open': { name: string; el: HTMLElement };
+  'dialog:close': { name: string };
   'refresh': {};
   'effect': { name: string; target: string; [option: string]: any };
   'emote': { id: string; mark: string };
@@ -301,7 +368,8 @@ export interface Definition {
   id?: string;
   /** 存檔格式的版本 */
   version?: number;
-  title?: string;
+  /** 遊戲的名字；可以是函式，跟著劇情變 */
+  title?: OrFn<string, [S: State, E: Engine]>;
   /** 第一個段落 */
   start?: string;
   /** page：翻頁清掉舊文字。log：一直往下接 */
@@ -318,8 +386,12 @@ export interface Definition {
   groups?: Record<string, { order?: number; compact?: boolean }>;
   /** 一開始的顏色，內建 light；不寫就是深色 */
   theme?: string;
-  /** 先留著，現在還沒有作用 */
-  strings?: Record<string, string>;
+  /** 介面的語言：zh-Hant、zh-Hans、en。平常寫在 mise.json */
+  lang?: string;
+  /** 換掉介面上的字。左邊寫畫面上看到的那一句 */
+  strings?: Record<string, string | ((values: Record<string, any>) => string)>;
+  /** 玩家的設定。同名的改內建的，false 拿掉 */
+  settings?: Record<string, Setting | false>;
   /** 存檔畫面有幾格、自動存檔留幾份 */
   saves?: { slots?: number; autos?: number };
 
@@ -334,6 +406,8 @@ export interface Definition {
   npcs?: Record<string, Npc | false>;
   actions?: Record<string, Action | false>;
   panels?: Record<string, Panel | false>;
+  /** 用程式畫的視窗。叫 saves 或 settings 就是換掉內建的 */
+  dialogs?: Record<string, Dialog | Dialog['mount'] | false>;
   /** 版面名稱 → HTML。平常放 layouts/ 就好，模組要加版面時才用得到 */
   layouts?: Record<string, string | false>;
   /** @mount 用的元件 */
@@ -411,6 +485,12 @@ export interface Helpers {
   lastVisited(...passages: string[]): number;
   /** 同時有這些標籤的段落一共來過幾次 */
   visitedTags(...tags: string[]): number;
+  /** 目前段落的名稱 */
+  passage(): string;
+  /** 段落的標籤；不給名稱就是目前這一段 */
+  tags(...passages: string[]): string[];
+  /** 玩家的設定 */
+  setting(name: string): any;
   readonly clock: Clock;
   npc(id: string): Whereabouts | null;
   present(): Whereabouts[];
@@ -445,6 +525,10 @@ export interface Output {
   v(value: any): void;
   /** 去另一個段落 */
   goto(passage: string): void;
+  /** 這一步結束時開一個視窗 */
+  dialog(name: string, look?: { args?: any[]; named?: Record<string, any>; title?: string | null; class?: string | null; close?: boolean }): void;
+  /** 關掉最上面的視窗；true 是全部 */
+  close(all?: boolean): void;
   /** 印出連結；label 裡用 o.v 或 o.w 印文字 */
   link(target: string, label: () => void): void;
   /** 放一個 mounts 裡的元件 */
@@ -461,7 +545,7 @@ export interface Output {
 }
 
 export class Engine {
-  constructor(definition: Definition, options?: { plugins?: Definition[]; mods?: Definition[]; dev?: boolean });
+  constructor(definition: Definition, options?: { plugins?: Definition[]; mods?: Definition[]; dev?: boolean; words?: Record<string, string>; lang?: string });
 
   readonly S: State;
   readonly H: Helpers;
@@ -474,6 +558,11 @@ export class Engine {
   readonly busy: boolean;
   /** 能不能回上一步 */
   readonly canBack: boolean;
+  /** 退回來之後，能不能再往前 */
+  readonly canForward: boolean;
+  /** 遊戲的名字 */
+  readonly title: string;
+  readonly settings: Settings;
   /** 發生過的警告 */
   readonly warnings: string[];
   /** 這一步裡有規則的數值變了多少 */
@@ -490,7 +579,12 @@ export class Engine {
   readonly tags: Map<string, Function>;
   /** 劇本裡標了 [元件] 的段落 */
   readonly widgets: Map<string, Passage>;
+  /** 標了 [面板] 的段落 */
+  readonly boards: Map<string, Passage>;
+  /** 標了 [頁首] 或 [頁尾] 的段落 */
+  readonly edges: Map<string, Passage>;
   readonly panels: Map<string, Panel | false>;
+  readonly dialogs: Map<string, Dialog>;
   readonly mounts: Map<string, Function>;
   readonly sceneFx: Map<string, Function>;
   readonly textFx: Map<string, Function>;
@@ -510,9 +604,23 @@ export class Engine {
   /** 做一件算一步的事 */
   act(run: (o: Output) => void, label?: string): boolean;
   back(): boolean;
-  /** 現在有哪些選項 */
-  menu(): Choice[];
-  choose(id: string): boolean;
+  /** 退回來之後再往前一步 */
+  forward(): boolean;
+  /** 一次走好幾步，-3 是退三步 */
+  jump(count: number): boolean;
+  /** 走過的每一步。at 是 0 的是現在，-1 是上一步 */
+  history(): Step[];
+  /** 開視窗：段落、dialogs 裡的，或內建的 saves、settings */
+  open(name: string, look?: { args?: any[]; named?: Record<string, any>; title?: string | null; class?: string | null; close?: boolean }): boolean;
+  /** 關掉最上面的視窗；給 _dialogs 裡的 key 就關那一個，true 是全部 */
+  close(which?: string | boolean): boolean;
+  /** 現在有哪些選項。視窗裡的要給它的 key */
+  menu(key?: string | null): Choice[];
+  choose(id: string, key?: string | null): boolean;
+  /** 把一段當成面板算一次：現在該顯示什麼、有哪些選項。不改狀態 */
+  view(name: string | { name: string; args?: any[]; named?: Record<string, any> }): { html: string; items: Choice[] };
+  /** 介面上的字，跟著語言走 */
+  t(text: string, values?: Record<string, any>): string;
   /** 時間前進幾分鐘。只能在一步裡面用 */
   advance(minutes: number): void;
   /** 某個 NPC 現在在哪；不在就是 null */
@@ -536,9 +644,23 @@ export class Engine {
   fault(error: Error, where: string): void;
 }
 
+/** E.history() 的每一項。 */
+export interface Step {
+  at: number;
+  turn: number;
+  type: TurnInput['type'] | 'load';
+  /** 選了什麼、點了哪裡 */
+  label: string | null;
+  passage: string;
+}
+
 export interface Store {
   /** 可以退幾步 */
   readonly steps: number;
+  /** 退回來之後，還能往前幾步 */
+  readonly ahead: number;
+  /** 最近一步改了哪些欄位 */
+  readonly changes: { path: string; old: any; now: any }[];
   /** 讀一個欄位，路徑用點分開，例如 人.顏.交情 */
   get(path: string): any;
   set(path: string, value: any): void;
@@ -595,7 +717,7 @@ export function escapeHtml(value: any): string;
 /** 建一個 HTML 元素 */
 export function make<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K];
 /** 開機。打包工具會自動呼叫 */
-export function boot(definition: Definition, options?: { target?: HTMLElement; dev?: boolean; story?: Passage[]; assets?: Record<string, string>; layouts?: Record<string, string> }): Promise<Engine>;
+export function boot(definition: Definition, options?: { target?: HTMLElement; dev?: boolean; story?: Passage[]; assets?: Record<string, string>; layouts?: Record<string, string>; lang?: string; start?: { passage: string; run: string } | null }): Promise<Engine>;
 
 /** 玩家裝的模組檔（.js）裡，Mise 是這個。 */
 export interface ModKit {

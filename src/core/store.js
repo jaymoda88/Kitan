@@ -118,6 +118,10 @@ export class Store {
   #active = null;
   #frames = [];
   #evicted = null;
+  #ahead = []; // 退回來的步，還可以再往前走
+  #aside = [];
+  #base = null; // 最早能退到的那個狀態的註記
+  #oldBase = null; // 擠掉一步之前的 #base，那一步放回來時要跟著還原
   #locks = 0;
   #declared = new Set();
 
@@ -341,6 +345,15 @@ export class Store {
 
   // ---- 反應式 -----------------------------------------------------------
 
+  /** 讓狀態以外的東西（例如設定）也能被 effect 追蹤。target 是任何一個固定的物件。 */
+  track(target, key) {
+    this.#track(target, key);
+  }
+
+  trigger(target, key) {
+    this.#trigger(target, key);
+  }
+
   #track(target, key) {
     if (!this.#active) return;
     let keys = this.#deps.get(target);
@@ -425,20 +438,39 @@ export class Store {
   // ---- 時間旅行 ---------------------------------------------------------
 
   #record(patch) {
+    this.#future([]); // 退回去之後又改了東西，原本的未來就不算數了
     this.#frames.at(-1)?.push(patch);
+  }
+
+  #future(list) {
+    if (!this.#ahead.length && !list.length) return;
+    this.#ahead = list;
+    this.#trigger(this, 'ahead');
   }
 
   /** 開始新的一步。之後的寫入都算在這一步。 */
   begin() {
+    this.#aside = this.#ahead;
+    this.#future([]);
     this.#frames.push([]);
     // 至少留一步：就算關掉「回上一步」，出錯時還是要能整步還原。
     this.#evicted = this.#frames.length > Math.max(1, this.depth) ? this.#frames.shift() : null;
+    this.#oldBase = this.#base;
+    if (this.#evicted) this.#base = this.#evicted.note ?? null;
   }
 
   /** 這一步失敗了：整步還原，連開始時擠掉的那一步歷史也放回來。 */
   abort() {
     this.undo();
-    if (this.#evicted) this.#frames.unshift(this.#evicted);
+    this.#future(this.#aside);
+    this.#restore();
+  }
+
+  /** 把開始這一步時擠掉的歷史放回來。 */
+  #restore() {
+    if (!this.#evicted) return;
+    this.#frames.unshift(this.#evicted);
+    this.#base = this.#oldBase;
     this.#evicted = null;
   }
 
@@ -446,35 +478,109 @@ export class Store {
   merge() {
     const last = this.#frames.pop();
     if (!last) return;
-    if (this.#evicted) this.#frames.unshift(this.#evicted);
-    this.#evicted = null;
+    this.#restore();
     this.#frames.at(-1)?.push(...last);
   }
 
   /** 忘掉過去，把現在當成起點。 */
   forget() {
+    this.#base = this.#frames.at(-1)?.note ?? null;
     this.#frames = [];
+    this.#future([]);
     this.#evicted = null;
+  }
+
+  /** 替最近一步寫個註記，開發面板列出每一步時用。 */
+  note(info) {
+    const frame = this.#frames.at(-1);
+    if (frame) frame.note ??= info;
+    else this.#base = info;
+  }
+
+  /** 每一步的註記，照順序。base 是最早能退到的狀態，past 是可以退的，ahead 是退回來之後可以再往前的。 */
+  get notes() {
+    const first = this.#frames.length - this.steps;
+    return { base: (first ? this.#frames[first - 1].note : this.#base) ?? {}, past: this.#frames.slice(first).map(({ note }) => note ?? {}), ahead: this.#ahead.map(({ note }) => note ?? {}).reverse() };
   }
 
   /** 還原最近一步，沒有可還原的就回傳 false。 */
   undo() {
-    const frame = this.#frames.pop();
+    return this.#shift(this.#frames, this.#ahead);
+  }
+
+  /** 退回來之後再往前走一步。中間改過任何東西就不能走了。 */
+  redo() {
+    return this.#shift(this.#ahead, this.#frames);
+  }
+
+  #shift(from, to) {
+    const frame = from.pop();
     if (!frame) return false;
-    for (let i = frame.length - 1; i >= 0; i--) {
-      const { t, key, had, old, after } = frame[i];
-      if (had) t[key] = old;
-      else delete t[key];
-      for (const later of after ?? []) {
-        const value = t[later];
-        delete t[later];
-        t[later] = value;
+    to.push(Object.assign(this.#apply(frame), { note: frame.note }));
+    this.#trigger(this, 'ahead');
+    return true;
+  }
+
+  /**
+   * 照著補丁倒著還原，回傳「再還原回來」的補丁。
+   * 回傳的每個欄位只有一筆，另外用 shape 記整個物件的鍵順序或陣列的長度，所以來回走幾次都不會變多。
+   */
+  #apply(frame) {
+    const touched = new Map();
+    for (const { t, key } of frame) {
+      if (!touched.has(t)) touched.set(t, new Set());
+      if (key !== undefined && !(Array.isArray(t) && key === 'length')) touched.get(t).add(key);
+    }
+    const inverse = [];
+    for (const [t, keys] of touched) {
+      inverse.push({ t, shape: Array.isArray(t) ? t.length : Object.keys(t) }); // 還原是倒著來的，所以形狀最後才套用
+      for (const key of keys) inverse.push({ t, key, had: Object.hasOwn(t, key), old: t[key] });
+    }
+    const last = (t, keys) => {
+      for (const key of keys) {
+        const value = t[key];
+        delete t[key];
+        t[key] = value;
       }
-      this.#trigger(t, key);
+    };
+    for (let i = frame.length - 1; i >= 0; i--) {
+      const { t, key, had, old, after = [], shape } = frame[i];
+      if (shape === undefined) {
+        if (had) t[key] = old;
+        else delete t[key];
+        last(t, after);
+        this.#trigger(t, key);
+      } else if (Array.isArray(t)) t.length = shape;
+      else if (Object.keys(t).some((one, at) => one !== shape[at])) last(t, shape);
       this.#trigger(t, KEYS);
       if (Array.isArray(t)) this.#trigger(t, 'length');
     }
-    return true;
+    return inverse;
+  }
+
+  /** 可以往前走幾步。 */
+  get ahead() {
+    this.#track(this, 'ahead');
+    return this.#ahead.length;
+  }
+
+  /** 最近一步改了哪些欄位：[{ path, old, now }]。同一個欄位改好幾次只算一次。 */
+  get changes() {
+    const frame = this.#frames.at(-1) ?? [];
+    const paths = new Map();
+    const walk = (node, path) => {
+      paths.set(node, path);
+      for (const [key, value] of Object.entries(node)) if (isBox(value) && !paths.has(value)) walk(value, [...path, key]);
+    };
+    walk(this.#root, []);
+    const found = new Map();
+    for (const { t, key, had, old, shape } of frame) {
+      const path = paths.get(t);
+      if (!path || shape !== undefined || (Array.isArray(t) && key === 'length')) continue;
+      const name = [...path, key].join('.');
+      if (!found.has(name)) found.set(name, { path: name, old: had ? old : undefined, now: t[key] });
+    }
+    return [...found.values()].filter(({ old, now }) => !Object.is(old, now));
   }
 
   /** 可以退幾步。關掉「回上一步」時，留著備用的那一步不算。 */
@@ -501,27 +607,29 @@ export class Store {
   replace(data, defaults = {}, gone = []) {
     const next = clean(data, 'state');
     const extra = clean(defaults, 'state');
-    const swap = (content, frames) => {
+    const swap = (content, frames, ahead, base) => {
       const keys = new Set([...Object.keys(this.#root), ...Object.keys(content)]);
       for (const key of Object.keys(this.#root)) delete this.#root[key];
       Object.assign(this.#root, content);
       this.#frames = frames;
+      this.#future(ahead);
+      this.#base = base;
       this.#evicted = null;
       for (const key of keys) this.#trigger(this.#root, key);
       this.#trigger(this.#root, KEYS);
     };
     const before = { ...this.#root };
-    const frames = this.#frames;
+    const old = [this.#frames, this.#ahead, this.#base];
     for (const key of Object.keys(extra)) this.#declared.add(key);
     fill(next, extra, new Set(gone.map((path) => JSON.stringify(path))));
-    swap(next, []);
+    swap(next, [], [], null);
     try {
       this.#fit(this.#root, this.schema, '', clean(defaults, 'state'));
     } catch (error) {
-      swap(before, frames);
+      swap(before, ...old);
       throw error;
     }
-    return () => swap(before, frames);
+    return () => swap(before, ...old);
   }
 }
 

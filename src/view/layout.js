@@ -5,7 +5,7 @@
  * 換版面只換骨架，所以面板裡的捲動位置、輸入到一半的字、iframe、WebGL 畫面都不受影響。
  */
 
-import { BINDINGS, DEFAULT_LAYOUT, bindName } from '../core/layout.js';
+import { BINDINGS, BUILTIN_ACTIONS, DEFAULT_LAYOUT, bindName } from '../core/layout.js';
 import { draw } from './draw.js';
 import { make } from './prose.js';
 
@@ -24,8 +24,14 @@ export function layoutSystem(app, api, run) {
   const assign = ({ el, id, region }) => {
     const has = (kind, name) => frame.querySelector(`slot[name="${CSS.escape(`${kind}:${name}`)}"]`);
     // 這個版面沒有放的面板不顯示，但還活著，換回來時和剛才一樣。
-    el.slot = has('panel', id) ? `panel:${id}` : has('region', region) ? `region:${region}` : 'none';
+    el.slot = has('panel', id) ? `panel:${id}` : has('passage', id) ? `passage:${id}` : region && has('region', region) ? `region:${region}` : 'none';
   };
+
+  /** 內建三欄的右邊沒有東西可放（沒有立繪的遊戲）時，整欄讓給文字。 */
+  function fold() {
+    const right = frame.querySelector('.m-columns > .m-right[data-region="right"]');
+    if (right?.children.length === 1) right.hidden = !panels.some(({ el, id }) => el.slot === 'region:right' && (id !== 'actor' || E.actors.size));
+  }
 
   function swap(name) {
     let html = E.layouts.get(name);
@@ -39,7 +45,7 @@ export function layoutSystem(app, api, run) {
       overlay.dataset.region = 'overlay';
       next.append(overlay);
     }
-    for (const kind of ['panel', 'region']) {
+    for (const kind of ['panel', 'region', 'passage']) {
       for (const node of next.querySelectorAll(`[data-${kind}]`)) {
         const slot = make('slot');
         slot.name = `${kind}:${node.dataset[kind].trim()}`;
@@ -56,6 +62,7 @@ export function layoutSystem(app, api, run) {
     frame = next;
     shown = name;
     panels.forEach(assign);
+    fold();
     app.dataset.layout = name;
     for (const resume of again) resume();
   }
@@ -118,7 +125,7 @@ export function layoutSystem(app, api, run) {
       phase: E.config.clock ? E.clock.phase : '',
     };
     Object.assign(app.dataset, marks);
-    const theme = S._theme ?? E.config.theme;
+    const theme = S._theme ?? E.settings.get('theme') ?? E.config.theme;
     for (const node of [app, document.documentElement]) {
       if (theme) node.dataset.theme = theme;
       else delete node.dataset.theme;
@@ -133,6 +140,7 @@ export function layoutSystem(app, api, run) {
       const panel = { el, id, region };
       panels.push(panel);
       assign(panel);
+      fold();
       app.append(el);
     },
   };
@@ -197,7 +205,7 @@ function wire(root, scope, E, S, run) {
         node.value = Number(value) || 0;
         return;
       }
-      node.textContent = Array.isArray(value) ? value.join('、') : value === null ? '' : E.format(rule, value);
+      node.textContent = Array.isArray(value) ? value.join(E.t('、')) : value === null ? '' : E.format(rule, value);
     });
   }
 
@@ -207,9 +215,15 @@ function wire(root, scope, E, S, run) {
       press(node, () => E.back());
       scope.effect(() => {
         void S._turn;
-        node.disabled = !E.canBack;
+        able(node, E.canBack);
       });
-    } else if (id === 'restart') press(node, twice(node, '確定重新開始', run.restart));
+    } else if (id === 'forward') {
+      press(node, () => E.forward());
+      scope.effect(() => able(node, E.canForward));
+    } else if (id === 'fullscreen') {
+      press(node, () => E.settings.set('fullscreen', !E.settings.get('fullscreen')));
+      node.hidden = !document.fullscreenEnabled;
+    } else if (id === 'restart') press(node, twice(node, E.t('確定重新開始'), run.restart));
     else if (Object.hasOwn(run, id)) press(node, run[id]);
     else if (E.actions.has(id)) {
       press(node, () => E.choose(`action:${id}`));
@@ -217,23 +231,30 @@ function wire(root, scope, E, S, run) {
       scope.effect(() => {
         void S._turn;
         const item = E.menu().find((one) => one.id === `action:${id}`);
-        node.disabled = !item || Boolean(item.locked);
-        node.title = item?.locked ? plain(item.locked.join('；')) : '';
+        able(node, Boolean(item && !item.locked));
+        node.title = item?.locked ? plain(item.locked.join(E.t('；'))) : '';
         if (empty && item) node.textContent = plain(item.label);
       });
-    } else E.warn(`版面的 data-action：${E.unknown('按鈕功能', id, [...Object.keys(run), 'back', ...E.actions.keys()])}`);
+    } else E.warn(`版面的 data-action：${E.unknown('按鈕功能', id, [...BUILTIN_ACTIONS, ...E.actions.keys()])}`);
   }
 
   for (const node of root.querySelectorAll('[data-goto]')) {
     const name = node.dataset.goto.trim();
     press(node, () => E.go(name));
     scope.effect(() => {
-      node.disabled = S._passage === name;
+      void S._turn;
+      able(node, S._passage !== name && (name !== '@back' || E.canBack));
     });
   }
 }
 
 const plain = (html) => draw({ asset: () => null, lost: () => null }, html).textContent;
+
+/** 現在能不能按。不是 <button> 的標籤沒有 disabled，要另外講給樣式和報讀軟體聽。 */
+function able(node, yes) {
+  node.disabled = !yes;
+  if (node.localName !== 'button') node.setAttribute('aria-disabled', String(!yes));
+}
 
 /** 按鈕以外的標籤也能按，鍵盤一樣能操作。 */
 function press(node, action) {

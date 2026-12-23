@@ -1,11 +1,14 @@
 import { Store, nearest, stat, isStat, toRaw } from './store.js';
-import { Output, deeper, escapeHtml, openReveal, placeKey, visibleText } from './output.js';
+import { Output, WINDOW, deeper, dialogOf, escapeHtml, openReveal, placeKey, visibleText, windowOf } from './output.js';
 import { dice, hash, step } from './random.js';
 import { DAY, PHASES, duration, parseTime, readClock } from './clock.js';
 import { startValues } from './expr.js';
 import { compileNow } from './lang.js';
-import { isOpening, isWidget } from './parse.js';
+import { boardOf, isOpening, isWidget, tagged } from './parse.js';
 import { builtins } from './builtins.js';
+import { BUILTIN_DIALOGS, BUILTIN_PANELS, readLayout } from './layout.js';
+import { Settings, settingRule } from './settings.js';
+import { translator } from './text.js';
 
 /** 引擎自己用的狀態，一律以底線開頭，跟著存檔走。 */
 const INTERNAL = {
@@ -21,6 +24,7 @@ const INTERNAL = {
   _local: {}, // 劇本裡的 _變數，換段落就清空
   _log: [], // 文字區目前顯示的內容
   _timers: [], // 這一段還在跑的計時
+  _dialogs: [], // 開著的視窗，最後一個在最上面
   _scene: null,
   _cast: {}, // 劇本臨時指定的 NPC 位置與動作
   _actor: null, // 右側顯示哪一個角色
@@ -35,8 +39,11 @@ const INTERNAL = {
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/|#)/i;
 const LOG_LIMIT = 80;
 const HOP_LIMIT = 40;
+const WINDOW_LIMIT = 8;
+/** 頁首、頁尾的 _變數 放在 _local 的哪一格。 */
+const edgeKey = (name) => `@頁:${name}`;
 /** 這些事件發生時，這一步已經定案。監聽者出錯只回報，不能拖垮遊戲。 */
-const SETTLED = new Set(['start', 'turn:done', 'back', 'saved', 'settings', 'warn', 'refresh', 'effect', 'emote', 'sfx', 'layout', 'render']);
+const SETTLED = new Set(['start', 'turn:done', 'back', 'forward', 'saved', 'settings', 'warn', 'refresh', 'effect', 'emote', 'sfx', 'layout', 'render', 'dialog', 'dialog:open', 'dialog:close']);
 
 /** 場景和立繪沒寫畫布大小時用的。 */
 const CANVAS = { scenes: ['場景', [240, 144]], actors: ['立繪', [128, 200]] };
@@ -53,14 +60,21 @@ function sized(kind, id, def) {
 
 /** 遊戲定義、外掛、模組都是同一種形狀，差別只在誰先誰後；後面的蓋掉前面的。 */
 export class Engine {
-  constructor(definition, { plugins = [], mods = [], dev = false } = {}) {
+  /** words 是語言包，見 text.js；繁中不用給。 */
+  constructor(definition, { plugins = [], mods = [], dev = false, words = {}, lang = 'zh-Hant' } = {}) {
     this.dev = dev;
-    this.config = { flow: 'page', undo: 50, strict: false, autosave: 1, clock: null, strings: {} };
+    this.config = { flow: 'page', undo: 50, strict: false, autosave: 1, clock: null, strings: {}, lang };
     this.passages = new Map();
     /** 標了 [元件] 的段落，劇本用 @名稱 放進來。 */
     this.widgets = new Map();
     /** 標了 [初始] 的段落，開場前先跑。 */
     this.openings = new Map();
+    /** 標了 [面板] 的段落，一直顯示在旁邊。 */
+    this.boards = new Map();
+    /** 標了 [頁首]、[頁尾] 的段落，每一段都會跑。 */
+    this.edges = new Map();
+    /** 用程式畫的視窗：{ 名稱: { title, mount } }。 */
+    this.dialogs = new Map();
     this.actions = new Map();
     this.npcs = new Map();
     this.scenes = new Map();
@@ -84,6 +98,10 @@ export class Engine {
     this.defaults = structuredClone(INTERNAL);
     this.fn = {};
     this.warnings = [];
+    /** 收掉最上面用程式畫的視窗（true 是全部），有收到就回傳 true。由畫面層接手。 */
+    this.curtain = () => false;
+    /** 這一步要開的內建視窗，換完段落才通知畫面層。 */
+    this.popups = [];
     /** 這一步裡有規則的數值變了多少，給畫面做浮動提示。 */
     this.deltas = new Map();
     this.busy = false;
@@ -91,6 +109,7 @@ export class Engine {
     this.again = false;
 
     this.#hooks = new Map();
+    this.#options = new Map();
     const setups = [];
     for (const part of [builtins, ...plugins, definition, ...mods]) this.#install(part, setups);
     this.#undeclared();
@@ -100,12 +119,22 @@ export class Engine {
       if (typeof value === 'number') this.deltas.set(id, { rule, change: (this.deltas.get(id)?.change ?? 0) + value - (old ?? 0) });
     };
     this.S = this.store.state;
+    /** 介面上的字：E.t('存檔')。 */
+    this.t = translator(words, this.config.strings);
+    this.settings = new Settings(new Map([...this.#options].map(([id, def]) => [id, settingRule(id, def)])), {
+      store: this.store,
+      emit: (key, value, setting) => {
+        setting?.onChange?.(value, this);
+        this.emit('settings', { key, value });
+      },
+    });
     this.H = this.#helpers(() => this.roll());
     this.store.declare(this.initialState());
     for (const setup of setups) setup(this);
   }
 
   #hooks;
+  #options;
 
   // ---- 註冊 -------------------------------------------------------------
 
@@ -113,7 +142,7 @@ export class Engine {
     if (typeof part === 'function') part = part(this);
     if (!part) return;
     for (const plugin of part.plugins ?? []) this.#install(plugin, setups);
-    for (const key of ['id', 'title', 'version', 'start', 'flow', 'undo', 'strict', 'autosave', 'clock', 'layout', 'groups', 'theme']) {
+    for (const key of ['id', 'title', 'version', 'start', 'flow', 'undo', 'strict', 'autosave', 'clock', 'layout', 'groups', 'theme', 'lang']) {
       if (part[key] !== undefined) this.config[key] = part[key];
     }
     Object.assign(this.config.strings, part.strings);
@@ -136,7 +165,7 @@ export class Engine {
 
     const maps = {
       npcs: this.npcs, scenes: this.scenes, actors: this.actors, directives: this.directives, blocks: this.blocks, tags: this.tags, panels: this.panels,
-      mounts: this.mounts, sceneFx: this.sceneFx, textFx: this.textFx, assets: this.assets, layouts: this.layouts, actions: this.actions, probes: this.probes,
+      mounts: this.mounts, sceneFx: this.sceneFx, textFx: this.textFx, assets: this.assets, layouts: this.layouts, actions: this.actions, probes: this.probes, dialogs: this.dialogs,
     };
     for (const [key, map] of Object.entries(maps)) {
       for (const [id, value] of Object.entries(part[key] ?? {})) {
@@ -146,23 +175,34 @@ export class Engine {
         else map.set(id, typeof value === 'object' ? sized(key, id, { id, ...value }) : value);
       }
     }
+    // 改內建的設定時，只要寫不一樣的地方
+    for (const [id, def] of Object.entries(part.settings ?? {})) {
+      if (def === false) this.#options.delete(id);
+      else this.#options.set(id, { ...this.#options.get(id), ...def });
+    }
     if (part.actor) this.actors.set('hero', sized('actors', 'hero', { id: 'hero', ...part.actor }));
     Object.assign(this.fn, part.helpers);
     for (const [version, migrate] of Object.entries(part.migrations ?? {})) this.migrations.set(Number(version), migrate);
     for (const [name, listener] of Object.entries(part.on ?? {})) this.on(name, listener);
     for (const passage of storyOf(part.story)) {
-      const kinds = [this.passages, this.widgets, this.openings];
-      for (const map of kinds) map.delete(passage.name);
-      kinds[isWidget(passage.tags) ? 1 : isOpening(passage.tags) ? 2 : 0].set(passage.name, passage);
+      for (const map of this.#shelves()) map.delete(passage.name);
+      const board = boardOf(passage.tags);
+      const shelf = isWidget(passage.tags) ? this.widgets : isOpening(passage.tags) ? this.openings : board?.kind === 'panel' ? this.boards : board ? this.edges : this.passages;
+      shelf.set(passage.name, passage);
     }
     if (part.setup) setups.push(part.setup);
+  }
+
+  /** 段落依用途分開放。 */
+  #shelves() {
+    return [this.passages, this.widgets, this.openings, this.boards, this.edges];
   }
 
   /** 沒有宣告、但劇本裡寫過的變數：看得出型別的就給起始值。strict 時不做，照樣報錯。 */
   #undeclared() {
     this.guessed = [];
     if (this.config.strict) return;
-    const writes = [this.passages, this.widgets, this.openings].flatMap((map) => [...map.values()]).flatMap((passage) => passage.writes ?? []);
+    const writes = this.#shelves().flatMap((map) => [...map.values()]).flatMap((passage) => passage.writes ?? []);
     const known = { ...this.defaults };
     for (const [id, rule] of Object.entries(this.schema)) if (isStat(rule)) known[id] ??= 0;
     const { values } = startValues(writes.map(([name, kind]) => ({ name, kind })), known);
@@ -207,6 +247,7 @@ export class Engine {
 
   start(seed = Math.floor(Math.random() * 2 ** 31)) {
     if (this.busy) throw new Error('這一步還沒結束，不能直接重新開始。劇本裡請用 @restart。');
+    this.popups = [];
     this.store.replace(this.initialState());
     this.S._rng = seed;
     this.deltas.clear();
@@ -239,12 +280,13 @@ export class Engine {
     this.store.begin();
     const o = new Output(this);
     const S = this.S;
+    this.popups = [];
     try {
       S._turn += 1;
       o.passage = S._passage ? this.passages.get(S._passage) : null;
       this.emit('turn:before', { input, o });
       run(o);
-      this.#write(o, input.label);
+      this.#write(o, input);
       let first = true;
       for (let hops = 0; ; hops++) {
         if (hops > HOP_LIMIT) throw new Error(`連續跳轉超過 ${HOP_LIMIT} 次，段落之間可能互相跳來跳去。`);
@@ -258,11 +300,13 @@ export class Engine {
         }
         this.#enter(o);
       }
+      this.#windows(o);
+      this.#supply();
       if (this.again && input.type === 'start') throw new Error('開場段落一進來就 @restart，會永遠重來。');
     } catch (error) {
       this.store.abort();
       this.deltas.clear();
-      const report = { error, where: o.where(), input };
+      const report = { error, where: error.where ?? o.where(), input };
       this.emit('error', report);
       if (!this.#hooks.get('error')?.length) throw Object.assign(error, { where: report.where });
       return false;
@@ -270,7 +314,9 @@ export class Engine {
       this.busy = false;
     }
     if (input.type === 'timer' && S._passage === input.from) this.store.merge();
+    this.store.note({ turn: S._turn, type: input.type, label: input.label ?? input.name ?? null, passage: S._passage });
     this.emit('turn:done', { input });
+    for (const popup of this.popups) this.emit('dialog', popup);
     if (this.again) {
       this.again = false;
       return this.start();
@@ -282,7 +328,7 @@ export class Engine {
     const S = this.S;
     const passage = this.passage(o.dest);
     const from = S._passage;
-    const before = { passage: o.passage, visits: S._visits[passage.name], local: S._local, log: S._log, look: S._look, seen: S._seen[passage.name], previous: S._previous, back: S._return, timers: S._timers };
+    const before = { passage: o.passage, visits: S._visits[passage.name], local: S._local, log: S._log, look: S._look, seen: S._seen[passage.name], previous: S._previous, back: S._return, timers: S._timers, dialogs: S._dialogs };
     o.dest = null;
     o.passage = passage;
     o.path = [];
@@ -291,16 +337,18 @@ export class Engine {
     S._visits[passage.name] = (before.visits ?? 0) + 1;
     S._seen[passage.name] = S._turn;
     S._timers = [];
+    if (S._dialogs.length) S._dialogs = []; // 換段落，視窗就關掉
     if (from !== null && from !== passage.name) {
       S._previous = from;
-      if (!this.passages.get(from)?.tags.includes('選單')) S._return = from;
+      if (!tagged(this.passages.get(from)?.tags ?? [], 'menu')) S._return = from;
     }
+    const more = tagged(passage.tags, 'more');
     // page 模式翻頁時只留這一步的文字，所以選項的結果會接在新段落前面，不會消失。
-    if (this.config.flow === 'page' && !passage.tags.includes('接續')) S._log = S._log.filter((entry) => entry.turn === S._turn);
+    if (this.config.flow === 'page' && !more) S._log = S._log.filter((entry) => entry.turn === S._turn);
     // 表情只撐到離開這一段；這一步剛設的要留著。
-    if (!this.posed && passage.name !== from && !passage.tags.includes('接續') && Object.keys(S._look).length) S._look = {};
+    if (!this.posed && passage.name !== from && !more && Object.keys(S._look).length) S._look = {};
     this.emit('enter', { passage, from, o });
-    if (o.dest === null) passage.body(this, S, S._local, this.H, o);
+    if (o.dest === null) this.#page(o, passage, more);
     else {
       // 監聽的人改道了：原本要去的段落一個字都不跑，也不算來過。
       if (before.visits === undefined) delete S._visits[passage.name];
@@ -310,6 +358,7 @@ export class Engine {
       S._previous = before.previous;
       S._return = before.back;
       S._timers = before.timers;
+      if (before.dialogs.length) S._dialogs = before.dialogs;
       S._passage = from;
       S._local = before.local;
       S._log = before.log;
@@ -319,30 +368,201 @@ export class Engine {
     this.#write(o);
   }
 
+  /** 一段的內容：頁首、段落本身、頁尾。接在同一頁後面的段落（[接續]）不再印一次頁首頁尾。 */
+  #page(o, passage, more) {
+    const edge = (kind) => {
+      if (more) return;
+      const { html: before } = o;
+      o.html = '';
+      for (const one of this.edgesOf(kind)) {
+        o.insert(one, edgeKey(one.name), {}, kind === 'header'); // 頁尾改的 _變數 不帶出來，正文的選項還要用
+        if (o.dest !== null) break;
+      }
+      const html = o.finish();
+      o.html = before + (html ? `<div class="m-${kind}">${html}</div>` : '');
+    };
+    const { html: before } = o;
+    edge('header');
+    if (o.dest !== null) return;
+    const { html: head } = o;
+    passage.body(this, this.S, this.S._local, this.H, o);
+    if (o.dest === null) edge('footer');
+    else if (o.html === head) o.html = before; // 這一段只是轉去別段，不用留下它的頁首
+  }
+
+  /** 標了 [頁首] 或 [頁尾] 的段落，照順序。 */
+  edgesOf(kind) {
+    const order = (one) => boardOf(one.tags).order ?? 50;
+    return [...this.edges.values()].filter((one) => boardOf(one.tags).kind === kind).sort((a, b) => order(a) - order(b));
+  }
+
   /**
    * 目前段落的 _變數。path 是一路 @include 進來的記號：每次引入各有一份，
    * 同一段引入兩次，選項才會記得各自的值。找不到那一份（例如舊存檔）就用外面的。
    */
-  local(path = []) {
-    return path.reduce((scope, key) => scope[key] ?? scope, this.S._local);
+  local(path = [], base = this.S._local) {
+    return path.reduce((scope, key) => scope[key] ?? scope, base);
   }
 
-  #write(o, label) {
+  #write(o, { label = null, quiet = false } = {}) {
     const html = o.finish();
+    const { stage } = o;
     o.html = '';
-    if (!html && !label) return;
+    o.stage = null;
+    if (!html && (!label || quiet)) return;
     const S = this.S;
-    const entry = { id: (S._log.at(-1)?.id ?? 0) + 1, turn: S._turn, passage: o.passage?.name ?? null, html };
+    // 在視窗裡做的事，結果寫在視窗裡；視窗關掉了或要換段落，就寫在主要的文字區。
+    const log = (stage && o.dest === null && S._dialogs.find((one) => one.key === stage)?.log) || S._log;
+    const entry = { id: (log.at(-1)?.id ?? 0) + 1, turn: S._turn, passage: o.passage?.name ?? null, html };
     if (label) entry.label = label;
-    S._log.push(entry);
-    if (S._log.length > LOG_LIMIT) S._log.splice(0, S._log.length - LOG_LIMIT);
+    log.push(entry);
+    if (log.length > LOG_LIMIT) log.splice(0, log.length - LOG_LIMIT);
+  }
+
+  // ---- 視窗 -------------------------------------------------------------
+
+  /**
+   * 這個名字的視窗是哪一段；null 是用程式畫的。
+   * 自己寫的 saves、settings 也算後者：玩家只是調個字級，不該算一步，也不該進存檔。
+   */
+  window(name) {
+    if (BUILTIN_DIALOGS.includes(name)) return null;
+    const piece = this.piece(name);
+    if (piece) return piece;
+    if (this.dialogs.has(name)) return null;
+    throw new Error(this.unknown('視窗或段落', name, [...this.#shelves().flatMap((map) => [...map.keys()]), ...this.dialogs.keys(), ...BUILTIN_DIALOGS]));
+  }
+
+  /**
+   * 打開這一步要開的視窗。等段落換完才開，不然換段落時又會被關掉。
+   * 視窗跟段落一樣，打開時跑一次；_變數 放在 _local 裡自己的一格，所以存檔、回上一步都跟著走。
+   */
+  #windows(o) {
+    const { S } = this;
+    for (let n = 0; o.dialogs.length; n++) {
+      if (n >= WINDOW_LIMIT) throw new Error(`一步裡開了超過 ${WINDOW_LIMIT} 個視窗，可能是兩個視窗互相打開對方。`);
+      const { name, args, named, ...look } = o.dialogs.shift();
+      const piece = this.window(name);
+      if (!piece) {
+        this.popups.push({ name, args, named, ...look });
+        continue;
+      }
+      // 同一個視窗再開一次，就是重畫它，不會疊兩層。
+      // 元件自己也有叫 title、class 的參數：兩邊都給
+      for (const id of ['title', 'class']) if (look[id] !== null && piece.params?.some(([own]) => own === id)) named[id] ??= look[id];
+      const key = S._dialogs.find((one) => one.name === name)?.key ?? `${WINDOW}${S._turn}-${n}`;
+      S._timers = S._timers.filter((one) => windowOf(one.path) !== key);
+      S._local[key] = plain(o.params(piece, args, named));
+      S._dialogs = [...S._dialogs.filter((one) => one.key !== key), { key, name, ...look, log: [] }];
+      const here = o.passage;
+      Object.assign(o, { passage: piece, path: [key], stage: key });
+      piece.body(this, S, this.local([key]), this.H, o);
+      if (o.dest !== null) throw new Error(`視窗「${name}」一打開就要換段落。視窗裡的 -> 要放在選項底下。`);
+      this.#write(o);
+      Object.assign(o, { passage: here, path: [], line: 0 });
+    }
+  }
+
+  /** 關掉最上面的視窗；true 是全部。不算一步：玩家只是看完了。回上一步時跟著上一步一起還原。 */
+  close(which = false) {
+    if (this.busy) throw new Error('這一步還沒結束，請用 o.close()。');
+    return this.shut(which);
+  }
+
+  shut(which = false) {
+    const { S } = this;
+    const drawn = typeof which === 'string' ? false : this.curtain(which === true);
+    if (drawn && which !== true) return true;
+    const going = which === true ? [...S._dialogs] : S._dialogs.filter((one) => one.key === (which || S._dialogs.at(-1).key));
+    if (!going.length) return drawn;
+    const keys = going.map((one) => one.key);
+    S._dialogs = S._dialogs.filter((one) => !keys.includes(one.key));
+    if (S._timers.some((one) => keys.includes(windowOf(one.path)))) S._timers = S._timers.filter((one) => !keys.includes(windowOf(one.path)));
+    for (const key of keys) delete S._local[key];
+    return true;
+  }
+
+  // ---- 面板 -------------------------------------------------------------
+
+  /**
+   * 畫面上有哪些面板，照順序：內建的、標了 [面板] 的段落、game.js 的 panels，
+   * 還有版面用 data-passage 指名的。同名時後面的蓋掉前面的。passage 表示內容是那一段。
+   */
+  panelList() {
+    const list = new Map(Object.entries(BUILTIN_PANELS).map(([id, def]) => [id, { id, ...def }]));
+    for (const [id, { tags }] of this.boards) {
+      const { region, order } = boardOf(tags);
+      list.set(id, { id, region, order, passage: id });
+    }
+    for (const [id, def] of this.panels) {
+      if (def === false) list.delete(id);
+      else list.set(id, { id, region: 'right', ...list.get(id), ...def, ...(def.mount ? { passage: undefined } : {}) });
+    }
+    for (const id of this.config.layout?.hide ?? []) list.delete(id);
+    for (const html of this.layouts.values()) {
+      for (const { name } of readLayout(html).passage) if (!list.has(name)) list.set(name, { id: name, region: null, passage: name });
+    }
+    return [...list.values()].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+  }
+
+  /**
+   * 把一段當成面板算一次：現在該顯示什麼、有哪些選項。只讀狀態，所以隨時能重算。
+   * given 是段落的名稱，或 { name, args, named }；也可以直接給編譯好的段落（piece）。
+   */
+  view(given) {
+    const { name, piece = this.piece(name), args = [], named = {} } = typeof given === 'string' ? { name: given } : given;
+    if (!piece) throw new Error(this.unknown('段落', name, this.#shelves().flatMap((map) => [...map.keys()])));
+    const H = this.steady(piece.name);
+    const T = {};
+    const o = new Output(this, { base: T, H });
+    o.passage = piece;
+    return this.store.readonly(() => {
+      try {
+        Object.assign(T, o.params(piece, args, named));
+        piece.body(this, this.S, T, H, o);
+        if (o.dest !== null) throw new Error('面板不能自己換段落。-> 要放在選項底下。');
+      } catch (error) {
+        error.where ??= o.where();
+        throw error;
+      }
+      const html = o.finish();
+      const items = this.#collect(new Menu(this, H, T), (m) => {
+        m.passage = piece;
+        m.mark = T['?id'] ?? '';
+        piece.menu(this, this.S, T, H, m);
+      });
+      for (const item of items) if (item.place) item.placed = html.includes(`data-hole="${escapeHtml(item.place)}"`);
+      return { html, items, T, wants: o.wants };
+    });
+  }
+
+  /** 面板裡的輸入框綁的數值還沒有值，或不在選項裡：在這一步結束前補上，畫面和狀態才會一致。 */
+  #supply() {
+    for (const passage of [...this.panelList().map((one) => one.passage), ...BUILTIN_DIALOGS]) {
+      if (!this.piece(passage)?.asks) continue;
+      for (const [to, value] of this.view(passage).wants) this.write(to, value);
+    }
   }
 
   /** 直接前往某個段落（給面板、外掛用；劇本裡用 ->）。'@return' 是回到上一個段落。 */
   go(name) {
+    if (name === '@back') return this.back();
+    if (name === '@close') return this.close();
+    const dialog = dialogOf(name);
+    if (dialog !== null) return this.open(dialog);
     const target = name === '@return' ? this.returning() : name;
     this.passage(target);
     return this.turn({ type: 'go', name: target }, (o) => o.goto(target));
+  }
+
+  /**
+   * 開一個視窗：段落、game.js 的 dialogs，或內建的 saves、settings。
+   * 段落做的視窗算一步，因為它會執行；用程式畫的只是打開來看，不算。
+   */
+  open(name, look = {}) {
+    if (this.window(name)) return this.turn({ type: 'dialog', name }, (o) => o.dialog(name, look));
+    this.emit('dialog', { name, args: [], named: {}, ...look });
+    return true;
   }
 
   /** @return 要去哪裡。 */
@@ -408,12 +628,14 @@ export class Engine {
 
   /** 從最新的文字往回找，改第一段改得動的。change 回傳 null 表示這一段沒有要改的東西。 */
   retouch(change) {
-    const { _log: log } = this.S;
-    for (let i = log.length - 1; i >= 0; i--) {
-      const html = change(log[i].html);
-      if (html === null) continue;
-      log[i].html = html;
-      return true;
+    const { _log, _dialogs } = this.S;
+    for (const log of [...[..._dialogs].reverse().map((one) => one.log), _log]) {
+      for (let i = log.length - 1; i >= 0; i--) {
+        const html = change(log[i].html);
+        if (html === null) continue;
+        log[i].html = html;
+        return true;
+      }
     }
     return false;
   }
@@ -431,15 +653,27 @@ export class Engine {
       o.passage?.timers?.[index]?.(this, this.S, this.local(path), this.H, o);
       o.passage = here;
       o.path = [];
+      o.stage = windowOf(path);
     });
   }
 
   back() {
+    return this.jump(-1);
+  }
+
+  /** 回上一步之後，再往前走回來。中間做過別的事就不能走了。 */
+  forward() {
+    return this.jump(1);
+  }
+
+  /** 一次退好幾步（負的）或往前好幾步（正的）。不夠就走到底。 */
+  jump(count) {
     if (this.busy) throw new Error('這一步還沒結束，不能在裡面回上一步。');
-    if (!this.canBack) return false;
-    this.store.undo();
+    let moved = 0;
+    while (moved < Math.abs(count) && (count < 0 ? this.canBack && this.store.undo() : this.store.redo())) moved++;
+    if (!moved) return false;
     this.deltas.clear();
-    this.emit('back');
+    this.emit(count < 0 ? 'back' : 'forward');
     return true;
   }
 
@@ -447,36 +681,64 @@ export class Engine {
     return this.config.undo > 0 && this.store.steps > 0;
   }
 
+  get canForward() {
+    return this.store.ahead > 0;
+  }
+
+  /** 走過的每一步：[{ at, turn, label, passage }]。at 是 0 表示現在，-1 是上一步，1 是退回來之前的下一步。 */
+  history() {
+    const { base, past, ahead } = this.store.notes;
+    return [{ at: -past.length, ...base }, ...past.map((note, i) => ({ at: i - past.length + 1, ...note })), ...ahead.map((note, i) => ({ at: i + 1, ...note }))];
+  }
+
   // ---- 選項 -------------------------------------------------------------
 
   /**
    * 現在可以做的事。純函式：不改狀態、亂數也固定，所以畫面可以隨時重算。
    * placed 表示它的按鈕放在文字裡的 {+ …}，選項區不用再列一次。
+   * stage 是在哪裡：不給就是主要的選項區，視窗給它的 key，面板給 view() 收的那種東西。
    */
-  menu() {
-    const items = this.#items().filter((item) => !item.link);
-    if (items.some((item) => item.place)) {
-      const { html } = visibleText(this);
+  menu(stage = null) {
+    const items = this.#items(stage).filter((item) => !item.link);
+    if ((stage === null || typeof stage === 'string') && items.some((item) => item.place)) {
+      const { html } = visibleText(this, stage);
       for (const item of items) if (item.place) item.placed = html.includes(`data-hole="${escapeHtml(item.place)}"`);
     }
     return items;
   }
 
   /** 選項，加上內文裡 [[文字->段落][程式]] 的連結。 */
-  #items() {
+  #items(stage = null) {
     const S = this.S;
+    if (stage !== null && typeof stage === 'object') return this.view(stage).items;
     if (!S._passage) return [];
-    let seed = hash(`${S._turn}|${S._passage}|${S._rng}`);
-    const H = this.#helpers(() => {
-      const [next, value] = step(seed);
-      seed = next;
-      return value;
+    const dialog = stage && S._dialogs.find((one) => one.key === stage);
+    if (stage && !dialog) return [];
+    return this.#collect(new Menu(this, this.steady(stage ?? S._passage)), (m) => {
+      if (dialog) {
+        m.passage = this.piece(dialog.name);
+        m.path = [stage];
+        m.mark = this.local([stage])['?id'] ?? '';
+        m.passage.menu(this, S, this.local([stage]), m.H, m);
+        return;
+      }
+      const edge = (kind) => {
+        for (const one of this.edgesOf(kind)) if (edgeKey(one.name) in S._local) m.insert(one, edgeKey(one.name));
+        m.group(null);
+      };
+      m.passage = this.passage(S._passage); // 行動的 where 看的是這一段，不是頁首
+      edge('header');
+      m.include(S._passage);
+      m.group(null);
+      edge('footer');
+      for (const action of this.actions.values()) m.action(action);
     });
-    const m = new Menu(this, H);
+  }
+
+  #collect(m, run) {
     return this.store.readonly(() => {
       try {
-        m.include(S._passage);
-        for (const action of this.actions.values()) m.action(action);
+        run(m);
       } catch (error) {
         error.where ??= `${m.passage?.file}:${m.line}（${m.passage?.name}）`;
         throw error;
@@ -485,11 +747,36 @@ export class Engine {
     });
   }
 
-  choose(id) {
-    const choice = this.#items().find((item) => item.id === id || item.place === id);
+  /** 結果固定的函式：畫面隨時會重算，同一步裡擲幾次骰子都要一樣。name 用來錯開不同地方的結果。 */
+  steady(name) {
+    const { S } = this;
+    let seed = hash(`${S._turn}|${name}|${S._rng}`);
+    return this.#helpers(() => {
+      const [next, value] = step(seed);
+      seed = next;
+      return value;
+    });
+  }
+
+  /** 做一個選項。stage 是它在哪裡，見 menu()；不給就從主要的選項區找起，再找視窗和面板。 */
+  choose(id, stage) {
+    const stages = stage !== undefined ? [stage] : [null, ...[...this.S._dialogs].reverse().map((one) => one.key), ...this.panelList().filter((one) => one.passage).map(({ passage: name }) => ({ name }))];
+    let choice = null;
+    let base = null;
+    let where = null;
+    for (const one of stages) {
+      const view = one !== null && typeof one === 'object' ? this.view(one) : null;
+      choice = (view?.items ?? this.#items(one)).find((item) => item.id === id || item.place === id);
+      if (!choice) continue;
+      base = view?.T ?? null;
+      where = one;
+      break;
+    }
     if (!choice && id.startsWith('[')) this.warn('這個連結點了沒有反應：它的程式現在算不出來，多半是用到的 _變數 已經不在了。');
     if (!choice || choice.locked) return false;
-    const input = choice.link ? { type: 'go', name: choice.to } : { type: 'choice', id: choice.id, label: choice.label };
+    if (choice.jump) return this.go(choice.jump);
+    // 面板上的按鈕沒有印字的話，文字區就不用留下「› 丟掉」。
+    const input = choice.link ? { type: 'go', name: choice.to } : { type: 'choice', id: choice.id, label: choice.label, ...(base ? { quiet: true } : {}) };
     return this.turn(input, (o) => {
       o.line = choice.line ?? 0;
       if (choice.once) this.S._once[choice.id] = this.S._turn;
@@ -498,9 +785,9 @@ export class Engine {
       const here = o.passage;
       o.passage = choice.from ?? here;
       o.path = choice.scope ?? [];
-      choice.run?.(this, this.S, this.local(o.path), this.H, o);
-      o.passage = here;
-      o.path = [];
+      o.base = base;
+      choice.run?.(this, this.S, this.local(o.path, base ?? undefined), this.H, o);
+      Object.assign(o, { passage: here, path: [], base: null, stage: typeof where === 'string' ? where : null });
     });
   }
 
@@ -519,14 +806,14 @@ export class Engine {
       if (!rule || amount >= 0) continue;
       const min = typeof rule.min === 'function' ? rule.min(this.S) : rule.min;
       const have = this.store.get(key);
-      if (min !== undefined && have + amount < min) reasons.push(`${rule.label}不夠，需要 ${this.format(rule, min - amount)}，現在 ${this.format(rule, have)}`);
+      if (min !== undefined && have + amount < min) reasons.push(this.t('{名}不夠，需要 {要}，現在 {有}', { 名: rule.label, 要: this.format(rule, min - amount), 有: this.format(rule, have) }));
     }
     return reasons;
   }
 
   describeCost(cost) {
     return Object.entries(cost ?? {}).filter(([, amount]) => amount).map(([key, amount]) => {
-      if (key === 'time') return duration(amount);
+      if (key === 'time') return duration(amount, this.t);
       const rule = this.store.rule(key);
       return `${rule?.label ?? key} ${amount < 0 ? '−' : '+'}${this.format(rule, Math.abs(amount))}`;
     });
@@ -535,7 +822,7 @@ export class Engine {
   // ---- 時間 -------------------------------------------------------------
 
   get clock() {
-    return readClock(this.S._time, this.config.clock?.phases ?? PHASES);
+    return readClock(this.S._time, this.config.clock?.phases ?? PHASES.map(([at, name]) => [at, this.t(name)]));
   }
 
   /** 時間前進。宣告了 perHour 的數值會跟著變。 */
@@ -627,6 +914,12 @@ export class Engine {
         Math.min(...(names.length ? names : [engine.S._passage]).map((name) => (name === engine.S._passage ? 0 : name in engine.S._seen ? engine.S._turn - engine.S._seen[name] : -1))),
       visitedTags: (...tags) =>
         Object.entries(engine.S._visits).reduce((sum, [name, times]) => sum + (tags.every((tag) => engine.passages.get(name)?.tags.includes(tag)) ? times : 0), 0),
+      passage: () => engine.S._passage,
+      tags: (name = engine.S._passage) => [...(engine.piece(name)?.tags ?? [])],
+      setting: (id) => {
+        if (!engine.settings.rules.has(id)) throw new Error(engine.unknown('設定', id, engine.settings.rules.keys()));
+        return engine.settings.get(id);
+      },
       npc: (id) => engine.whereabouts(id),
       present: (id) => (id === undefined ? engine.present() : engine.present().some((who) => who.id === id)),
       has: (list, item) => (Array.isArray(list) ? list.includes(item) : Boolean(list?.[item])),
@@ -668,12 +961,21 @@ export class Engine {
     if (passage) return passage;
     if (this.widgets.has(name)) throw new Error(`「${name}」是元件，不能跳過去。要用 @${name} 放進段落裡。`);
     if (this.openings.has(name)) throw new Error(`「${name}」標了 [初始]，只在開場前跑一次，不能跳過去。`);
+    const board = boardOf(this.piece(name)?.tags ?? []);
+    if (board) throw new Error(`「${name}」標了 [${board.tag}]，會自己出現，不能跳過去。要開成視窗請用 @dialog ${name}。`);
     throw new Error(this.unknown('段落', name, this.passages.keys()));
   }
 
   /** 段落、元件都算，找不到回傳 undefined。 */
   piece(name) {
-    return this.passages.get(name) ?? this.widgets.get(name) ?? this.openings.get(name);
+    for (const map of this.#shelves()) if (map.has(name)) return map.get(name);
+    return undefined;
+  }
+
+  /** 遊戲的名字。title 可以是函式，跟著劇情變。 */
+  get title() {
+    const { title } = this.config;
+    return String((typeof title === 'function' ? title(this.S, this) : title) ?? '');
   }
 
   unknown(kind, name, candidates) {
@@ -696,9 +998,10 @@ export class Engine {
 
 /** 收集選項；每個選項的條件不成立時，保留原因給玩家看。 */
 class Menu {
-  constructor(engine, helpers) {
+  constructor(engine, helpers, base = null) {
     this.E = engine;
     this.H = helpers;
+    this.base = base; // 見 Output
     this.items = [];
     this.line = 0;
     this.groupName = null;
@@ -714,27 +1017,35 @@ class Menu {
     this.groupName = name || null;
   }
 
+  get scope() {
+    return this.E.local(this.path, this.base ?? undefined);
+  }
+
   html(write) {
-    const o = new Output(this.E);
+    const o = new Output(this.E, { base: this.base, H: this.H });
     o.passage = this.passage;
     write(o);
     return o.html;
   }
 
   include(name, key) {
+    this.insert(this.E.passage(name), key);
+  }
+
+  insert(piece, key) {
     const { passage, path } = this;
-    this.passage = this.E.passage(name);
+    this.passage = piece;
     if (key) this.path = [...path, key];
-    deeper(this, name);
-    this.passage.menu(this.E, this.E.S, this.E.local(this.path), this.H, this);
+    deeper(this, piece.name);
+    piece.menu(this.E, this.E.S, this.scope, this.H, this);
     this.depth--;
     this.path = path;
-    this.passage = passage ?? this.passage;
+    this.passage = passage;
   }
 
   /** 選項結果、計時、@while 裡的元件和 @include：真的印出來過的才列。 */
   printed(...keys) {
-    const scope = this.E.local(this.path);
+    const { scope } = this;
     for (const [id, own] of Object.entries(scope)) {
       if (!keys.some((key) => id === key || id.startsWith(`${key}:`))) continue;
       if (this.E.widgets.has(own['?of'])) this.call(own['?of'], id);
@@ -744,14 +1055,13 @@ class Menu {
 
   /** 這幾個 @名稱 裡，有沒有哪一個真的用到了元件。 */
   ran(...keys) {
-    const scope = this.E.local(this.path);
+    const { scope } = this;
     return Object.keys(scope).some((id) => keys.some((key) => id === key || id === `?${key}` || id.startsWith(`${key}:`) || id.startsWith(`?${key}:`)));
   }
 
   /** 元件：列出它裡面的選項。外掛的區塊：內容印出來過，裡面的選項就算數。 */
   call(name, key, content, live = false) {
-    const { E, passage, path, mark } = this;
-    const scope = E.local(path);
+    const { E, passage, path, mark, scope } = this;
     const widget = E.widgets.get(name);
     if (!widget || E.blocks.has(name) || (E.directives.has(name) && !content)) {
       if (content && (live || scope[`?${key}`])) content();
@@ -806,6 +1116,7 @@ class Menu {
     if (hole) choice.place = placeKey(this.path, choice.id);
     choice.id = this.#unique(choice.id + this.mark);
     if (choice.once && this.E.S._once[choice.id]) return;
+    if (choice.jump === '@back') needs = [...needs, { ok: (void this.E.S._turn, this.E.canBack), reason: this.E.t('前面沒有可以退的') }];
     const reasons = needs.filter((need) => !need.ok).map((need) => need.reason);
     if (!reasons.length) reasons.push(...this.E.shortfalls(choice.cost).map(escapeHtml));
     this.items.push({ group: this.groupName, from: this.passage, scope: this.path, ...choice, costs: this.E.describeCost(choice.cost), locked: reasons.length ? reasons : null });
@@ -837,6 +1148,13 @@ class Menu {
       },
     });
   }
+}
+
+/** 給視窗的參數要抄一份：同一個物件不能同時放在狀態的兩個地方。 */
+function plain(value) {
+  if (value === null || typeof value !== 'object') return value;
+  const raw = toRaw(value);
+  return Array.isArray(raw) ? raw.map(plain) : Object.fromEntries(Object.entries(raw).map(([key, one]) => [key, plain(one)]));
 }
 
 /** 匯入的存檔裡什麼都可能有，不能讓輸入框改到物件的原型。 */

@@ -27,6 +27,7 @@
 | `_scene` `_actor` `_layout` `_theme` | 目前的場景、立繪、版面、主題 |
 | `_time` | 遊戲時間，從第 1 天 00:00 起算的分鐘數 |
 | `_rng` | 亂數走到哪裡 |
+| `_dialogs` | 開著的視窗，最後一個在最上面。每個有 `key` `name` `title` |
 
 ## `E`：引擎
 
@@ -36,14 +37,18 @@
 |---|---|
 | `E.go('段落')` | 前往某一段，算一步。`E.go('@return')` 是回到上一個段落 |
 | `E.act((o) => { … }, '說明')` | 做一件算一步的事，能回上一步，也會自動存檔。說明會像選過的選項一樣留在文字上方，可以不寫 |
-| `E.choose(id)` | 選一個選項 |
+| `E.choose(id)` | 選一個選項，面板和視窗裡的也可以 |
 | `E.menu()` | 現在有哪些選項。每個有 `id` `label` `group` `hint` `costs` `locked`。`placed` 是已經用 `{+ 名稱}` 放進文字裡了，自己畫選單時要跳過 |
-| `E.back()` | 回上一步。`E.canBack` 是能不能回，`E.store.steps` 是還能回幾步 |
+| `E.back()` `E.forward()` | 回上一步、再往前一步。`E.canBack` `E.canForward` 是能不能，`E.store.steps` `E.store.ahead` 是還有幾步 |
+| `E.jump(-3)` | 一次走好幾步 |
+| `E.history()` | 走過的每一步：`at` `turn` `label` `passage`。`at` 是 0 的是現在，拿去給 `E.jump()` |
+| `E.open('地圖', { title: '港區' })` | 開視窗。也收 `dialogs` 裡的、`saves`、`settings`。參數寫 `args: ['羅盤']` 或 `named: { 價: 9 }` |
+| `E.close()` | 關掉最上面的視窗，`E.close(true)` 是全部。不算一步 |
 | `E.start()` | 從頭開始。給同一個種子 `E.start(42)`，亂數就會一樣 |
 | `E.advance(30)` | 時間前進 30 分鐘。只能在一步裡面用 |
 | `E.busy` | 正在執行一步。這時不能再叫 `go` `act` `back` `start` |
 
-前面這幾個成功會回傳 `true`。
+做事的這幾個，成功會回傳 `true`。
 
 ### 查東西
 
@@ -59,11 +64,15 @@
 | `E.format(E.store.rule('體力'), 5)` | 照規則印出來的樣子 |
 | `E.shortfalls({ 體力: -18 })` | 付不起的原因；付得起是空的。`E.pay()` 真的扣掉 |
 | `E.roll()` | 0 到 1 的亂數，跟著存檔走。請用它，不要用 `Math.random()`，否則讀檔重來會不一樣 |
-| `E.config` | 整體設定，例如 `E.config.title` |
+| `E.view('背包')` | 把一段當面板算一次，不改狀態。回傳 `html` 和 `items`（選項） |
+| `E.settings` | 玩家的設定，見[下面](#玩家設定) |
+| `E.t('存檔')` | 介面上的字，跟著語言走。`E.t('第 {n} 天', { n: 3 })` 會填空 |
+| `E.title` | 遊戲的名字 |
+| `E.config` | 整體設定，例如 `E.config.flow` |
 | `E.deltas` | 這一步裡每個數值變了多少 |
 | `E.dev` | 是不是 `mise dev` |
 
-`E.actions` `E.npcs` `E.scenes` `E.actors` `E.directives` `E.blocks` `E.tags` `E.widgets`（劇本裡做的元件）`E.panels` `E.mounts` `E.sceneFx` `E.textFx` `E.assets` `E.layouts` `E.probes` `E.migrations` 和 `E.passages` 一樣，都是 JavaScript 的 `Map`：用 `.get()` `.has()` `.set()` `.delete()`，要篩選就寫 `[...E.passages.values()].filter((p) => p.tags.includes('夜'))`。
+`E.actions` `E.npcs` `E.scenes` `E.actors` `E.directives` `E.blocks` `E.tags` `E.widgets`（劇本裡做的元件）`E.boards`（標 `[面板]` 的段落）`E.edges`（標 `[頁首]` `[頁尾]` 的）`E.dialogs` `E.panels` `E.mounts` `E.sceneFx` `E.textFx` `E.assets` `E.layouts` `E.probes` `E.migrations` 和 `E.passages` 一樣，都是 JavaScript 的 `Map`：用 `.get()` `.has()` `.set()` `.delete()`，要篩選就寫 `[...E.passages.values()].filter((p) => p.tags.includes('夜'))`。
 
 遊戲進行中加段落：
 
@@ -83,7 +92,7 @@ for (const passage of compileNow(':: 新房間\n剛剛才蓋好。')) E.passages
 
 ### `E.store`：狀態庫
 
-用路徑讀寫：`E.store.get('人.顏.交情')`、`E.store.set('人.顏.交情', 3)`。`E.store.has('體力')` 是有沒有這個狀態，`E.store.rule('體力')` 是它的規則，`E.store.snapshot()` 是整份狀態的複本。
+用路徑讀寫：`E.store.get('人.顏.交情')`、`E.store.set('人.顏.交情', 3)`。`E.store.has('體力')` 是有沒有這個狀態，`E.store.rule('體力')` 是它的規則，`E.store.snapshot()` 是整份狀態的複本，`E.store.changes` 是最近一步改了哪些欄位，每個有 `path` `old` `now`。
 
 ## `o`：輸出
 
@@ -92,6 +101,8 @@ for (const passage of compileNow(':: 新房間\n剛剛才蓋好。')) E.passages
 | `o.w('<p>字</p>')` | 印出 HTML |
 | `o.v(值)` | 印出一個值，會跳脫。玩家輸入的東西一律用這個 |
 | `o.goto('段落')` | 去另一段。`o.dest` 是正要去的那一段，沒有就是 `null` |
+| `o.dialog('地圖', { title: '港區' })` | 這一步結束時開視窗。參數寫 `args` `named` |
+| `o.close()` | 關掉視窗，`o.close(true)` 是全部 |
 | `o.link('段落', () => o.w('字'))` | 印出連結 |
 | `o.mount('元件', { 大小: 3 })` | 放一個 `mounts` 裡的元件 |
 | `o.say('顏', '微笑', () => o.w('你來了。'))` | 印出台詞 |
@@ -128,6 +139,9 @@ directives: {
 | `signal` | 收掉時觸發的 `AbortSignal` |
 | `asset('圖.png')` | 素材的網址；找不到就原樣還你 |
 | `notify('文字')` | 角落的小訊息。第二個參數給 `true` 是錯誤的樣子，第三個是詳細內容 |
+| `passage(el, '背包', { 件數: 8 })` | 把一段劇本畫在 `el` 裡，跟著數值更新，裡面的按鈕也能按。第三個是給它的參數 |
+| `dialog('地圖', { title: '港區' })` | 開視窗，其他欄位是給它的參數 |
+| `dialog({ title, mount(el, { close }) { … } })` | 當場畫一個視窗。回傳關掉它的函式 |
 | `open.saves()` `open.settings()` | 打開存檔、設定視窗 |
 | `settings` | 玩家的設定，見下面 |
 | `images` | 圖片工具：`get(路徑)` 載好了就給圖、沒載好給 `null`，`styled(路徑, { tint, mask })` 是染色過的，`resolve([路徑, 備用])` 找第一個存在的，`url(路徑)` 是網址，`onLoad(…)` 有圖載完就通知 |
@@ -177,15 +191,17 @@ const 自動有幾份 = list.filter((save) => save.slot.startsWith('auto')).leng
 
 ## 玩家設定
 
-`settings.get('size')`、`settings.set('size', 1.2)`。改了會立刻生效並記住，跟存檔分開。
+`settings.get('size')`、`settings.set('size', 1.2)`、`settings.reset('size')`。改了會立刻生效並記住，跟存檔分開。`reset()` 不給名稱是全部回復預設。`settings.rules` 是有哪些設定，`settings.values` 是現在的值。
 
 | 名稱 | 內容 |
 |---|---|
 | `size` | 文字大小，1 是原本 |
 | `motion` | `full` 或 `off` |
+| `theme` | 玩家選的配色，沒選是 `null` |
+| `fullscreen` | 是不是全螢幕。只能在玩家按下去的當下改，瀏覽器才會答應 |
 | `volume.master` `volume.bgm` `volume.ambient` `volume.sfx` | 音量，0 到 1 |
 
-也可以存自己的東西，名稱不要跟上面重複。改了會發出 `settings` 事件。
+自己的設定寫在 [`game.js`](game.md#玩家的設定)，會出現在設定視窗。沒宣告的名稱也能存，只是玩家看不到。改了會發出 `settings` 事件。
 
 ## 從 `mise-engine` 匯入
 

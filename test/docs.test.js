@@ -10,12 +10,11 @@ import { BINDINGS, BUILTIN_ACTIONS, BUILTIN_PANELS, readLayout } from '../src/co
 import { apiFactory } from '../src/view/api.js';
 import { Images } from '../src/view/images.js';
 import { SCENE_FX } from '../src/view/scene-fx.js';
-import { Settings } from '../src/view/settings.js';
 import { TEXT_FX } from '../src/view/text-fx.js';
 import { Ticker } from '../src/view/ticker.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const source = Object.fromEntries(['core', 'view'].flatMap((dir) => readdirSync(new URL(`../src/${dir}/`, import.meta.url)).filter((name) => name.endsWith('.js')).map((name) => [name === 'layout.js' ? `${dir}/layout.js` : name, read(`src/${dir}/${name}`)])));
+const source = Object.fromEntries(['core', 'view'].flatMap((dir) => readdirSync(new URL(`../src/${dir}/`, import.meta.url)).filter((name) => name.endsWith('.js')).map((name) => [['layout.js', 'settings.js'].includes(name) ? `${dir}/${name}` : name, read(`src/${dir}/${name}`)])));
 const doc = Object.fromEntries(['game', 'story', 'layout', 'api', 'plugins'].map((name) => [name, read(`docs/${name}.md`)]));
 const types = read('src/index.d.ts');
 
@@ -59,7 +58,7 @@ test('game.js 的每個欄位都有文件和型別', () => {
 });
 
 test('每個事件都有文件和型別', () => {
-  const found = new Set([...Object.values(source), read('src/index.js')].flatMap((text) => [...text.matchAll(/\.emit\('([a-z:]+)'/g)].map((match) => match[1])));
+  const found = new Set([...Object.values(source), read('src/index.js')].flatMap((text) => [...text.matchAll(/\.emit\(([^,)]*)/g)].flatMap((match) => [...match[1].matchAll(/'([a-z:]+)'/g)].map((one) => one[1]))));
   assert.ok(found.size > 10);
   same(found, members('Events'), '事件');
   documented(found, ['game'], '事件');
@@ -98,7 +97,10 @@ test('數值、圖層、場景、NPC、行動、面板的欄位都有文件和�
   has('Npc', new Set([...fieldsRead([where], ['def'], []), 'color', 'idle', 'sprite']), 'NPC');
   has('Whereabouts', fieldsRead([where], ['now']), 'NPC 的作息');
   has('Action', fieldsRead([action], ['def'], ['id']), '行動');
-  has('Panel', fieldsRead(['app.js'], ['def'], ['id']), '面板');
+  has('Panel', fieldsRead(['app.js'], ['def'], ['id', 'passage']), '面板');
+  has('Setting', fieldsRead(['core/settings.js', 'view/settings.js'], ['rule', 'def'], ['id']), '設定');
+  documented(members('Setting'), ['game'], '設定');
+  documented([...members('Dialog'), ...members('WindowLook')].filter((name) => name !== 'args'), ['game', 'story'], '視窗');
 });
 
 test('內建的特效、面板、版面用法都有文件', () => {
@@ -152,9 +154,9 @@ test('E、E.store、o 的公開成員都有文件和型別', () => {
   let o;
   const E = boot({ on: { enter: (payload) => void (o = payload.o) } });
   const inside = {
-    Engine: ['initialState', 'turn', 'local', 'iterate', 'passage', 'unknown', 'lost', 'describeCost', 'schema', 'defaults', 'again', 'posed', 'returning', 'read', 'write', 'fit', 'put', 'reveal', 'retouch', 'tick', 'piece', 'openings', 'guessed', 'unknownTag'],
-    Store: ['readonly', 'locked', 'declare', 'effect', 'untracked', 'flush', 'begin', 'abort', 'forget', 'undo', 'lastStepSize', 'replace', 'merge'],
-    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet'],
+    Engine: ['initialState', 'turn', 'local', 'iterate', 'passage', 'unknown', 'lost', 'describeCost', 'schema', 'defaults', 'again', 'posed', 'returning', 'read', 'write', 'fit', 'put', 'reveal', 'retouch', 'tick', 'piece', 'openings', 'guessed', 'unknownTag', 'edgesOf', 'window', 'shut', 'curtain', 'panelList', 'steady', 'popups'],
+    Store: ['readonly', 'locked', 'declare', 'effect', 'untracked', 'flush', 'begin', 'abort', 'forget', 'undo', 'lastStepSize', 'replace', 'merge', 'track', 'trigger', 'note', 'notes', 'redo'],
+    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet', 'fixed', 'tip', 'insert', 'params', 'at', 'base', 'H', 'dialogs', 'stage', 'wants'],
   };
   const check = (Type, all, page) => {
     for (const name of inside[Type]) assert.ok(all.includes(name), `${Type}.${name} 已經不在了，可以從內部清單拿掉`);
@@ -169,7 +171,7 @@ test('E、E.store、o 的公開成員都有文件和型別', () => {
 
 test('面板的 api、圖片、動畫迴圈、設定、時鐘、存檔都有文件和型別', () => {
   const E = boot();
-  const settings = new Settings('t');
+  const { settings } = E;
   const images = new Images(E);
   const api = apiFactory({ E, images, ticker: new Ticker(), settings, notify() {}, open: {}, isCut: () => false })();
   same(Object.keys(api), members('Api'), '面板 api');
@@ -181,7 +183,7 @@ test('面板的 api、圖片、動畫迴圈、設定、時鐘、存檔都有文�
   same(Object.keys(E.clock), members('Clock'), '時鐘');
   documented(Object.keys(E.clock), ['api'], '時鐘');
   const saves = new Saves(E, { backend: memoryBackend() });
-  const open = [...methods(Saves), ...Object.keys(saves)].filter((name) => name !== 'E');
+  const open = [...methods(Saves), ...Object.keys(saves)].filter((name) => !['E', 't'].includes(name));
   same(open, members('Saves'), '存檔');
   documented(open, ['api'], '存檔');
 });

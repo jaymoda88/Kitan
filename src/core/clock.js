@@ -36,8 +36,8 @@ export function readClock(minutes, phases) {
 
 export const PHASES = [['05:00', '清晨'], ['08:00', '白天'], ['17:00', '黃昏'], ['19:00', '夜晚']];
 
-export function duration(minutes) {
+export function duration(minutes, t = (text, { n }) => text.replace('{n}', n)) {
   const h = Math.floor(minutes / 60);
   const m = Math.round(minutes % 60);
-  return [h ? `${h} 小時` : '', m || !h ? `${m} 分` : ''].filter(Boolean).join(' ');
+  return [h ? t('{n} 小時', { n: h }) : '', m || !h ? t('{n} 分', { n: m }) : ''].filter(Boolean).join(' ');
 }

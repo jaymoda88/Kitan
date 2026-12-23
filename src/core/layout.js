@@ -3,6 +3,7 @@
  *
  *   data-panel="log"      這裡放哪一塊面板
  *   data-region="left"    這裡放指定要在 left 的所有面板
+ *   data-passage="背包"    這裡放劇本裡的這一段，跟著數值更新
  *   data-bind="體力"       印出狀態，數值一變就更新
  *   data-action="saves"   按下去開存檔、設定、回上一步、重新開始，或做一件 actions 裡的事
  *   data-goto="背包"       按下去到某個段落
@@ -19,11 +20,14 @@ export const BUILTIN_PANELS = {
   actor: { region: 'right', order: 10 },
 };
 
-export const BUILTIN_ACTIONS = ['saves', 'settings', 'back', 'restart'];
+export const BUILTIN_ACTIONS = ['saves', 'settings', 'back', 'forward', 'fullscreen', 'restart'];
+
+/** 內建的視窗。寫一段同名的段落，或 game.js 的 dialogs，就能換掉。 */
+export const BUILTIN_DIALOGS = ['saves', 'settings'];
 
 /** data-bind 除了狀態，還可以印這些。 */
 export const BINDINGS = {
-  '@title': (E) => E.config.title ?? '',
+  '@title': (E) => E.title,
   '@place': (E) => E.scenes.get(E.S._scene)?.name ?? '',
   '@passage': (E) => E.S._passage ?? '',
   '@clock': (E) => (E.config.clock ? E.clock.text : ''),
@@ -50,10 +54,10 @@ const parsed = new Map();
 
 /** 找出版面裡用到的 data-…，附上行號。 */
 export function readLayout(html) {
-  const found = { panel: [], region: [], bind: [], action: [], goto: [] };
+  const found = { panel: [], region: [], passage: [], bind: [], action: [], goto: [] };
   const text = html.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' '));
   for (const { 0: whole, 1: attrs, index } of text.matchAll(/<[a-z][\w-]*((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi)) {
-    for (const match of attrs.matchAll(/\sdata-(panel|region|bind|action|goto)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
+    for (const match of attrs.matchAll(/\sdata-(panel|region|passage|bind|action|goto)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
       const at = index + whole.indexOf(attrs) + match.index + 1;
       found[match[1]].push({ name: (match[2] ?? match[3] ?? match[4]).trim(), line: text.slice(0, at).split('\n').length });
     }
@@ -62,7 +66,7 @@ export function readLayout(html) {
 }
 
 /** 這個版面裡，某塊面板有沒有地方放。 */
-export const holds = (layout, id, region) => region === OVERLAY || layout.panel.some((one) => one.name === id) || layout.region.some((one) => one.name === region);
+export const holds = (layout, id, region) => region === OVERLAY || [...layout.panel, ...layout.passage].some((one) => one.name === id) || layout.region.some((one) => one.name === region);
 
 /** data-bind 指的是不是真的有的東西。寫 $體力 或 體力 都行。 */
 export const bindName = (name) => name.replace(/^\$/, '');

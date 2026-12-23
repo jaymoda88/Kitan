@@ -52,21 +52,22 @@ export class Painted {
   #compare(base, next, plan) {
     const old = [...base.childNodes];
     const fresh = [...next.childNodes];
-    let head = 0;
-    while (head < old.length && head < fresh.length && old[head].isEqualNode(fresh[head])) head++;
-    let tail = 0;
-    while (tail < old.length - head && tail < fresh.length - head && old.at(-1 - tail).isEqualNode(fresh.at(-1 - tail))) tail++;
-    const gone = old.slice(head, old.length - tail);
-    const come = fresh.slice(head, fresh.length - tail);
-    if (!gone.length && !come.length) return true;
+    let [a, b] = [0, 0];
+    for (const [i, j] of [...align(old, fresh), [old.length, fresh.length]]) {
+      if ((i > a || j > b) && !this.#swap(base, old.slice(a, i), fresh.slice(b, j), old[i] ?? null, plan)) return false;
+      [a, b] = [i + 1, j + 1];
+    }
+    return true;
+  }
 
+  /** gone 換成 come，放在 after 前面。都是底稿的節點。 */
+  #swap(base, gone, come, after, plan) {
     // 標籤和屬性都沒變，只有裡面不一樣：往裡面找
     if (gone.length === come.length && gone.every((node, i) => sameShell(node, come[i]))) return gone.every((node, i) => this.#compare(node, come[i], plan));
 
     const host = this.#live.get(base);
     const live = gone.map((node) => this.#live.get(node));
     if (live.some((node) => node.parentNode !== host)) return false;
-    const after = tail ? old[old.length - tail] : null;
     const anchor = after && this.#live.get(after);
     if (anchor && anchor.parentNode !== host) return false;
     plan.push((changes) => {
@@ -82,6 +83,30 @@ export class Painted {
     });
     return true;
   }
+}
+
+/** 兩排節點裡一樣的有哪些：[[舊的第幾個, 新的第幾個], …]。中間少了一個，後面的還是對得起來。 */
+function align(old, fresh) {
+  const pairs = [];
+  let head = 0;
+  while (head < old.length && head < fresh.length && old[head].isEqualNode(fresh[head])) pairs.push([head, head++]);
+  let tail = 0;
+  while (tail < old.length - head && tail < fresh.length - head && old.at(-1 - tail).isEqualNode(fresh.at(-1 - tail))) tail++;
+  const [m, n] = [old.length - tail - head, fresh.length - tail - head];
+  if (m && n && m * n <= 40000) {
+    // 最長共同子序列。先換成文字再比，不然每一格都要走訪一次節點
+    const key = (node) => node.outerHTML ?? `${node.nodeType}${node.data}`;
+    const [x, y] = [old.slice(head, head + m).map(key), fresh.slice(head, head + n).map(key)];
+    const best = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
+    for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) best[i][j] = x[i] === y[j] ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+    for (let i = 0, j = 0; i < m && j < n; ) {
+      if (x[i] === y[j]) pairs.push([head + i++, head + j++]);
+      else if (best[i + 1][j] >= best[i][j + 1]) i++;
+      else j++;
+    }
+  }
+  for (let i = tail; i > 0; i--) pairs.push([old.length - i, fresh.length - i]);
+  return pairs;
 }
 
 const sameShell = (a, b) => a.nodeType === 1 && b.nodeType === 1 && !a.matches(SEALED) && a.cloneNode(false).isEqualNode(b.cloneNode(false));

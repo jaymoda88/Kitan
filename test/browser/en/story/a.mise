@@ -1,0 +1,16 @@
+:: Dock
+You are on the dock. It is {clock.phase}.
++ Rent a boat
+  @cost $gold -20
++ Nap
+  @cost 1h30m
+  You doze off.
++ Walk -> Shed
+@group Kitchen
++ Cook
+  @need $gold >= 10 :: Too poor to cook
+  @need $bag.length > 5 :: Bag is too light
+
+:: Shed
+A dark shed. {$bag.join(', ')}
++ Back -> Dock

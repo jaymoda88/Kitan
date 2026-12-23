@@ -251,8 +251,8 @@ export function scenePanel(el, api) {
   });
   effect(() => {
     const scene = E.scenes.get(S._scene);
-    const doing = E.present().filter((who) => who.label).map((who) => `${who.name}${who.label}`);
-    caption.textContent = call(scene?.describe, S, E.clock) ?? (doing.length ? `${doing.join('，')}。` : '');
+    const doing = E.present().filter((who) => who.label).map((who) => E.t('{誰}{在做什麼}', { 誰: who.name, 在做什麼: who.label }));
+    caption.textContent = call(scene?.describe, S, E.clock) ?? (doing.length ? E.t('{句子}。', { 句子: doing.join(E.t('，')) }) : '');
   });
 
   cleanup(images.onLoad(task.invalidate));

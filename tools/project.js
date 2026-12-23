@@ -129,7 +129,7 @@ async function assetModule(project, inline) {
 const DATA_FILES = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.woff', '.woff2', '.ttf', '.otf', '.eot'];
 
 /** 打包設定：npm 套件直接 import；套件的 CSS 一律關進 vendor 圖層。 */
-function plugin(project, { story, layouts = {}, inline, dev, entry }) {
+function plugin(project, { story, layouts = {}, inline, dev, start = null, entry }) {
   const { root } = project;
   return {
     name: 'mise',
@@ -145,7 +145,7 @@ function plugin(project, { story, layouts = {}, inline, dev, entry }) {
           existsSync(path.join(root, 'style.css')) ? `import ${JSON.stringify(path.join(root, 'style.css'))};` : '',
           "import story from 'mise:story'; import assets from 'mise:assets'; import layouts from 'mise:layouts';",
           "import { boot } from 'mise-engine';",
-          `boot(game, { story, assets, layouts, dev: ${dev} });`,
+          `boot(game, ${`{ story, assets, layouts, dev: ${dev}${project.config.lang ? `, lang: ${JSON.stringify(project.config.lang)}` : ''}${start ? `, start: ${JSON.stringify(start)}` : ''} }`});`,
         ];
         return { contents: entry ?? lines.join('\n'), resolveDir: root };
       });
@@ -170,7 +170,8 @@ function plugin(project, { story, layouts = {}, inline, dev, entry }) {
   };
 }
 
-export async function bundle(project, { inline = true, dev = false, minify = !dev } = {}) {
+/** start 是 { passage, run }：開發時直接從那一段開始，見 src/index.js 的 boot()。 */
+export async function bundle(project, { inline = true, dev = false, minify = !dev, start = null } = {}) {
   const story = await readStory(project);
   if (story.errors.length) throw Object.assign(new Error(story.errors.join('\n')), { friendly: true });
   const { layouts, notes } = await readLayouts(project);
@@ -188,7 +189,7 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
     logLevel: 'silent',
     loader: Object.fromEntries(DATA_FILES.map((ext) => [ext, 'dataurl'])),
     define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', global: 'globalThis' },
-    plugins: [plugin(project, { story, layouts, inline, dev })],
+    plugins: [plugin(project, { story, layouts, inline, dev, start })],
   }).catch((error) => {
     const text = (error.errors ?? []).map((e) => `${e.location ? `${e.location.file}:${e.location.line}  ` : ''}${e.text}`).join('\n');
     throw Object.assign(new Error(text || error.message), { friendly: true });

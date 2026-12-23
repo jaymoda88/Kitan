@@ -11,7 +11,7 @@ export default defineGame({
 });
 ```
 
-這個檔可以不寫：資料夾裡只有 `.mise` 也能玩，從第一段開始。要數值條、立繪、場景、面板時再加。
+這個檔可以不寫：資料夾裡只有 `.mise` 也能玩，從第一段開始。要數值條、立繪、場景、自己的設定項時再加。
 
 完整的例子在 `examples/harbor-inn/`。用 VS Code 之類的編輯器打開，打字時會提示有哪些欄位。
 
@@ -23,7 +23,7 @@ export default defineGame({
 |---|---|---|
 | `id` | 存檔識別 | 用 `title` |
 | `version` | 存檔格式版本，見[存檔與改版](#存檔與改版) | 0 |
-| `title` | 遊戲名稱 | |
+| `title` | 遊戲名稱。可以是函式，跟著劇情變：`(S) => `第${S.章}章`` | `mise.json` 的 `title` |
 | `start` | 第一個段落 | 第一個檔案的第一段 |
 | `flow` | `'page'` 翻頁時清掉舊文字；`'log'` 一直往下接 | `'page'` |
 | `undo` | 可以回上一步幾次，`0` 是不能回 | 50 |
@@ -38,7 +38,10 @@ export default defineGame({
 | `setup(E)` | 引擎準備好、還沒開場時執行一次 | |
 | `plugins` | 外掛清單，見[外掛](plugins.md) | |
 | `blocks` `tags` | 自己的區塊和句中標記，見[外掛](plugins.md#區塊和句中標記) | |
-| `strings` | 先留著，現在還沒有作用 | |
+| `lang` | 介面的語言，見[介面文字](#介面文字) | `mise.json` 的 `lang`，再來是繁體中文 |
+| `strings` | 換掉介面上的字，見[介面文字](#介面文字) | |
+| `settings` | 玩家的設定，見[下面](#玩家的設定) | |
+| `dialogs` | 用程式畫的視窗，見[下面](#視窗) | |
 
 素材、劇本、版面平常放在資料夾就好。給外掛和模組用的寫法是 `assets: { '圖.png': 網址 }`、`story: ':: 段落\n內文'`、`layouts: { 戰鬥: '<main data-panel="log"></main>' }`。
 
@@ -237,6 +240,8 @@ actions: {
 
 ## 面板
 
+只是要顯示數值、放按鈕，[用劇本寫](story.md#側欄頁首頁尾)就好。要圖表、Canvas 或套件時才用這裡的寫法：
+
 ```js
 panels: {
   穿著: { region: 'right', order: 20, title: '穿著', mount(el, { E, S, effect, cleanup }) { … } },
@@ -258,6 +263,81 @@ panels: {
 
 `textFx` 是自己的文字特效：`textFx: { 滴血(node, { cleanup }) { … } }`，劇本裡寫 `{fx 滴血}字{/fx}`。
 
+## 視窗
+
+用劇本寫的視窗不用登記，直接 [`@dialog 段落`](story.md#視窗和提示框)。要用程式畫的寫在 `dialogs`，一樣用 `@dialog 圖集 頁=3` 開：
+
+```js
+dialogs: {
+  圖集: {
+    title: '看過的圖',
+    mount(el, { props, S, effect, close }) { … },  // props.頁 是 3，close() 關掉自己
+  },
+},
+```
+
+- `mount` 收到的工具跟[面板](api.md#面板的-api)一樣，多一個 `close`。視窗關掉時，它開的東西會一起收。
+- `title` `class` `close: false` 是預設值，`@dialog` 後面寫的優先。
+- 名字叫 `saves` 或 `settings`，就換掉內建的。
+- 這種視窗只是打開來看，不算一步，不進存檔，換段落就關。
+- 只用一次的不用登記：`api.dialog({ title: '確定嗎', mount(el, { close }) { … } })`。
+
+## 玩家的設定
+
+跟著瀏覽器走，不跟著存檔。寫了就會出現在設定視窗裡，不用自己畫：
+
+```js
+settings: {
+  難度: { options: ['輕鬆', '普通', '困難'], start: '普通', desc: '隨時可以改' },
+  血腥: { type: 'toggle', label: '顯示血腥描寫' },
+  字速: { min: 10, max: 100, step: 10, start: 30, onChange: (value, E) => { … } },
+},
+```
+
+劇本裡用 `setting('難度')` 讀，`{live: setting('難度')}` 會跟著變。程式裡是 `E.settings.get('難度')`。
+
+| 欄位 | 作用 |
+|---|---|
+| `type` | `toggle` 開關、`list` 清單、`range` 拉桿、`header` 小標題、`value` 只存不顯示。看得出來就不用寫 |
+| `label` `desc` | 名字、底下的小字 |
+| `start` | 一開始是什麼 |
+| `options` | 清單的選項。`{ easy: '輕鬆' }` 是存 `easy`、顯示「輕鬆」 |
+| `min` `max` `step` | 拉桿的範圍和每格多少 |
+| `on` `off` | 開關兩邊的值，不寫是 `true` 和 `false` |
+| `when(S, E)` | 什麼時候顯示 |
+| `keep: false` | 關掉網頁就忘記 |
+| `onInit(value, E)` `onChange(value, E)` | 開機時、玩家改了之後 |
+
+內建的有 `size` `motion` `theme` `fullscreen` 和四條音量，名稱見 [API](api.md#玩家設定)。只寫要改的地方，設成 `false` 就是拿掉：
+
+```js
+settings: {
+  size: { max: 2 },
+  fullscreen: false,
+  theme: { options: { default: '深色', light: '淺色', 血月: '血月' }, start: 'default' },  // 給玩家自己換配色
+},
+```
+
+玩家選的配色，會被劇本裡的 `@theme` 蓋過。
+
+## 介面文字
+
+`mise.json` 寫 `"lang": "en"`，按鈕、存檔視窗、錯誤訊息整套變英文。附的有 `zh-Hant`（預設）、`zh-Hans`、`en`。日期格式也跟著語言。
+
+只想換幾句，左邊寫畫面上看到的字：
+
+```js
+strings: {
+  存檔: '寫日記',
+  回上一步: '反悔',
+  '第 {n} 天': ({ n }) => `離開後第 ${n} 天`,   // 可以是函式
+},
+```
+
+- `{n}` 是會填進去的東西，要留著。全部的句子列在 [`src/strings/en.js`](../src/strings/en.js)。
+- 其他語言：把那個檔整份抄過來翻譯，寫進 `strings`。
+- 自己的面板要跟著換語言，用 `E.t('句子')`。
+
 ## 事件
 
 `on: { 'turn:after'({ o }, E) { … } }`
@@ -271,13 +351,14 @@ panels: {
 | `turn:after` | 每一步快結束。也可以 `o.goto()` 改道；改道後會再檢查一次，`first` 只有第一次是 `true` | `input` `o` `first` |
 | `turn:done` | 這一步確定成立 | `input` |
 | `render` | 一段新的文字剛放上畫面。讀檔後也會來 | `el` `passage` `cleanup` |
-| `load` `back` `saved` | 讀檔、回上一步、存好 | `load` 有 `save`，`saved` 有 `slot` |
+| `load` `back` `forward` `saved` | 讀檔、回上一步、往前一步、存好 | `load` 有 `save`，`saved` 有 `slot` |
+| `dialog:open` `dialog:close` | 視窗打開、關掉 | `name`，打開時還有 `el` |
 | `error` `warn` | 出錯、給作者的提醒 | `error` 有 `error` `where` `soft`，`warn` 有 `message` |
-| `settings` | 玩家改了設定 | |
+| `settings` | 玩家改了設定 | `key` `value` |
 | `effect` `emote` `sfx` | 劇本用了 `@effect` `@emote` `@sfx` | 指令後面寫的東西 |
-| `refresh` | 整塊文字要重畫，通常用不到 | |
+| `refresh` `dialog` | 整塊文字要重畫、要開一個用程式畫的視窗，通常用不到 | |
 
-`input.type` 是這一步怎麼來的：`choice` 選了選項、`go` 點了連結、`act` 面板做的事、`start` 開場。
+`input.type` 是這一步怎麼來的：`choice` 選了選項、`go` 點了連結、`act` 面板做的事、`dialog` 開了視窗、`timer` 計時到了、`start` 開場。
 
 加工剛出現的文字用 `render`，離開那一段時會執行 `cleanup`：
 

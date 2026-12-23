@@ -10,8 +10,10 @@ import { compile, compileNow } from '../core/lang.js';
 const KEY = 'mods';
 
 export class Mods {
-  constructor(saves) {
+  /** t 是介面文字，見 core/text.js。 */
+  constructor(saves, t) {
     this.saves = saves;
+    this.t = t;
   }
 
   async all() {
@@ -39,14 +41,14 @@ export class Mods {
       if (path.endsWith('.mise')) compile(data, path); // 先試編譯，寫錯就當場說，不要等到重開才壞
       entries.push({ path, code, data });
     }
-    if (!entries.length) throw new Error('裡面沒有可以安裝的檔案。');
-    const name = folder ?? entries.map((entry) => entry.path).join('、');
+    if (!entries.length) throw new Error(this.t('裡面沒有可以安裝的檔案。'));
+    const name = folder ?? entries.map((entry) => entry.path).join(this.t('、'));
     const list = (await this.all()).filter((mod) => mod.name !== name);
     list.push({ id: `${Date.now()}`, name, on: true, entries });
     try {
       await this.#store(list);
     } catch {
-      throw new Error('瀏覽器存不下這個模組。');
+      throw new Error(this.t('瀏覽器存不下這個模組。'));
     }
     return name;
   }
@@ -73,7 +75,7 @@ export class Mods {
         }
         parts.push({ assets }, ...own);
       } catch (error) {
-        onError(`模組「${mod.name}」載入失敗，已跳過：${error.message}`);
+        onError(this.t('模組「{名}」載入失敗，已跳過：{原因}', { 名: mod.name, 原因: error.message }));
       }
     }
     return parts;

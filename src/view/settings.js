@@ -1,36 +1,78 @@
-const DEFAULTS = {
-  size: 1,
-  motion: 'full', // full｜off
-  'volume.master': 0.7,
-  'volume.bgm': 0.8,
-  'volume.ambient': 0.8,
-  'volume.sfx': 1,
-};
+/** 設定的畫面。有哪些設定、值怎麼存，在 core/settings.js。 */
 
-/** 玩家偏好。跟存檔分開放，換存檔不會改掉字體大小。 */
-export class Settings {
-  constructor(id) {
-    this.key = `mise:settings:${id}`;
-    this.values = { ...DEFAULTS };
-    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) this.values.motion = 'off';
-    try {
-      Object.assign(this.values, JSON.parse(localStorage.getItem(this.key)));
-    } catch {
-      // 無痕模式或被停用時就用預設值。
-    }
-  }
+import { builtins } from '../core/builtins.js';
+import { confirmButton, make } from './prose.js';
 
-  get(key) {
-    return this.values[key];
-  }
+/** 這台裝置做得到、而且有東西可以調的才列出來。 */
+const usable = ({ id, type }) => type !== 'value' && (id !== 'fullscreen' || document.fullscreenEnabled);
 
-  set(key, value) {
-    this.values[key] = value;
-    try {
-      localStorage.setItem(this.key, JSON.stringify(this.values));
-    } catch {
-      // 存不進去也照樣生效，只是下次要重設。
-    }
-    this.onChange?.(key, value);
+/** 一條設定的控制項。值被別的地方改了，這裡也會跟著變。 */
+export function settingControl(el, { E, S, effect }, id) {
+  const { settings, t } = E;
+  const rule = settings.rules.get(id);
+  if (rule.type === 'header') {
+    el.append(make('h3', '', t(rule.label)));
+    if (rule.desc) el.append(make('p', 'm-note', t(rule.desc)));
+    return;
   }
+  const row = make('label', 'm-field');
+  const control = make(rule.type === 'list' ? 'select' : 'input');
+  if (rule.type === 'list') control.append(...rule.options.map(([, text]) => new Option(t(text))));
+  else if (rule.type === 'toggle') control.type = 'checkbox';
+  else Object.assign(control, { type: 'range', min: rule.min, max: rule.max, step: rule.step });
+  row.append(make('span', '', t(rule.label)), control);
+  if (rule.desc) row.append(make('span', 'm-note', t(rule.desc)));
+  el.append(row);
+
+  const read = () => {
+    if (rule.type === 'list') return rule.options[control.selectedIndex][0];
+    return rule.type === 'toggle' ? (control.checked ? rule.on : rule.off) : Number(control.value);
+  };
+  control.addEventListener(rule.type === 'range' ? 'input' : 'change', () => settings.set(id, read()));
+  effect(() => {
+    const value = settings.get(id);
+    if (rule.type === 'list') control.selectedIndex = rule.options.findIndex(([one]) => one === value);
+    else if (rule.type === 'toggle') control.checked = value === rule.on;
+    else if (Number(control.value) !== value) control.value = value;
+  });
+  effect(() => void (row.hidden = rule.when ? !rule.when(S, E) : false));
+}
+
+/** 全部的設定。遊戲自己的排在前面，沒有寫標題的話就叫「遊戲」。 */
+export function settingsForm(el, api) {
+  const { settings } = api.E;
+  const all = [...settings.rules.values()].filter(usable);
+  const isOwn = ({ id }) => !(id in builtins.settings);
+  const own = all.filter(isOwn);
+  if (own.length && own[0].type !== 'header') el.append(make('h3', '', api.E.t('遊戲')));
+  const list = [...own, ...all.filter((rule) => !isOwn(rule))];
+  list.forEach((rule, i) => {
+    if (rule.type === 'header' && (list[i + 1]?.type ?? 'header') === 'header') return; // 底下沒有東西的標題
+    settingControl(el, api, rule.id);
+  });
+  const row = make('div', 'm-row');
+  row.append(confirmButton(api.E.t('全部回復預設值'), api.E.t('確定回復'), () => settings.reset()));
+  el.append(row);
+}
+
+/** 設定改了，畫面跟著變。 */
+export function applySettings(app, api) {
+  const { E, effect, ticker, signal } = api;
+  const { settings } = E;
+  effect(() => {
+    const motion = settings.get('motion') ?? 'full'; // 作者拿掉這條設定時，就一直開著
+    for (const node of [app, document.documentElement]) node.dataset.motion = motion;
+    ticker.setMotion(motion);
+  });
+  effect(() => app.style.setProperty('--m-size', settings.get('size') ?? 1));
+
+  // 全螢幕只能在玩家按下去的當下切換，所以直接聽事件，不等畫面更新。玩家按 Esc 離開時，設定也要跟著關。
+  E.on('settings', ({ key, value }) => {
+    if (key !== 'fullscreen' || Boolean(document.fullscreenElement) === value) return;
+    const done = value ? document.documentElement.requestFullscreen() : document.exitFullscreen();
+    done.catch(() => settings.set('fullscreen', Boolean(document.fullscreenElement)));
+  });
+  document.addEventListener('fullscreenchange', () => settings.rules.has('fullscreen') && settings.set('fullscreen', Boolean(document.fullscreenElement)), { signal });
+
+  for (const { id, onInit } of settings.rules.values()) onInit?.(settings.get(id), E);
 }

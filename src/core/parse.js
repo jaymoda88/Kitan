@@ -21,10 +21,37 @@ const TIME = /^(\d+(?:\.\d+)?)(ms|s)$/;
 /** 這些指令一直到 @end 為止都是它的內容。寫在選項底下時，用來分辨 @need 是不是藏在區塊裡。 */
 const OPENS = /^@(?:if|for|while|switch|live|after|timer|every)\b/;
 
-/** 元件：給別的段落用 @名稱 放進去的段落。 */
-export const isWidget = (tags) => tags.some((tag) => tag === '元件' || tag === 'widget');
-/** 開場前先跑的段落。 */
-export const isOpening = (tags) => tags.some((tag) => tag === '初始' || tag === 'init');
+/** 有特別意思的標籤，中文英文都認。 */
+const TAGS = {
+  widget: ['元件', 'widget'], // 給別的段落用 @名稱 放進去
+  opening: ['初始', 'init'], // 開場前先跑
+  menu: ['選單', 'menu'], // @return 不會回到這裡
+  more: ['接續', 'more'], // 接在同一頁後面，不清掉前面的文字
+  ending: ['結局', 'ending'], // 走到這裡沒有選項是正常的
+};
+export const tagged = (tags, kind) => tags.some((tag) => TAGS[kind].includes(tag));
+export const isWidget = (tags) => tagged(tags, 'widget');
+export const isOpening = (tags) => tagged(tags, 'opening');
+
+const BOARDS = new Map([['面板', 'panel'], ['panel', 'panel'], ['頁首', 'header'], ['header', 'header'], ['頁尾', 'footer'], ['footer', 'footer']]);
+const REGIONS = new Map([['左', 'left'], ['右', 'right'], ['中', 'center'], ['中間', 'center'], ['上層', 'overlay']]);
+
+/**
+ * [面板:左:20]、[頁首]、[頁尾:5] → { kind, region, order }。都不是就回傳 null。
+ * 面板一直顯示在旁邊；頁首、頁尾是每一段的前面和後面都會跑一次。
+ */
+export function boardOf(tags) {
+  for (const tag of tags) {
+    const [name, ...rest] = tag.split(/[:：]/);
+    const kind = BOARDS.get(name);
+    if (!kind) continue;
+    const isOrder = (part) => /^-?\d+$/.test(part);
+    const place = rest.find((part) => part && !isOrder(part)) ?? null;
+    const order = rest.find(isOrder);
+    return { kind, tag, place, region: kind === 'panel' ? (REGIONS.get(place) ?? place ?? 'right') : null, order: order === undefined ? undefined : Number(order) };
+  }
+  return null;
+}
 
 const indentOf = (line) => /^[ \t\u3000]*/.exec(line)[0].replace(/\t/g, '    ').length;
 
@@ -56,6 +83,9 @@ export function parse(source, file = 'story.mise') {
     };
     passage.lines = stripComments(passage.lines, fail);
     passage.nodes = parseBlock(new Cursor(passage.lines, file, pairUp(passage.lines, fail)), () => false);
+    const board = boardOf(passage.tags);
+    if (board && (isWidget(passage.tags) || isOpening(passage.tags))) fail(`[${board.tag}] 不能跟 [元件]、[初始] 標在同一段。`, passage.line);
+    if (board?.place && board.kind !== 'panel') fail(`[${board.tag}] 不用寫位置，後面只能接順序，例如 [${board.tag.split(/[:：]/)[0]}:10]。`, passage.line);
     if (isWidget(passage.tags)) {
       if (!/^[\p{L}][\p{L}\p{N}_-]*$/u.test(passage.name)) fail(`元件的名稱「${passage.name}」只能用文字、數字、底線和 -，不能有空白，因為要寫成 @名稱。`, passage.line);
       if (RESERVED.has(passage.name)) fail(`元件不能叫「${passage.name}」，@${passage.name} 已經是內建指令。`, passage.line);
@@ -67,7 +97,7 @@ export function parse(source, file = 'story.mise') {
 /** 引擎自己的關鍵字，元件不能同名。 */
 export const RESERVED = new Set(
   `if else elseif end for while break continue switch case default live after timer every stop js set do goto include group hint need cost id args content slot replace append prepend remove
-  scene cast look actor layout theme advance restart mount emote effect bgm ambient sfx`.split(/\s+/),
+  scene cast look actor layout theme advance restart mount dialog emote effect bgm ambient sfx`.split(/\s+/),
 );
 
 /**

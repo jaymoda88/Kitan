@@ -4,8 +4,8 @@
  */
 {
   const checks = [];
-  /** dev：只在開發版（mise dev）的那一頁跑。 */
-  const check = (name, run, { dev = false } = {}) => checks.push({ name, run, dev });
+  /** dev：只在開發版（mise dev）的那一頁跑。game：給哪一個小遊戲跑。 */
+  const check = (name, run, { dev = false, game = 'mise-browser-checks' } = {}) => checks.push({ name, run, dev, game });
   const wait = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -168,7 +168,7 @@
     addEventListener('error', (event) => event.message && errors.push(event.message));
     // 網址後面加 #5 或 #1,2 就只跑那幾項
     const only = location.hash.slice(1).split(',').filter(Boolean);
-    for (const { name, run } of checks.filter((one) => one.dev === Mise.engine.dev && (!only.length || only.includes(one.name.split(' ')[0])))) {
+    for (const { name, run } of checks.filter((one) => one.dev === Mise.engine.dev && one.game === Mise.engine.config.id && (!only.length || only.includes(one.name.split(' ')[0])))) {
       globalThis.checkNow = name;
       try {
         await run();

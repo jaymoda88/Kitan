@@ -10,6 +10,19 @@ export const unescapeHtml = (value) => Object.entries(ENTITIES).reduceRight((tex
 /** [[文字->網址]]：不是段落，是站外的連結。 */
 export const isExternal = (target) => /^(?:https?:\/\/|mailto:)/i.test(target);
 
+/** -> @dialog 地圖：目標是開視窗。回傳視窗的名稱；不是就回傳 null。 */
+export const dialogOf = (target) => /^@dialog\s+(.+)$/s.exec(target)?.[1].trim() ?? null;
+
+/** 視窗裡的 _變數 放在 _local 的這個開頭底下；path 的第一個是它，就表示在視窗裡。 */
+export const WINDOW = '@視窗:';
+export const windowOf = (path) => (path[0]?.startsWith(WINDOW) ? path[0] : null);
+
+/** 不改狀態、但真的會做一件事的指令：只能顯示的地方不能用。 */
+const ACTS = new Set(['restart', 'sfx', 'emote', 'effect']);
+
+/** 這一段文字還能不能操作：是目前的段落，而且是這一次進來之後才印的。連續模式會走回同一段。 */
+export const isCurrent = (S, entry) => entry.passage === S._passage && entry.turn >= (S._seen[S._passage] ?? 0);
+
 const INCLUDE_LIMIT = 40;
 
 /** 數 @include 和元件疊了幾層；互相引用時給看得懂的錯誤。 */
@@ -24,8 +37,14 @@ export const placeKey = (path, id) => JSON.stringify([...path, id]);
 const isMark = (id) => /^[?@]/.test(id);
 
 export class Output {
-  constructor(engine) {
+  /**
+   * base：_變數 放在哪裡。平常是狀態裡的 _local；面板會一直重畫，用自己的一份，不進存檔。
+   * H：擲骰子之類的函式。會重畫的地方要給結果固定的那一種。
+   */
+  constructor(engine, { base = null, H = engine.H } = {}) {
     this.E = engine;
+    this.base = base;
+    this.H = H;
     this.html = '';
     this.line = 0;
     /** 正在印的網址從哪裡開始，見 url()。 */
@@ -42,6 +61,17 @@ export class Output {
     /** 這一次輸出裡第幾個可以點開的東西。 */
     this.nth = 0;
     this.quiet = false;
+    /** 這一步要開的視窗，等段落換完才開。 */
+    this.dialogs = [];
+    /** 剛印的字要寫進哪一個視窗；null 是主要的文字區。 */
+    this.stage = null;
+    /** 不能寫狀態時，輸入框本來想補上的起始值。 */
+    this.wants = [];
+  }
+
+  /** 現在連 _變數 都不能寫：@live 裡面。 */
+  get fixed() {
+    return this.E.store.locked && !this.base;
   }
 
   /** 原樣輸出（作者寫的 HTML）。 */
@@ -49,10 +79,13 @@ export class Output {
     this.html += html;
   }
 
-  /** 輸出數值，一律跳脫。玩家輸入的名字不會變成標籤。 */
-  v(value) {
+  /** 輸出數值，一律跳脫。玩家輸入的名字不會變成標籤。inTag 表示印在標籤的屬性裡。 */
+  v(value, inTag = false) {
     if (value === undefined || value === null) {
-      if (!this.quiet) this.E.warn(`${this.where()} 這裡的表達式沒有值，畫面會留空。`);
+      if (this.quiet) return;
+      const text = `${this.where()} 這裡的表達式沒有值，畫面會留空。`;
+      this.E.warn(text);
+      if (this.E.dev && !inTag) this.html += `<span class="m-flag" data-at="${escapeHtml(this.at())}" title="${escapeHtml(text)}">?</span>`;
       return;
     }
     this.html += escapeHtml(value);
@@ -95,6 +128,18 @@ export class Output {
     this.html += `<button type="button" class="m-link" data-goto="${escapeHtml(target)}" data-act="${escapeHtml(placeKey(this.path, id))}">`;
     label();
     this.html += '</button>';
+  }
+
+  /** [[文字??說明]]：target 是段落的名稱；用引號寫的說明直接印好藏在裡面。 */
+  tip(target, label, about) {
+    this.html += `<span class="m-tip" tabindex="0"${target === null ? '' : ` data-tip="${escapeHtml(target)}"`}>`;
+    label();
+    if (about) {
+      this.html += '<span class="m-tip-text" hidden>';
+      about();
+      this.html += '</span>';
+    }
+    this.html += '</span>';
   }
 
   /** {+ 選項}：留一個洞，畫面層把選項的按鈕放進來。先印上文字，離開這一段之後看得到原本是什麼。 */
@@ -145,7 +190,7 @@ export class Output {
   }
 
   #lasting(what) {
-    if (this.E.store.locked) throw new Error(`${what} 不能放在 @live 裡面：那一塊會一直重畫，改過的地方留不住。`);
+    if (this.E.store.locked) throw new Error(`${what} 不能放在 @live 或面板裡面：那一塊會一直重畫，改過的地方留不住。`);
   }
 
   /** @replace @append @prepend @remove：改已經印出來的文字。改的是文字紀錄，所以重新整理後還在。 */
@@ -165,6 +210,9 @@ export class Output {
     const { E } = this;
     const { label, enter, text, value: saved, once, ...attrs } = named;
     const spec = { to: this.#place(to), kind };
+    const { locked } = E.store;
+    /** 補上起始值。這裡不能寫的話先記著，由引擎在這一步結束前補。 */
+    const give = (value) => void (locked ? this.wants.push([spec.to, value]) : E.write(spec.to, value));
     for (const flag of args.filter((arg) => FLAGS.has(arg))) attrs[flag] = true;
     args = args.filter((arg) => !FLAGS.has(arg));
     if (kind === 'select' || kind === 'cycle') {
@@ -178,15 +226,15 @@ export class Output {
       spec.list = pairs;
       if (once) spec.once = true;
       if (!pairs.length) E.warn(`${this.where()} {${kind}} 一個選項都沒有。`);
-      else if (!E.store.locked && !pairs.some(([, value]) => Object.is(value, E.read(spec.to)))) E.write(spec.to, pairs[0][1]);
+      else if (!pairs.some(([, value]) => Object.is(value, E.read(spec.to)))) give(pairs[0][1]);
     } else if (kind === 'input' || kind === 'textarea') {
-      if (args.length && !E.store.locked && (E.read(spec.to) ?? '') === '') E.write(spec.to, String(args[0]));
+      if (args.length && (E.read(spec.to) ?? '') === '') give(String(args[0]));
     } else if (kind === 'check') {
       if (args.length === 1) throw new Error(`{check} 要嘛不寫值（存 true、false），要嘛寫兩個：{check $名稱 沒勾的值 勾了的值}`);
       spec.off = args.length > 1 ? args[0] : false;
       spec.on = args.length > 1 ? args[1] : true;
       // 畫面上是沒勾，狀態就要是沒勾的值
-      if (!E.store.locked && ![spec.on, spec.off].some((one) => Object.is(one, E.read(spec.to)))) E.write(spec.to, spec.off);
+      if (![spec.on, spec.off].some((one) => Object.is(one, E.read(spec.to)))) give(spec.off);
     } else if (kind === 'radio') spec.on = args[0];
     else if (kind === 'number' || kind === 'range') {
       [attrs.min = attrs.min, attrs.max = attrs.max, attrs.step = attrs.step] = args;
@@ -196,7 +244,7 @@ export class Output {
       }
       const now = E.read(spec.to);
       const fit = E.fit(spec, now ?? spec.min ?? 0);
-      if (!E.store.locked && fit !== now) E.write(spec.to, fit);
+      if (fit !== now) give(fit);
     }
     if (enter) spec.enter = String(enter);
 
@@ -209,7 +257,8 @@ export class Output {
       return value === false || value === null || value === undefined ? '' : ` ${escapeHtml(name)}="${value === true ? '' : escapeHtml(value)}"`;
     }).join('');
     const head = `class="${escapeHtml(className)}"${list} data-input="${escapeHtml(JSON.stringify(spec))}"`;
-    const now = spec.list?.findIndex(([, value]) => Object.is(value, E.read(spec.to)));
+    // 會重畫的地方不印目前選了哪個，由畫面層補上：印了的話，每選一次整個選單都會被換掉。
+    const now = locked ? -1 : spec.list?.findIndex(([, value]) => Object.is(value, E.read(spec.to)));
     const html =
       kind === 'textarea' ? `<textarea ${head}></textarea>`
       : kind === 'cycle' ? `<button type="button" ${head}>${escapeHtml(spec.list[now]?.[0] ?? '')}</button>`
@@ -225,6 +274,7 @@ export class Output {
   }
 
   #place([root, ...keys]) {
+    if (root === 'T' && this.base) throw new Error(`面板會一直重畫，_變數 留不住。輸入框請綁 $名稱，不要綁 _${keys[0]}。`);
     return root === 'T' ? ['T', ...this.path, ...keys] : ['S', ...keys];
   }
 
@@ -236,7 +286,8 @@ export class Output {
   /** @stop：停掉這一段所有的計時，或只停叫這個名字的。 */
   stop(label = null) {
     const { S } = this.E;
-    S._timers = S._timers.filter((one) => label !== null && one.label !== label);
+    const here = windowOf(this.path);
+    S._timers = S._timers.filter((one) => windowOf(one.path) !== here || (label !== null && one.label !== label));
   }
 
   endless(line, limit) {
@@ -246,10 +297,10 @@ export class Output {
 
   /** 即時區塊只留一個佔位，內容由畫面層接手並持續更新。讀檔後也是靠這個佔位復活。 */
   live(passage, index, tag) {
-    if (this.given) {
-      // 元件放在 @live 裡：外面那一塊本來就會整塊重算，這裡直接印。
+    if (this.given || this.base) {
+      // 元件放在 @live 裡，或是在面板裡：外面那一塊本來就會整塊重算，這裡直接印。
       this.html += `<${tag}>`;
-      this.E.piece(passage).lives[index](this.E, this.E.S, this.given, this.E.H, this);
+      this.E.piece(passage).lives[index](this.E, this.E.S, this.scope, this.H, this);
       this.html += `</${tag}>`;
       return;
     }
@@ -258,12 +309,30 @@ export class Output {
   }
 
   /** 掛載點：畫面層會把登記在 mounts 的元件放進來。 */
-  mount(name, props = {}) {
-    this.html += `<div class="m-mount" data-mount="${escapeHtml(name)}" data-props="${escapeHtml(JSON.stringify(props))}"></div>`;
+  /** tag 是外面那一層用什麼標籤；放在句子裡要用 span。 */
+  mount(name, props = {}, tag = 'div') {
+    this.html += `<${tag} class="m-mount" data-mount="${escapeHtml(name)}" data-props="${escapeHtml(JSON.stringify(props))}"></${tag}>`;
   }
 
   goto(name) {
-    this.dest = String(name) === '@return' ? this.E.returning() : String(name);
+    const target = String(name);
+    const dialog = dialogOf(target);
+    if (dialog !== null) this.dialog(dialog);
+    else if (target === '@close') this.close();
+    else if (target === '@back') throw new Error('-> @back 會整步退回去，不能跟別的事一起做。請單獨寫在一個選項或連結上。');
+    else this.dest = target === '@return' ? this.E.returning() : target;
+  }
+
+  /** 把一段開成視窗。args、named 是給它的參數：一般段落用 _args 和 _名稱 讀，元件照 @args。 */
+  dialog(name, { args = [], named = {}, title = null, class: className = null, close = true } = {}) {
+    if (this.E.store.locked) throw new Error('這裡只能顯示，不能開視窗。請放在選項底下。');
+    this.E.window(name); // 沒有這個視窗就在這裡報錯，行號才對
+    this.dialogs.push({ name, args, named, title, class: className, close: close !== false });
+  }
+
+  /** 關掉最上面的視窗；all 是全部。 */
+  close(all = false) {
+    this.E.shut(all);
   }
 
   /**
@@ -271,33 +340,40 @@ export class Output {
    * 它改過的會帶回外面。留著那一份，之後重算選項時才不會用到別次引入的值。
    */
   include(name, key, given = {}) {
+    this.insert(this.E.passage(name), key, given);
+  }
+
+  /** keep：它改過的 _變數 要不要帶回外面。 */
+  insert(piece, key, given = {}, keep = true) {
     const { E, passage, path } = this;
+    const { name } = piece;
     const outer = this.scope;
     let own = outer;
-    if (key && !E.store.locked) {
+    if (key && !this.fixed) {
       outer[key] = { ...Object.fromEntries(Object.entries(outer).filter(([id]) => !isMark(id))), ...given, '?of': name };
       this.path = [...path, key];
       own = outer[key];
     }
-    this.passage = E.passage(name);
+    this.passage = piece;
     deeper(this, name);
-    this.passage.body(E, E.S, own, E.H, this);
+    piece.body(E, E.S, own, this.H, this);
     this.depth--;
     this.passage = passage;
     this.path = path;
-    if (own === outer) return;
+    if (own === outer || !keep) return;
     for (const [id, value] of Object.entries(own)) if (!isMark(id) && !(id in given) && outer[id] !== value) outer[id] = value;
   }
 
   /** 目前的 _變數。 */
   get scope() {
-    return this.given ?? this.E.local(this.path);
+    return this.given ?? this.E.local(this.path, this.base ?? undefined);
   }
 
   /** @名稱。依序找：指令、外掛的區塊、劇本裡的元件。content 是包在 @名稱 和 @/名稱 中間的內容。 */
   call(name, args, named, key, content) {
     const { E } = this;
     const run = E.directives.get(name);
+    if (ACTS.has(name) && E.store.locked) throw new Error(`@${name} 不能寫在面板、提示框和 @live 裡，那裡會一直重畫。請放在選項底下。`);
     if (run && !content) return void run.call(E, this, args, named);
     const block = E.blocks.get(name);
     if (block) {
@@ -305,7 +381,7 @@ export class Output {
       return void (block.body ?? block).call(E, this, args, named, () => {
         if (this.dest !== null) return;
         // 內容真的印出來過，裡面的選項才算數。
-        if (!E.store.locked) this.scope[`?${key}`] = true;
+        if (!this.fixed) this.scope[`?${key}`] = true;
         content();
       });
     }
@@ -316,9 +392,10 @@ export class Output {
     throw new Error(`${E.unknown('指令', `@${name}`, known)}${content ? '它有自己的收尾，可能是外掛的區塊，少裝了外掛？' : ''}`);
   }
 
-  /** 元件有自己的一份 _變數，只看得到參數；改了不會影響外面。 */
-  #widget(widget, args, named, key, content) {
-    const { E, passage, path, line, given } = this;
+  /** 元件的參數 → 它自己的那一份 _變數。沒有寫 @args 的一般段落，給什麼就有什麼。 */
+  params(widget, args = [], named = {}) {
+    const { E } = this;
+    if (!widget.params) return { ...Object.fromEntries(Object.entries(named).map(([id, value]) => [id.replace(/^_/, ''), value])), args, '?of': widget.name };
     const own = { args, '?of': widget.name };
     const params = widget.params ?? [];
     const names = params.map(([id]) => id);
@@ -326,12 +403,19 @@ export class Output {
     for (const [i, [id, fallback]] of params.entries()) {
       if (id in named || `_${id}` in named) own[id] = named[id] ?? named[`_${id}`];
       else if (i < args.length) own[id] = args[i];
-      else if (fallback) own[id] = fallback(E, E.S, own, E.H);
+      else if (fallback) own[id] = fallback(E, E.S, own, this.H);
       else throw new Error(`元件 @${widget.name} 少了參數 _${id}。`);
     }
     // 一次性選項用「哪個元件、給了什麼」來認，跟放在第幾個無關。
     own['?id'] = `(${args.map((value) => (value !== null && typeof value === 'object' ? '' : String(value))).join()})`;
-    if (E.store.locked || key === null) this.given = own;
+    return own;
+  }
+
+  /** 元件有自己的一份 _變數，只看得到參數；改了不會影響外面。 */
+  #widget(widget, args, named, key, content) {
+    const { E, passage, path, line, given } = this;
+    const own = this.params(widget, args, named);
+    if (this.fixed || key === null) this.given = own;
     else {
       this.scope[key] = own;
       this.path = [...path, key];
@@ -339,7 +423,7 @@ export class Output {
     this.frames.push({ content, passage, path, given, line });
     this.passage = widget;
     deeper(this, widget.name);
-    widget.body(E, E.S, this.scope, E.H, this);
+    widget.body(E, E.S, this.scope, this.H, this);
     this.depth--;
     this.frames.pop();
     this.passage = passage;
@@ -363,7 +447,13 @@ export class Output {
   where() {
     const { file, name } = this.passage ?? {};
     if (!file) return name ?? '（程式碼）';
-    return `${file}${this.line ? `:${this.line}` : ''}（${name}）`;
+    return `${this.at()}（${name}）`;
+  }
+
+  /** 檔名:行號。開發面板靠它找原文。 */
+  at() {
+    const { file } = this.passage ?? {};
+    return file ? `${file}${this.line ? `:${this.line}` : ''}` : '';
   }
 
   /** 收成一段 HTML，順便拿掉條件不成立而留下的空段落。 */
@@ -454,18 +544,23 @@ export function renderLive(engine, { live, scope }) {
   const passage = engine.piece(live.slice(0, at));
   const render = passage?.lives[Number(live.slice(at + 1))];
   if (!render) return null;
-  const o = new Output(engine);
+  const o = new Output(engine, { H: engine.steady(live) });
   o.passage = passage;
   o.path = scope ? JSON.parse(scope) : [];
-  engine.store.readonly(() => render(engine, engine.S, engine.local(o.path), engine.H, o));
+  try {
+    engine.store.readonly(() => render(engine, engine.S, engine.local(o.path), o.H, o));
+  } catch (error) {
+    error.where ??= o.where();
+    throw error;
+  }
   return o.finish();
 }
 
 /**
- * 目前這一段看得到的文字，即時區塊也算進去。
+ * 目前這一段看得到的文字，即時區塊也算進去。stage 是視窗的 key；不給就是主要的文字區。
  * 即時區塊平常由畫面層執行；要知道「洞」在不在畫面上，或檢查工具要看全文時，就在這裡跑一遍。
  */
-export function visibleText(engine) {
+export function visibleText(engine, stage = null) {
   const { S } = engine;
   let html = '';
   let broken = null;
@@ -479,6 +574,7 @@ export function visibleText(engine) {
       }
     }
   };
-  for (const entry of S._log) if (entry.passage === S._passage) add(entry.html);
+  if (stage) for (const entry of S._dialogs.find((one) => one.key === stage)?.log ?? []) add(entry.html);
+  else for (const entry of S._log) if (isCurrent(S, entry)) add(entry.html);
   return { html, broken };
 }

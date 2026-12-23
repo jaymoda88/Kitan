@@ -18,7 +18,7 @@ export const tally = (items) => Object.fromEntries(STATUS.map((status) => [statu
 /** 測試檔裡全部測試的名稱。瀏覽器裡的檢查也算，名稱前面加「瀏覽器：」。 */
 export async function testNames() {
   const names = new Set();
-  for (const [dir, pattern, prefix] of [['test/', /^test\((['"`])(.*?)\1,/gm, ''], ['test/browser/', /^ {2}check\((['"`])(.*?)\1,/gm, '瀏覽器：']]) {
+  for (const [dir, pattern, prefix] of [['test/', /^test\((['"`])(.*?)\1,/gm, ''], ['test/browser/', /^ {2,}check\((['"`])(.*?)\1,/gm, '瀏覽器：']]) {
     const url = new URL(dir, root);
     for (const file of (await readdir(url)).filter((name) => name.endsWith('.js'))) {
       for (const match of (await readFile(new URL(file, url), 'utf8')).matchAll(pattern)) names.add(prefix + match[2].replace(/\\(.)/g, '$1'));

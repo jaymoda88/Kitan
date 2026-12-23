@@ -42,7 +42,7 @@ export function actorPanel(el, api) {
         return p;
       }),
     );
-    stage.setAttribute('aria-label', lines.join('，') || (E.actors.get(S._actor)?.name ?? '立繪'));
+    stage.setAttribute('aria-label', lines.join(E.t('，')) || (E.actors.get(S._actor)?.name ?? E.t('立繪')));
   });
   stage.setAttribute('role', 'img');
   cleanup(images.onLoad(() => view?.redraw()));
