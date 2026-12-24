@@ -1,108 +1,73 @@
 ![Kitan 綺譚](../assets/banner.jpg)
 
-# Kitan 绮谭
+<p align="center">
+  <strong>为文字游戏与视觉小说打造的现代 HTML 游戏引擎。</strong><br>
+  <em>预编译 <code>.kitan</code> 剧本、Proxy 差量回退、多角色同框舞台、场景热区、原生多语与 <code>.zip</code> 模组修补。</em>
+</p>
 
-[English](../../README.md) | [繁體中文](README.zh-TW.md) | **简体中文** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Français](README.fr.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Português (BR)](README.pt-BR.md)
+<p align="center">
+  <a href="https://jaymoda88.github.io/Kitan/?lang=zh-Hans"><img src="https://img.shields.io/badge/在线_Playground-立即试玩-e8a85c?style=for-the-badge&logo=googlechrome&logoColor=090a0d" alt="在线 Playground"></a>
+  <img src="https://img.shields.io/badge/version-0.1.0-5ec2d8?style=for-the-badge" alt="Version 0.1.0">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ade80?style=for-the-badge" alt="License MIT"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node >=20">
+  <img src="https://img.shields.io/badge/tests-511_passing-22c55e?style=for-the-badge" alt="511 Tests Passing">
+  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_对标-85%25-a78bfa?style=for-the-badge" alt="SugarCube 2 对标 85%"></a>
+  <a href="https://github.com/jaymoda88/Kitan/stargazers"><img src="https://img.shields.io/github/stars/jaymoda88/Kitan?style=for-the-badge&color=facc15" alt="GitHub Stars"></a>
+</p>
 
-以文字为主的 HTML 游戏引擎。内置场景动画、数值、主角立绘，画面怎么排由你决定。
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <strong>简体中文</strong> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.fr.md">Français</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.pt-BR.md">Português (BR)</a>
+</p>
 
-> **在线五语系 UI/UX 演示与免安装 Playground**：<https://jaymoda88.github.io/Kitan/?lang=zh-Hans>
+> [!TIP]
+> **免安装在线 Showcase 与 Playground（五语系支持）**：直接在浏览器编写 `.kitan` 剧本与 CSS、热切换 6 套版面与 390px 手机预览、体验 React 状态同步 HUD，并一键导出双击可玩的单文件 HTML：**https://jaymoda88.github.io/Kitan/?lang=zh-Hans**
 
-- 剧本用 `.kitan` 纯文本编写，打包时先编译成 JavaScript 再执行。只有一个 `.kitan` 也能玩，变量无需预先声明。
-- 按钮、输入框、计时器、自定义组件都写在剧本里，无需手写 JavaScript。
-- 立绘由图层组成，支持差分、染色、遮罩、逐帧动画与眨眼。
-- 内置多角色同框舞台（`@show`／`@hide`／说话高亮）与可点击场景热区（`@click`）。
-- NPC 依据作息表自动移动、做事与待机。
-- 数值声明一次，左侧面板、上下限、代价检查与存档都会自动处理。
-- 侧栏、菜单、背包、页眉页脚、弹窗、提示框都用剧本书写，同样不用 JavaScript。
-- 提供六种现成布局：简洁、三栏、侧栏、视觉小说、手机、书页。每一种都能只替换其中几块、弹出成自定义 HTML，或整页手写 HTML。
-- 字体、字号、颜色、圆角、动画速度全部暴露为 CSS 变量；选项支持自定义 HTML 与竖排文本；游玩途中也能整套切换版面。
-- GSAP、anime.js 等动画库可直接接入换段与换版面时机，引擎会自动等待动画播完。
-- 玩家设置写一行即可启用。内置繁体中文、简体中文、英文、日文、韩文界面，每一句皆可覆盖。
-- 单一剧本搭配多语言 CSV 对照表即可在游玩途中即时切换语言，且存档通用。
-- 原生支持玩家安装 `.zip` 模组；多个模组修补同一段落的不同位置时全部都能生效。
-- 图片、视频、SVG、表格直接写在剧本里，存档读档都不会丢失。
-- 商品、事件可用 CSV、YAML、JSON 编写，数据文件里的文字也能作为剧本执行。
-- 背景音乐、环境音、播放列表支持淡入淡出，读档后自动衔接恢复。
-- 跨周目记忆（`@remember`）、继续游戏、存档码、整包导出导入一应俱全。
-- 面板内可挂载任意 JS／CSS 库（React、WebGL 等），翻页时常驻不销毁。
-- 整款游戏可打包成单个 HTML 双击即玩，也支持 `kitan build --itch` 直接输出上传包。
-- 现有的 SugarCube 2 游戏可自动转换迁移，无法直转处会列出文件名、行号与原因。
+> [!NOTE]
+> **从 SugarCube 2 或旧版 Mise 迁移？** 使用 `kitan import 旧游戏.html 新游戏` 可自动转换并输出对照报告；本引擎 0.1.0 前名为 *Mise*，旧 `.mise`、`mise.json`、`{mise: …}`、`mise-engine` 导入与 `mise:` IndexedDB 存档均可无缝兼容与自动迁移。
 
-## 快速开始
+## 实机画面展示
 
-需要 Node.js 20 及以上版本。
+同一套引擎呈现截然不同的视觉风格——从像素风多角色舞台、海报风 React 仪表到整页手机聊天窗口：
 
-```bash
-npm install
-npm install --prefix examples/dive
-npm run demo
-```
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="https://jaymoda88.github.io/Kitan/?lang=zh-Hans"><img src="../assets/shot-playground.jpg" alt="Kitan 在线 Playground"></a><br>
+      <strong>在线 Live Playground</strong> — 左右实时编译 `.kitan`／CSS 并导出单文件游戏
+    </td>
+    <td width="50%" align="center">
+      <img src="../assets/shot-harbor.jpg" alt="雨港旅店 多角色舞台与热区"><br>
+      <strong>雨港旅店</strong> — 多角色舞台、可点场景热区、NPC 作息与图层换装立绘
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="../assets/shot-dive.jpg" alt="下潜 海报风格 React UI"><br>
+      <strong>下潜（海报版型＋React）</strong> — 面板常驻挂载 React 组件并与引擎双向同步
+    </td>
+    <td width="50%" align="center">
+      <img src="../assets/shot-phone.jpg" alt="未读 手机聊天版型"><br>
+      <strong>未读（手机聊天）</strong> — 使用自定义 HTML 把整页替换为手机即时消息界面
+    </td>
+  </tr>
+</table>
 
-打开 <http://localhost:4173> 体验示例游戏《下潜》。同一份剧本附带四套截然不同的界面，可在页面顶部即时切换，展示字体、排版、色彩与 [React 组件](../plugins.md#react) 接入效果。
+## 语法与核心优势
 
-| 示例 | 看点 |
-|---|---|
-| `examples/hold-the-line` | 《别挂》—— 停电台风夜，三条外线、一颗电池，用 WebGL 粒子拼出电话那头的线索 |
-| `examples/harbor-inn` | 《雨港旅店》—— 场景动画、作息 NPC、可换装立绘与多角色舞台热区 |
-| `examples/phone-chat` | 《手机聊天》—— 整页替换成手机聊天界面，消息逐条弹出 |
-| `examples/market` | 《港口买卖》—— 货物与事件全部来自表格数据 |
-| `examples/duel` | 《决斗》—— 标题画面与战斗界面游玩途中切换版面，含二周目分支 |
-| `examples/letter` | 《信》—— 纯文本小说，无 `game.js`、零代码，自带中／英／日三语与 `examples/mods` 模组示例 |
-
-```bash
-node tools/cli.js dev examples/duel
-```
-
-初次运行《别挂》或第三方库示例 `examples/libs` 前请先安装其依赖：
-
-```bash
-npm install --prefix examples/hold-the-line
-node tools/cli.js dev examples/hold-the-line
-
-npm install --prefix examples/libs
-node tools/cli.js dev examples/libs
-```
-
-创建自己的游戏项目：
-
-```bash
-node tools/cli.js new ../my-game
-node tools/cli.js dev ../my-game
-```
-
-| 指令 | 用途 |
-|---|---|
-| `kitan dev` | 开发服务器。按 `` ` `` 打开调试抽屉，访问 `/map` 查看段落关系图，`--start 段落名` 直达指定段落 |
-| `kitan import 旧游戏.html 新游戏` | [将 SugarCube 游戏转换为 Kitan 项目](../sugarcube.md#把現有的遊戲搬過來) |
-| `kitan check` | 静态检查断链、变量拼写、缺失素材、`game.js`/数据表错误，并自动随机通关 60 轮。[检查范围](../game.md#kitan-check-會抓什麼) |
-| `kitan layout 侧栏` | 将内置布局复制到 `layouts/` 供自由修改 |
-| `kitan lang en` | 提取剧本文本生成或更新 `lang/en.csv` |
-| `kitan build` | 打包到 `dist/`（12 MB 内打成单文件 HTML，否则分目录存放）；加 `--itch` 生成 itch.io 上传包 `.zip` |
-| `kitan mod` | `kitan mod check <模组> [游戏]` 验证模组并干跑 `[修补]`；`kitan mod pack <目录>` 打包为 `.zip` |
-
-未全局安装时，将 `kitan` 替换为 `node tools/cli.js`。
-
-## 项目结构
-
-```
-my-game/
-  story/*.kitan    剧本（亦支持 .md）。唯一必需的目录
-  data/            商品、敌人等数据表：csv、yaml、json
-  game.js          数值条、立绘、NPC、场景、玩家设置
-  layouts/*.html   整页布局模板，省略则使用内置预设
-  assets/          图片、视频、音频
-  lang/*.csv       由 kitan lang 生成的多语言对照表
-  vendor/          传统 .js / .css 库，放入即自动加载
-  style.css        自定义样式，优先级高于引擎内置样式
-  shell.html       自定义外框 HTML 与加载画面
-  kitan.json       游戏名称、默认语言、图标：{ "title": "我的游戏", "id": "my-game", "lang": "zh-Hans" }
-```
-
-```
+```text
 :: 厨房
 @scene 厨房
-{if $体温 < 35}你的手指还在发抖。{/if}
+@show 林 at=left
+{if $体温 < 35}[林 平静] 你的手指还在发抖。{/if}
 
 @group 当下
 + 喝一碗热汤
@@ -113,18 +78,94 @@ my-game/
   从喉咙一路暖到胃里。
 
 @group 移动
-+ 回大厅 -> 大厅
++ 推开木门 -> 大厅
+  @click 门
 ```
 
-## 调试
+- **预编译查错＋60 轮随机漫步测试**：`.kitan` 无需预先声明变量即可运行；`kitan check` 静态检查变量拼写、缺漏素材与断链，并自动随机通关 60 轮。
+- **立绘零空转＋多角色舞台**：支持图层差分、染色、遮罩、逐帧动画与眨眼；静止重绘 `0 fps`，图片内存 LRU 上限可控，并原生提供 `@show`／`@hide`／说话高亮与 `@click` 热区。
+- **Proxy 差量 Undo 与事务回滚**：每步仅记录变更字段（200 变量约 `0.075 ms`/步）；报错整步回滚，IndexedDB 存档附带最近 10 步撤销历史。
+- **四阶界面自由度**：内置 6 套预设版面，支持局部替换、弹出自定义 HTML（`kitan layout`），以及常驻 React、WebGL、GSAP 面板。
+- **原生多语＋模组修补**：单份剧本配 CSV 对照表即时换语且存档通用；玩家安装 `.zip` 模组支持多个 `[修补]` 叠加生效。
+- **一键打包发布**：`kitan build --itch` 输出单文件 HTML 或可直接上传 itch.io 的 `.zip`。
 
-`kitan dev` 运行时按 `` ` `` 打开调试面板：
+## 系统架构
 
-- 搜索、固定并实时修改任意状态变量。
-- 回看历史步骤列表，可随时前后跳转，并查看单步变量差异。
-- 出错或未定义的行旁会显示标记，点击可定位原文与行号。
+```mermaid
+flowchart LR
+  subgraph Author["1. 创作层"]
+    A1["story/*.kitan / .md"]
+    A2["game.js & data/*.csv|yaml|json"]
+    A3["layouts/*.html & style.css"]
+    A4["lang/*.csv & assets/"]
+  end
 
-访问 <http://localhost:4173/map> 查看段落地圖，断链、死路、孤立节点一目了然，点击节点即可在游戏中跳转。
+  subgraph Build["2. CLI 编译与验证"]
+    B1["kitan check (静态＋随机漫步测试)"]
+    B2["AOT 编译 -> JS 模块"]
+    B3["kitan build / --itch (.zip)"]
+  end
+
+  subgraph Runtime["3. 浏览器运行时"]
+    C1["Proxy 差量状态 (Undo / 回滚)"]
+    C2["多角色舞台、立绘与 @click 热区"]
+    C3["常驻面板与 React 挂载"]
+    C4["IndexedDB 存档与 .zip 模组修补"]
+  end
+
+  A1 & A2 --> B1 --> B2 --> B3
+  A3 & A4 --> B3
+  B3 --> C1 & C2 & C3 & C4
+```
+
+<details>
+<summary>📦 <strong>快速开始与全部 8 个内置示例（macOS / Linux / Windows）</strong></summary>
+
+需要 Node.js 20 及以上版本。
+
+```bash
+npm install
+npm install --prefix examples/dive
+npm run demo
+```
+
+| 示例 | 看点 | 启动指令 |
+|---|---|---|
+| `examples/harbor-inn` | 雨港旅店：多角色舞台、`@click` 热区、NPC 作息与换装立绘 | `node tools/cli.js dev examples/harbor-inn` |
+| `examples/dive` | 下潜：四套界面实时切换与共享 [React 组件](../plugins.md#react) | `npm run demo` |
+| `examples/hold-the-line` | 别挂：台风夜总机悬疑＋WebGL 粒子声波 | `npm install --prefix examples/hold-the-line && node tools/cli.js dev examples/hold-the-line` |
+| `examples/phone-chat` | 未读：整页手机聊天窗口与定时消息 | `node tools/cli.js dev examples/phone-chat` |
+| `examples/market` | 山与港：表格数据驱动商品买卖与事件 | `node tools/cli.js dev examples/market` |
+| `examples/duel` | 第十三声钟：标题与战斗切版＋二周目分支 | `node tools/cli.js dev examples/duel` |
+| `examples/letter` | 退潮：零 JS 纯文本小说，中英日三语＋模组示例 | `node tools/cli.js dev examples/letter` |
+| `examples/libs` | 第三方库展示间（PixiJS、Chart.js、anime.js、jQuery） | `npm install --prefix examples/libs && node tools/cli.js dev examples/libs` |
+
+创建自己的项目：`node tools/cli.js new ../my-game && node tools/cli.js dev ../my-game`
+
+</details>
+
+<details>
+<summary>🛠️ <strong>CLI 指令与项目结构</strong></summary>
+
+| 指令 | 用途 |
+|---|---|
+| `kitan dev` | 开发服务器（`` ` `` 打开调试面板，`/map` 查看段落地图，`--start 段落名`） |
+| `kitan import 旧游戏.html 新游戏` | [将 SugarCube 游戏转换为 Kitan 项目](../sugarcube.md#把現有的遊戲搬過來) |
+| `kitan check` | 静态检查断链、变量拼写、素材与数据表，并随机通关 60 轮。[检查范围](../game.md#kitan-check-會抓什麼) |
+| `kitan layout 側欄` | 复制内置布局到 `layouts/` 自由定制 |
+| `kitan lang en` | 提取剧本可翻译文本生成/更新 `lang/en.csv` |
+| `kitan build` | 打包到 `dist/`（12 MB 内单文件 HTML）；加 `--itch` 生成 itch.io `.zip` |
+| `kitan mod` | `kitan mod check` 干跑 `[修补]`；`kitan mod pack` 打包 `.zip` 模组 |
+
+</details>
+
+## 技术栈
+
+<p>
+  <a href="https://skillicons.dev">
+    <img src="https://skillicons.dev/icons?i=js,ts,html,css,nodejs,react,vscode,githubactions&perline=8" alt="Tech Stack">
+  </a>
+</p>
 
 ## 文档
 
@@ -143,11 +184,17 @@ my-game/
 ## 测试
 
 ```bash
-npm test
-npm run test:browser
-npm run parity
+npm test              # 511 项自动化单元与压力测试
+npm run parity        # SugarCube 2 功能覆盖率统计
+npm run test:browser  # Chromium 浏览器全套测试
 ```
 
-## 许可证
+## 贡献者
 
-Kitan 采用 [MIT 许可证](../../LICENSE)。`examples/dive/ui/react-bits` 和 `showcase/kit` 里的 React Bits 组件是 David Haz 的作品，遵循它们自己的 [MIT + Commons Clause 许可证](../../showcase/kit/LICENSE.md)：可以用在游戏或网站里，不能把组件本身拿去出售或分发。
+<a href="https://github.com/jaymoda88/Kitan/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=jaymoda88/Kitan" alt="Contributors">
+</a>
+
+## 授权
+
+引擎本身按 [MIT License](../../LICENSE) 授权。`examples/dive/ui/react-bits` 和 `showcase/kit` 中来自 React Bits 的动画组件由 David Haz 制作，保留其原有的 [MIT + Commons Clause](../../showcase/kit/LICENSE.md) 授权：可用于游戏或网站项目，但不得将组件本身单独转售或再分发。

@@ -1,37 +1,127 @@
 ![Kitan 綺譚](../assets/banner.jpg)
 
-# Kitan 綺譚
+<p align="center">
+  <strong>Un moteur HTML moderne centré sur le texte pour la fiction interactive et les visual novels.</strong><br>
+  <em>Scripts <code>.kitan</code> précompilés, Undo différentiel par Proxy, scène multi-personnages, zones cliquables, i18n native et mods <code>.zip</code>.</em>
+</p>
 
-[English](../../README.md) | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | **Français** | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Português (BR)](README.pt-BR.md)
+<p align="center">
+  <a href="https://jaymoda88.github.io/Kitan/?lang=en"><img src="https://img.shields.io/badge/Live_Playground-Essayer-e8a85c?style=for-the-badge&logo=googlechrome&logoColor=090a0d" alt="Live Playground"></a>
+  <img src="https://img.shields.io/badge/version-0.1.0-5ec2d8?style=for-the-badge" alt="Version 0.1.0">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ade80?style=for-the-badge" alt="License MIT"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node >=20">
+  <img src="https://img.shields.io/badge/tests-511_passing-22c55e?style=for-the-badge" alt="511 Tests Passing">
+  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_Parity-85%25-a78bfa?style=for-the-badge" alt="SugarCube 2 Parity 85%"></a>
+  <a href="https://github.com/jaymoda88/Kitan/stargazers"><img src="https://img.shields.io/github/stars/jaymoda88/Kitan?style=for-the-badge&color=facc15" alt="GitHub Stars"></a>
+</p>
 
-Un moteur de jeu HTML centré sur le texte, avec animations de scène intégrées, règles de statistiques, portraits multi-couches et mise en page entièrement personnalisable.
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a> ·
+  <strong>Français</strong> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.pt-BR.md">Português (BR)</a>
+</p>
 
-> **Vitrine UI/UX en 5 langues & Playground en ligne sans installation** : <https://jaymoda88.github.io/Kitan/?lang=en>
+> [!TIP]
+> **Vitrine UI/UX en 5 langues & Playground sans installation** : éditez `.kitan` et CSS en direct dans le navigateur, testez les 6 mises en page et l'aperçu mobile 390px, puis exportez un jeu HTML autonome → **https://jaymoda88.github.io/Kitan/?lang=en**
 
-- Les scripts s'écrivent en texte brut `.kitan` et sont compilés en JavaScript au build. Un seul fichier `.kitan` suffit pour jouer, sans déclaration préalable des variables.
-- Boutons, champs de saisie, minuteurs et composants personnalisés s'écrivent directement dans le script, sans JavaScript.
-- Les portraits supportent calques composables, expressions, teintes, masques, animation image par image et clignement des yeux.
-- Scène multi-personnages native (`@show` / `@hide` / mise en avant du locuteur) et zones cliquables sur décor (`@click`).
-- Les PNJ suivent automatiquement leur emploi du temps : déplacements, actions et repos.
-- Déclarez une statistique une seule fois : barre latérale, bornes (`min`/`max`), coûts des choix et sauvegardes sont gérés automatiquement.
-- Barres latérales, menus, inventaires, en-têtes/pieds de page, fenêtres modales et infobulles s'écrivent en `.kitan` sans JS.
-- Six mises en page intégrées (`Minimal`, `Trois colonnes`, `Barre latérale`, `Visual Novel`, `Mobile`, `Page de livre`), personnalisables par blocs, éjectables en HTML ou remplaçables en entier.
-- Polices, tailles, couleurs, arrondis et vitesses sont exposés via des variables CSS ; choix HTML personnalisés, texte vertical et changement de thème à chaud sont inclus.
-- Les bibliothèques d'animation comme GSAP ou anime.js se branchent sur les transitions et le moteur attend la fin des animations.
-- Les préférences joueur tiennent en une ligne. L'interface intégrée gère anglais, chinois traditionnel/simplifié, japonais et coréen, avec personnalisation de chaque chaîne.
-- Un seul script + des tables CSV multilingues permettent de changer de langue en pleine partie tout en conservant la même sauvegarde.
-- Système de mods `.zip` natif : plusieurs mods modifiant des endroits différents d'un même passage coexistent sans conflit.
-- Images, vidéos, SVG et tableaux s'intègrent au texte et persistent après sauvegarde et chargement.
-- Objets et événements en CSV, YAML ou JSON ; les chaînes issues des données peuvent aussi exécuter du script Kitan.
-- Musiques, ambiances et listes de lecture gèrent les fondues et reprennent exactement après un chargement.
-- Mémoire inter-parties (`@remember`), bouton continuer, codes de sauvegarde et export/import complet inclus.
-- Intégrez n'importe quelle bibliothèque JS/CSS (React, WebGL, Chart.js...) dans des panneaux persistants jamais détruits au changement de page.
-- Empaquetez votre jeu en un seul fichier HTML ouvrable par double-clic ou en archive `.zip` prête pour itch.io (`kitan build --itch`).
-- Migrez vos jeux SugarCube 2 automatiquement avec un rapport détaillant fichiers, lignes et éléments à adapter.
+> [!NOTE]
+> **Migration depuis SugarCube 2 ou l'ancien nom *Mise*** : `kitan import ancien.html nouveau-jeu` convertit vos projets Twine/SugarCube avec rapport détaillé. Les anciens fichiers `.mise`, `mise.json`, `{mise: …}`, `mise-engine` et sauvegardes `mise:` sont automatiquement pris en charge.
 
-## Démarrage rapide
+## Captures d'écran en conditions réelles
 
-Nécessite Node.js 20 ou plus récent.
+Un seul moteur pour des univers radicalement différents :
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="https://jaymoda88.github.io/Kitan/?lang=en"><img src="../assets/shot-playground.jpg" alt="Kitan Live Playground"></a><br>
+      <strong>Playground en ligne</strong> — Édition `.kitan` + CSS côte à côte & export HTML autonome
+    </td>
+    <td width="50%" align="center">
+      <img src="../assets/shot-harbor.jpg" alt="Auberge du port"><br>
+      <strong>Harbor Inn</strong> — Scène multi-personnages, zones `@click`, PNJ planifiés & portraits à calques
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="../assets/shot-dive.jpg" alt="Dive React UI"><br>
+      <strong>Dive (Style affiche + React)</strong> — Panneaux React persistants synchronisés avec l'état
+    </td>
+    <td width="50%" align="center">
+      <img src="../assets/shot-phone.jpg" alt="Messagerie mobile"><br>
+      <strong>Unread (Chat mobile)</strong> — Squelette HTML remplaçant toute la page par un smartphone
+    </td>
+  </tr>
+</table>
+
+## Exemple de script & points forts
+
+```text
+:: Kitchen
+@scene kitchen
+@show lin at=left
+{if $temp < 35}[lin calm] Vos doigts tremblent encore.{/if}
+
+@group Actions
++ Boire un bol de soupe chaude
+  @cost 5m
+  @need $gold >= 10 :: Pas assez d'or
+  @set $temp += 0.7
+  @look smile
+  La chaleur se répand aussitôt dans votre estomac.
+
+@group Move
++ Ouvrir la porte en chêne -> Lobby
+  @click door
+```
+
+- **Précompilation & `kitan check`** : aucune déclaration préalable de variables requise ; validation statique + 60 parties aléatoires automatiques.
+- **Rendu au repos `0 fps` & scène native** : calques, clignement, teintes, `@show`/`@hide`, mise en valeur du locuteur et zones polygonales `@click`.
+- **Undo différentiel par Proxy** : ~`0,075 ms`/tour, rollback transactionnel en cas d'erreur, historique sur 10 pas conservé dans IndexedDB.
+- **4 niveaux de personnalisation UI** : 6 thèmes prêts à l'emploi, remplacement partiel, éjection HTML (`kitan layout`) ou panneaux React/WebGL/GSAP.
+- **Multilingue CSV & mods `.zip`** : changement de langue en cours de partie avec sauvegardes partagées et fusion propre des `[patch]`.
+- **Export en une commande** : `kitan build --itch` génère un HTML autonome et une archive `.zip` prête pour itch.io.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Author["1. Création"]
+    A1["story/*.kitan / .md"]
+    A2["game.js & data/*.csv|yaml|json"]
+    A3["layouts/*.html & style.css"]
+    A4["lang/*.csv & assets/"]
+  end
+
+  subgraph Build["2. Compilateur CLI & QA"]
+    B1["kitan check (Statique + 60 tests aléatoires)"]
+    B2["Compilateur AOT -> Modules JS"]
+    B3["kitan build / --itch (.zip)"]
+  end
+
+  subgraph Runtime["3. Moteur navigateur"]
+    C1["Store Proxy différentiel (Undo / Rollback)"]
+    C2["Scène multi-acteurs & @click"]
+    C3["Panneaux persistants & React"]
+    C4["Sauvegardes IndexedDB & mods .zip"]
+  end
+
+  A1 & A2 --> B1 --> B2 --> B3
+  A3 & A4 --> B3
+  B3 --> C1 & C2 & C3 & C4
+```
+
+<details>
+<summary>📦 <strong>Démarrage rapide & 8 exemples inclus (macOS / Linux / Windows)</strong></summary>
+
+Nécessite Node.js 20+.
 
 ```bash
 npm install
@@ -39,70 +129,41 @@ npm install --prefix examples/dive
 npm run demo
 ```
 
-Ouvrez <http://localhost:4173> pour découvrir **Dive**, une démo présentant le même scénario dans quatre interfaces visuellement très différentes avec des [composants React](../plugins.md#react) partagés.
+| Exemple | Aperçu | Lancement |
+|---|---|---|
+| `examples/harbor-inn` | Scène multi-acteurs, `@click`, PNJ, portraits à calques | `node tools/cli.js dev examples/harbor-inn` |
+| `examples/dive` | 4 thèmes UI + [composants React](../plugins.md#react) partagés | `npm run demo` |
+| `examples/hold-the-line` | Thriller téléphonique + particules WebGL | `npm install --prefix examples/hold-the-line && node tools/cli.js dev examples/hold-the-line` |
+| `examples/phone-chat` | Messagerie smartphone pleine page | `node tools/cli.js dev examples/phone-chat` |
+| `examples/market` | Marché piloté par CSV/YAML | `node tools/cli.js dev examples/market` |
+| `examples/duel` | Écran titre + combat & embranchement New Game+ | `node tools/cli.js dev examples/duel` |
+| `examples/letter` | Fiction sans `game.js` en 3 langues + mod `.zip` | `node tools/cli.js dev examples/letter` |
+| `examples/libs` | Intégration PixiJS, Chart.js, anime.js, jQuery | `npm install --prefix examples/libs && node tools/cli.js dev examples/libs` |
 
-| Exemple | Aperçu |
-|---|---|
-| `examples/hold-the-line` | Nuit de typhon sans électricité, trois lignes téléphoniques, une batterie et des particules WebGL |
-| `examples/harbor-inn` | Auberge du port : décors animés, PNJ planifiés, scène multi-personnages et zones cliquables |
-| `examples/phone-chat` | Messagerie mobile remplaçant toute la page par un smartphone interactif |
-| `examples/market` | Marché portuaire piloté par des tableaux de données |
-| `examples/duel` | Écran titre et combat tactique avec changement de disposition en jeu et embranchement New Game+ |
-| `examples/letter` | Fiction textuelle pure sans `game.js`, en 3 langues, avec un mod exemple dans `examples/mods` |
+</details>
 
-```bash
-node tools/cli.js dev examples/duel
-```
-
-Créer et lancer votre projet :
-
-```bash
-node tools/cli.js new ../mon-jeu
-node tools/cli.js dev ../mon-jeu
-```
+<details>
+<summary>🛠️ <strong>Commandes CLI & structure</strong></summary>
 
 | Commande | Utilité |
 |---|---|
-| `kitan dev` | Serveur de développement (` `` ` pour le panneau de débogage, `/map` pour la carte des passages) |
-| `kitan import ancien.html nouveau-jeu` | [Convertir un jeu SugarCube vers Kitan](../sugarcube.md#把現有的遊戲搬過來) |
-| `kitan check` | Vérification statique (liens, variables, médias, données) + 60 parties aléatoires. [Détails](../game.md#kitan-check-會抓什麼) |
-| `kitan layout 側欄` | Copier une mise en page intégrée dans `layouts/` pour la modifier |
-| `kitan lang fr` | Générer/mettre à jour `lang/fr.csv` à partir du script |
-| `kitan build` | Compiler dans `dist/` (`--itch` génère un `.zip` prêt pour itch.io) |
-| `kitan mod` | `kitan mod check` / `kitan mod pack` pour valider et empaqueter des mods `.zip` |
+| `kitan dev` | Serveur dev (` `` ` panneau debug, `/map` carte des passages) |
+| `kitan import ancien.html nouveau` | [Convertir un jeu SugarCube vers Kitan](../sugarcube.md#把現有的遊戲搬過來) |
+| `kitan check` | Vérification statique + 60 parties aléatoires ([Détails](../game.md#kitan-check-會抓什麼)) |
+| `kitan layout 側欄` | Éjecter un layout dans `layouts/` |
+| `kitan lang fr` | Générer `lang/fr.csv` |
+| `kitan build` | Compiler dans `dist/` (`--itch` pour archive `.zip`) |
+| `kitan mod` | `kitan mod check` / `kitan mod pack` |
 
-## Structure du projet
+</details>
 
-```
-mon-jeu/
-  story/*.kitan    Scénario (.md accepté). Seul dossier indispensable
-  data/            Tables csv, yaml, json
-  game.js          Statistiques, portraits, acteurs, PNJ, scènes, paramètres
-  layouts/*.html   Squelettes HTML personnalisés
-  assets/          Images, vidéos, audio
-  lang/*.csv       Traductions générées avec kitan lang
-  vendor/          Bibliothèques .js / .css classiques
-  style.css        Styles personnalisés prioritaires sur le moteur
-  shell.html       Coquille HTML et écran de chargement
-  kitan.json       Titre, identifiant, langue par défaut, icône
-```
+## Stack technique
 
-```
-:: Kitchen
-@scene kitchen
-{if $temp < 35}Vos doigts tremblent encore.{/if}
-
-@group Actions
-+ Boire un bol de soupe chaude
-  @cost 5m
-  @need $gold >= 10 :: Pas assez d'or
-  @set $temp += 0.7
-  @look sourire
-  La chaleur se répand aussitôt dans votre estomac.
-
-@group Move
-+ Retourner au hall -> Lobby
-```
+<p>
+  <a href="https://skillicons.dev">
+    <img src="https://skillicons.dev/icons?i=js,ts,html,css,nodejs,react,vscode,githubactions&perline=8" alt="Tech Stack">
+  </a>
+</p>
 
 ## Documentation
 
@@ -121,11 +182,17 @@ mon-jeu/
 ## Tests
 
 ```bash
-npm test
-npm run test:browser
-npm run parity
+npm test              # 511 tests automatisés
+npm run parity        # Parité SugarCube 2
+npm run test:browser  # Suite Chromium
 ```
+
+## Contributeurs
+
+<a href="https://github.com/jaymoda88/Kitan/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=jaymoda88/Kitan" alt="Contributors">
+</a>
 
 ## Licence
 
-Kitan est publié sous [licence MIT](../../LICENSE). Les composants React Bits de `examples/dive/ui/react-bits` et `showcase/kit` sont de David Haz et gardent leur propre [licence MIT + Commons Clause](../../showcase/kit/LICENSE.md) : vous pouvez les utiliser dans un jeu ou un site, mais pas revendre ni redistribuer les composants eux-mêmes.
+Le moteur Kitan est distribué sous [licence MIT](../../LICENSE). Les composants React Bits dans `examples/dive/ui/react-bits` et `showcase/kit` appartiennent à David Haz et restent soumis à leur [licence MIT + Commons Clause](../../showcase/kit/LICENSE.md) : utilisables dans un jeu ou un site, mais non revendables ou redistribuables en tant que composants seuls.

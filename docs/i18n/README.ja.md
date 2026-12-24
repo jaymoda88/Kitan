@@ -1,35 +1,125 @@
 ![Kitan 綺譚](../assets/banner.jpg)
 
-# Kitan 綺譚
+<p align="center">
+  <strong>テキスト中心のノベル＆インタラクティブフィクション向け最新 HTML ゲームエンジン。</strong><br>
+  <em>事前コンパイル済み <code>.kitan</code> スクリプト、Proxy 差分 Undo、マルチキャラ舞台、背景ホットスポット、多言語 CSV、<code>.zip</code> MOD パッチ対応。</em>
+</p>
 
-[English](../../README.md) | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | **日本語** | [한국어](README.ko.md) | [Français](README.fr.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Português (BR)](README.pt-BR.md)
+<p align="center">
+  <a href="https://jaymoda88.github.io/Kitan/?lang=ja"><img src="https://img.shields.io/badge/Live_Playground-今すぐ試す-e8a85c?style=for-the-badge&logo=googlechrome&logoColor=090a0d" alt="Live Playground"></a>
+  <img src="https://img.shields.io/badge/version-0.1.0-5ec2d8?style=for-the-badge" alt="Version 0.1.0">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ade80?style=for-the-badge" alt="License MIT"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node >=20">
+  <img src="https://img.shields.io/badge/tests-511_passing-22c55e?style=for-the-badge" alt="511 Tests Passing">
+  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_互換度-85%25-a78bfa?style=for-the-badge" alt="SugarCube 2 互換度 85%"></a>
+  <a href="https://github.com/jaymoda88/Kitan/stargazers"><img src="https://img.shields.io/github/stars/jaymoda88/Kitan?style=for-the-badge&color=facc15" alt="GitHub Stars"></a>
+</p>
 
-テキスト中心の HTML ゲームエンジン。シーンアニメーション、パラメータ管理、立ち絵、自由なレイアウト設計を標準で備えています。
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <strong>日本語</strong> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.fr.md">Français</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.pt-BR.md">Português (BR)</a>
+</p>
 
-> **5言語対応 UI/UX ショーケース & インストール不要 Playground**：<https://jaymoda88.github.io/Kitan/?lang=ja>
+> [!TIP]
+> **インストール不要・5言語対応ライブ Playground**：ブラウザ上で `.kitan` と CSS を編集して即時実行し、6 つのレイアウト切替や 390px スマホ表示、React HUD 状態同期を体験して単体 HTML を書き出せます → **https://jaymoda88.github.io/Kitan/?lang=ja**
 
-- スクリプトはプレーンテキストの `.kitan` で記述し、ビルド時に JavaScript へ事前コンパイルされます。`.kitan` ファイル 1 つだけでも動作し、変数の事前宣言は不要です。
-- ボタン、入力欄、タイマー、カスタムコンポーネントをスクリプト内に直接記述できます（JS 不要）。
-- 立ち絵はレイヤー合成・表情差分・色変え・マスク・コマ送り・まばたきに対応。
-- 複数キャラの同時表示ステージ（`@show` / `@hide` / 話者ハイライト）やクリック可能な背景ホットスポット（`@click`）を標準搭載。
-- NPC はスケジュール表に従って自動で移動・行動・待機します。
-- ステータスを一度宣言すれば、サイドバー表示・上下限クランプ・消費コスト判定・セーブ保存まで自動処理されます。
-- サイドバー、メニュー、所持品、ヘッダー／フッター、モーダル、ツールチップまでスクリプトだけで記述可能です。
-- 6 種類のプリセットレイアウト（シンプル・3カラム・サイドバー・ノベル・モバイル・ブック）を搭載し、一部スロット差し替え・HTML 取り出し・全面カスタムに対応。
-- フォント・文字サイズ・配色・角丸・再生速度を CSS 変数で公開。選択肢の独自 HTML や縦書き、プレイ中のレイアウト切替にも対応します。
-- GSAP や anime.js などのアニメーションライブラリを遷移フックに接続でき、完了を待ってから画面を切り替えます。
-- プレイヤー設定は 1 行で追加可能。標準 UI は繁中・簡中・英語・日本語・韓国語に対応し、すべての文言を上書きできます。
-- 単一スクリプト＋多言語 CSV 対訳表により、セーブデータを共有したままプレイ中に言語を切り替えられます。
-- `.zip` 形式の MOD に標準対応。複数 MOD が同じパッセージの別箇所を `[修補]` パッチしても両立します。
-- 画像・動画・SVG・テーブルをそのまま本文に埋め込め、セーブ／ロード後も失われません。
-- アイテムやイベントは CSV / YAML / JSON で管理でき、データ内の文字列もスクリプトとして解釈できます。
-- BGM・環境音・プレイリストのフェードと、ロード後の途中復帰に対応。
-- 周回メモリ（`@remember`）、コンティニュー、セーブコード、一括エクスポート／インポートを搭載。
-- React や WebGL など任意の JS / CSS ライブラリを常駐パネルとして組み込め、ページ送りで破棄されません。
-- ゲーム全体をダブルクリック起動可能な単体 HTML にビルドでき、`kitan build --itch` で itch.io 用 `.zip` も生成できます。
-- 既存の SugarCube 2 ゲームをプロジェクトへ自動変換し、手動修正が必要な箇所のファイル名・行番号・理由を出力します。
+> [!NOTE]
+> **SugarCube 2 や旧名 Mise からの移行**：`kitan import old.html new-game` で自動変換＋詳細レポートを生成します。また旧名 *Mise* 時代の `.mise`、`mise.json`、`{mise: …}`、`mise-engine` インポート、`mise:` IndexedDB セーブデータはそのまま互換・自動移行されます。
 
-## はじめに
+## スクリーンショット集
+
+同じエンジンでありながら、ビジュアル・構成・UI は完全に自由です：
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="https://jaymoda88.github.io/Kitan/?lang=ja"><img src="../assets/shot-playground.jpg" alt="Kitan Live Playground"></a><br>
+      <strong>ライブ Web Playground</strong> — `.kitan` と CSS を左右並べて即時コンパイル＆書き出し
+    </td>
+    <td width="50%" align="center">
+      <img src="../assets/shot-harbor.jpg" alt="港宿 マルチキャラ舞台とホットスポット"><br>
+      <strong>雨夜の港宿</strong> — 複数立ち絵ステージ、背景クリック、`@click`・NPC スケジュール・着せ替え
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="../assets/shot-dive.jpg" alt="Dive ポスター風 React UI"><br>
+      <strong>Dive（ポスターUI＋React）</strong> — 常駐パネルに React コンポーネントを統合
+    </td>
+    <td width="50%" align="center">
+      <img src="../assets/shot-phone.jpg" alt="スマホチャットUI"><br>
+      <strong>未読（スマホチャット）</strong> — ページ全体をスマートフォン風メッセージUIに置換
+    </td>
+  </tr>
+</table>
+
+## 記法と主な特徴
+
+```text
+:: Kitchen
+@scene kitchen
+@show lin at=left
+{if $temp < 35}[lin calm] 指先がまだ震えている。{/if}
+
+@group Actions
++ 温かいスープを飲む
+  @cost 5m
+  @need $gold >= 10 :: お金が足りない
+  @set $temp += 0.7
+  @look smile
+  喉から胃の奥まで一気に温まった。
+
+@group Move
++ 木戸を開ける -> Lobby
+  @click door
+```
+
+- **事前コンパイル＆60回自動探索チェック**：変数の事前宣言なしに `.kitan` を記述でき、`kitan check` が誤字・素材不足・リンク切れと 60 回のランダム探索バグを検出。
+- **静止時 0fps 立ち絵＆ステージ演出**：差分・色変え・マスク・まばたき・`@show`/`@hide`/話者ハイライト/`@click` 多角形ホットスポットを標準搭載。
+- **Proxy 差分 Undo＋トランザクション**：変更差分のみ記録（200 変数で約 `0.075 ms`）。エラー時はターン全体をロールバックし、ロード後も直近 10 手を戻せます。
+- **4 段階の UI カスタム**：6 つの標準プリセットから始められ、一部パネル差し替え、`kitan layout` での HTML 抽出、React/WebGL/GSAP 連携まで対応。
+- **多言語 CSV＆部分パッチ MOD**：プレイ中の言語切替＋共通セーブ、`.zip` MOD の `[修補]` 差し込み両立に対応。
+- **ワンコマンド書き出し**：`kitan build --itch` で単体 HTML と itch.io 投稿用 `.zip` を同時生成。
+
+## アーキテクチャ構成
+
+```mermaid
+flowchart LR
+  subgraph Author["1. オーサリング"]
+    A1["story/*.kitan / .md"]
+    A2["game.js & data/*.csv|yaml|json"]
+    A3["layouts/*.html & style.css"]
+    A4["lang/*.csv & assets/"]
+  end
+
+  subgraph Build["2. CLI ビルド＆検証"]
+    B1["kitan check (静的検査 + 60回探索)"]
+    B2["AOT コンパイル -> JS モジュール"]
+    B3["kitan build / --itch (.zip)"]
+  end
+
+  subgraph Runtime["3. ブラウザランタイム"]
+    C1["Proxy 差分ストア (Undo / ロールバック)"]
+    C2["マルチキャラ舞台・@click ホットスポット"]
+    C3["常駐サイドバー＆React マウント"]
+    C4["IndexedDB セーブ＆.zip パッチ MOD"]
+  end
+
+  A1 & A2 --> B1 --> B2 --> B3
+  A3 & A4 --> B3
+  B3 --> C1 & C2 & C3 & C4
+```
+
+<details>
+<summary>📦 <strong>クイックスタート＆8つの同梱サンプル（macOS / Linux / Windows）</strong></summary>
 
 Node.js 20 以上が必要です。
 
@@ -39,70 +129,41 @@ npm install --prefix examples/dive
 npm run demo
 ```
 
-<http://localhost:4173> を開くとサンプルゲーム『Dive（下潜）』が起動します。同じスクリプトのまま上部バーから 4 種類の全く異なる画面構成を切り替えられ、共有された [React コンポーネント](../plugins.md#react) が連動します。
+| サンプル | 特徴 | 起動コマンド |
+|---|---|---|
+| `examples/harbor-inn` | 港宿：マルチキャラ舞台・`@click`・NPC・着せ替え | `node tools/cli.js dev examples/harbor-inn` |
+| `examples/dive` | 4種類の画面切替＋共有 [React コンポーネント](../plugins.md#react) | `npm run demo` |
+| `examples/hold-the-line` | 台風停電サスペンス＋WebGL パーティクル音響 | `npm install --prefix examples/hold-the-line && node tools/cli.js dev examples/hold-the-line` |
+| `examples/phone-chat` | スマホ風リアルタイムチャットUI | `node tools/cli.js dev examples/phone-chat` |
+| `examples/market` | CSV/YAML 駆動の商店＆ランダムイベント | `node tools/cli.js dev examples/market` |
+| `examples/duel` | タイトル・戦闘のレイアウト切替＋2周目分岐 | `node tools/cli.js dev examples/duel` |
+| `examples/letter` | `game.js` ゼロ行の3言語ノベル＋`.zip` MOD 例 | `node tools/cli.js dev examples/letter` |
+| `examples/libs` | 外部ライブラリ連携（PixiJS / Chart.js / anime.js / jQuery） | `npm install --prefix examples/libs && node tools/cli.js dev examples/libs` |
 
-| サンプル | 見どころ |
-|---|---|
-| `examples/hold-the-line` | 台風停電の夜、3本の電話線と残りわずかな電池。WebGL パーティクルで音の手がかりを描画 |
-| `examples/harbor-inn` | 港宿。背景アニメ、スケジュール巡回 NPC、着せ替え立ち絵、ステージ＆ホットスポット |
-| `examples/phone-chat` | スマホチャット UI。画面全体をスマートフォン風チャットへ置き換え |
-| `examples/market` | 港の商店街。スプレッドシート駆動の商品価格・イベント |
-| `examples/duel` | タイトル画面と戦闘レイアウトの途中切替、2 周目限定ルート |
-| `examples/letter` | 純粋なノベル作品（`game.js` ゼロ行）。中／英／日の 3 言語と `examples/mods` の MOD 例付き |
+</details>
 
-```bash
-node tools/cli.js dev examples/duel
-```
-
-自分のプロジェクトを作る：
-
-```bash
-node tools/cli.js new ../my-game
-node tools/cli.js dev ../my-game
-```
+<details>
+<summary>🛠️ <strong>主な CLI コマンドとプロジェクト構成</strong></summary>
 
 | コマンド | 用途 |
 |---|---|
-| `kitan dev` | 開発サーバー。`` ` `` キーでデバッグパネル、`/map` でパッセージ相関図を表示（`--start 段落名` 対応） |
-| `kitan import old.html new-game` | [SugarCube ゲームを Kitan プロジェクトへ変換](../sugarcube.md#把現有的遊戲搬過來) |
-| `kitan check` | リンク切れ・変数誤記・素材不足・データ誤りを静的検証し、さらに 60 回のランダム自動探索を実行。[検証項目](../game.md#kitan-check-會抓什麼) |
-| `kitan layout 側欄` | プリセットレイアウトを `layouts/` へコピーして自由に編集 |
-| `kitan lang ja` | 翻訳対象の文を `lang/ja.csv` へ書き出し・更新 |
-| `kitan build` | `dist/` へビルド（12 MB 以下は単体 HTML）。`--itch` で itch.io 投稿用 `.zip` を出力 |
-| `kitan mod` | `kitan mod check <mod> [game]` で MOD 検証・パッチ試運転、`kitan mod pack <dir>` で `.zip` 化 |
+| `kitan dev` | 開発サーバー（`` ` `` でデバッグ、`/map` で相関図） |
+| `kitan import old.html new-game` | [SugarCube ゲームを Kitan へ自動変換](../sugarcube.md#把現有的遊戲搬過來) |
+| `kitan check` | 静的チェック＋60回自動プレイ検証。[検証項目](../game.md#kitan-check-會抓什麼) |
+| `kitan layout 側欄` | プリセット HTML を `layouts/` へ抽出 |
+| `kitan lang ja` | 翻訳対訳表 `lang/ja.csv` を生成／更新 |
+| `kitan build` | `dist/` へビルド（`--itch` で itch.io 用 `.zip` 出力） |
+| `kitan mod` | `kitan mod check` / `kitan mod pack` |
 
-## プロジェクト構成
+</details>
 
-```
-my-game/
-  story/*.kitan    スクリプト（.md も可）。このフォルダのみ必須
-  data/            商品・敵などのテーブル（csv / yaml / json）
-  game.js          ステータス、立ち絵、NPC、背景、プレイヤー設定
-  layouts/*.html   独自ページレイアウト（省略時は標準プリセットを使用）
-  assets/          画像・動画・音声
-  lang/*.csv       kitan lang で生成する翻訳対照表
-  vendor/          既存の .js / .css ライブラリ
-  style.css        独自スタイルシート（エンジン標準より優先）
-  shell.html       外枠 HTML とロード画面
-  kitan.json       タイトル、ID、既定言語、アイコン
-```
+## 技術スタック
 
-```
-:: Kitchen
-@scene kitchen
-{if $temp < 35}指先がまだ震えている。{/if}
-
-@group Actions
-+ 温かいスープを飲む
-  @cost 5m
-  @need $gold >= 10 :: お金が足りない
-  @set $temp += 0.7
-  @look 微笑
-  喉から胃の奥まで一気に温まった。
-
-@group Move
-+ ロビーへ戻る -> Lobby
-```
+<p>
+  <a href="https://skillicons.dev">
+    <img src="https://skillicons.dev/icons?i=js,ts,html,css,nodejs,react,vscode,githubactions&perline=8" alt="Tech Stack">
+  </a>
+</p>
 
 ## ドキュメント
 
@@ -121,11 +182,17 @@ my-game/
 ## テスト
 
 ```bash
-npm test
-npm run test:browser
-npm run parity
+npm test              # 511 件の自動テスト＆負荷テスト
+npm run parity        # SugarCube 2 互換スコア出力
+npm run test:browser  # Chromium ブラウザ自動検証
 ```
+
+## コントリビューター
+
+<a href="https://github.com/jaymoda88/Kitan/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=jaymoda88/Kitan" alt="Contributors">
+</a>
 
 ## ライセンス
 
-Kitan は [MIT ライセンス](../../LICENSE)です。`examples/dive/ui/react-bits` と `showcase/kit` にある React Bits のコンポーネントは David Haz の作品で、独自の [MIT + Commons Clause ライセンス](../../showcase/kit/LICENSE.md)に従います。ゲームやサイトで使うことはできますが、コンポーネント自体の販売や再配布はできません。
+エンジン本体は [MIT License](../../LICENSE) で公開されています。`examples/dive/ui/react-bits` および `showcase/kit` に含まれる React Bits コンポーネントは David Haz 氏によるものであり、元の [MIT + Commons Clause ライセンス](../../showcase/kit/LICENSE.md) が適用されます（ゲームやサイトへの組み込みは商用を含め可能ですが、コンポーネント単体の再販・再配布は禁止されています）。
