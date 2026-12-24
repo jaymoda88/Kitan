@@ -14,7 +14,7 @@ function crc32(bytes) {
 }
 
 /**
- * 打包成標準 .zip，供 mise build --itch 與 mise mod pack 使用。
+ * 打包成標準 .zip，供 kitan build --itch 與 kitan mod pack 使用。
  * entries: [{ path: string, bytes: Uint8Array | Buffer | string }]
  */
 export function zip(entries) {

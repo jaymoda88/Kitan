@@ -1,15 +1,15 @@
 /** React 元件接進面板、內文、視窗、設定、選項群組。用 react/ 這個小遊戲跑。 */
 {
   const { wait, $, $$, same, yes, go, fresh } = globalThis.checkTools;
-  const check = (name, run) => globalThis.addCheck(name, run, { game: 'mise-react-checks' });
-  const S = () => Mise.engine.S;
+  const check = (name, run) => globalThis.addCheck(name, run, { game: 'kitan-react-checks' });
+  const S = () => Kitan.engine.S;
   const inText = (selector) => $(`.m-log ${selector}`);
   const gear = () => $('[data-panel="choices"] .清單');
 
   check('React 掛上當下就畫好；@mount 的設定和固定的 props 都收得到', async () => {
     await fresh();
-    Mise.engine.go('頭');
-    Mise.engine.store.flush();
+    Kitan.engine.go('頭');
+    Kitan.engine.store.flush();
     const last = $$('.m-log .計數').at(-1);
     same([last.querySelector('b').textContent, last.dataset.extra, last.querySelector('output').textContent], ['內文', '固定值', '0']);
     same(inText('.大寫').textContent, 'ABC', '文字特效：');
@@ -36,18 +36,18 @@
     board.querySelector('.加').click();
     await wait();
     same([S().次, board.querySelector('output').textContent], [1, '1']);
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same([S().次, board.querySelector('output').textContent, board.querySelector('.自己').textContent], [0, '0', String(own + 1)]);
   });
 
   check('React 離開、讀檔、回上一步都會收乾淨，不會越積越多', async () => {
     await fresh();
-    await Mise.saves.write('slot-1');
+    await Kitan.saves.write('slot-1');
     for (let i = 0; i < 5; i++) {
       await go('尾');
       await go('頭');
-      await Mise.saves.read('slot-1');
+      await Kitan.saves.read('slot-1');
       await wait();
     }
     await wait(700);
@@ -71,17 +71,17 @@
 
   check('controls：設定的控制項可以整個換掉，沒換的照原本', async () => {
     await fresh();
-    Mise.settings.reset();
-    Mise.engine.open('settings');
+    Kitan.settings.reset();
+    Kitan.engine.open('settings');
     await wait();
     const row = (id) => $(`dialog[open] .m-field[data-setting="${id}"]`);
     const lamp = row('燈').querySelector('[role=switch]');
     same([lamp.getAttribute('aria-checked'), row('等級').textContent], ['false', '等級＝5／5']);
     lamp.click();
     await wait();
-    same([Mise.settings.get('燈'), lamp.getAttribute('aria-checked')], ['亮', 'true']);
-    Mise.settings.set('等級', 2);
-    Mise.settings.set('燈', '暗');
+    same([Kitan.settings.get('燈'), lamp.getAttribute('aria-checked')], ['亮', 'true']);
+    Kitan.settings.set('等級', 2);
+    Kitan.settings.set('燈', '暗');
     await wait();
     same([row('等級').textContent, lamp.getAttribute('aria-checked')], ['等級＝2／5', 'false']);
     yes($('dialog[open] select'), '難度還是原本的下拉選單');
@@ -92,7 +92,7 @@
 
   check('遊戲裡關掉動態效果，套件問瀏覽器時也得到同樣的答案', async () => {
     await fresh();
-    Mise.settings.set('motion', 'full');
+    Kitan.settings.set('motion', 'full');
     await wait();
     same([inText('.靜').textContent, matchMedia('(prefers-reduced-motion: no-preference)').matches], ['false', true]);
     let heard = 0;
@@ -100,13 +100,13 @@
     const listen = () => heard++;
     query.addListener(listen);
     query.onchange = listen;
-    Mise.settings.set('motion', 'off');
+    Kitan.settings.set('motion', 'off');
     await wait();
     same([inText('.靜').textContent, query.matches, heard], ['true', true, 2]);
     query.removeListener(listen);
     query.onchange = null;
     same(matchMedia('(min-width: 1px)').matches, true, '別的問題照舊：');
-    Mise.settings.reset();
+    Kitan.settings.reset();
     await wait();
   });
 
@@ -124,7 +124,7 @@
     document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
     await wait();
     same(S().包.length, 1, '數字鍵：');
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same([S().包.length, gear().querySelector('button').textContent], [2, '放下燈'], '回上一步：');
   });
@@ -149,7 +149,7 @@
     $('dialog[open] .清單 button').click();
     await wait();
     same(S().次, 7);
-    Mise.engine.close?.(true);
+    Kitan.engine.close?.(true);
     await wait();
   });
 }

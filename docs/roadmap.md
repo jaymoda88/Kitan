@@ -1,5 +1,7 @@
 # 路線圖：從 0.0.2 到 0.1.0
 
+> 這個引擎原本叫 Mise，2026-12-25 改名 Kitan（綺譚）。`research/` 裡是當時的研究紀錄，保留舊名。
+
 2026-12-23。依據是 [`research/`](research/) 裡的四份文檔：
 
 - [A：差距與自由度](research/A-差距與自由度.md)
@@ -13,7 +15,7 @@
 
 B 把 SugarCube 拆成 665 項逐一比對。比例不算「不需要」的 14 項。
 
-| | SugarCube | Mise 0.0.2 | Mise 0.0.3 | Mise 0.0.4 | Mise 0.0.5 | Mise 0.0.6 | Mise 0.0.7 | Mise 0.0.8 | Mise 0.0.9 | Mise 0.0.10 | Mise 0.1.0 |
+| | SugarCube | Kitan 0.0.2 | Kitan 0.0.3 | Kitan 0.0.4 | Kitan 0.0.5 | Kitan 0.0.6 | Kitan 0.0.7 | Kitan 0.0.8 | Kitan 0.0.9 | Kitan 0.0.10 | Kitan 0.1.0 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 完整做到 | 665 項 | 118 項（18%） | 207 項（32%） | 287 項（44%） | 346 項（53%） | 370 項（57%） | 455 項（70%） | 451 項（69%） | 451 項（69%） | 451 項（69%） | 451 項（69%） |
 | 至少做到一部分 | | 281 項（43%） | 309 項（47%） | 373 項（57%） | 426 項（65%） | 456 項（70%） | 552 項（85%） | 552 項（85%） | 552 項（85%） | 552 項（85%） | 552 項（85%） |
@@ -99,7 +101,7 @@ A 統計了六款大型 SugarCube 遊戲。五款有 28% 到 51% 的 macro 呼�
 
 - **要改的**：文字紀錄只存短路徑，畫到畫面時才查素材表。`src` `poster` `srcset` 都算。
 - **檔案**：`src/core/lang.js` `src/view/prose.js` `src/index.js` `tools/check.js`
-- **驗收**：單一檔和分開放兩種打包都看得到。存檔裡沒有 base64 圖片。檔名打錯時，`mise check` 指出行號。
+- **驗收**：單一檔和分開放兩種打包都看得到。存檔裡沒有 base64 圖片。檔名打錯時，`kitan check` 指出行號。
 
 ### 3. 修掉跑錯順序的地方
 
@@ -109,8 +111,8 @@ A 統計了六款大型 SugarCube 遊戲。五款有 28% 到 51% 的 macro 呼�
 |---|---|
 | 在 `enter` 裡改道，原本的段落仍會整段跑完，錢照拿 | 改道後原段落一個字都不跑，也不算來過。「血量歸零就去結局」寫在 `enter` 就對了 |
 | 同一段 `@include` 兩次，兩個按鈕都變成「買酒」 | 每次引入各記各的 `_變數` |
-| 面板指到不存在的區，遊戲開不起來，`mise check` 卻說沒錯 | 檢查時就報錯，執行時給看得懂的訊息 |
-| `story/` 裡不是 `.mise` 的檔案被安靜跳過 | 每個指令都提醒 |
+| 面板指到不存在的區，遊戲開不起來，`kitan check` 卻說沒錯 | 檢查時就報錯，執行時給看得懂的訊息 |
+| `story/` 裡不是 `.kitan` 的檔案被安靜跳過 | 每個指令都提醒 |
 | `@else if` 報錯 | 接受 |
 
 - **檔案**：`src/core/engine.js` `src/core/lang.js` `src/view/app.js` `tools/project.js` `tools/check.js`
@@ -158,8 +160,8 @@ A 統計了六款大型 SugarCube 遊戲。五款有 28% 到 51% 的 macro 呼�
   - 目前的版面存在狀態裡，所以回上一步和讀檔會跟著回去。
 - **做法**：面板留在原地不動，只換外面的骨架（Shadow DOM 的 `<slot>`）。我在 Chromium 試過：換骨架時捲動位置、輸入焦點、iframe 都不變；用搬的則捲動歸零、焦點掉了、iframe 重載。C 建議的 `moveBefore()` 能避開這些，但 [Safari 還不支援](https://caniuse.com/mdn-api_element_movebefore)。
 - **代價**：骨架在 Shadow DOM 裡，`style.css` 要由引擎同時套進去，作者才不用管這件事。
-- **檔案**：`src/view/app.js` `src/view/dialogs.js` `src/view/prose.js` `src/style/mise.css` `src/core/builtins.js` `tools/project.js` `tools/check.js`
-- **驗收**：同一份劇本在三種版面間來回切，pixi.js 面板不重建，捲動位置不變。漏放 `choices` 時 `mise check` 會說。錯誤通知在任何版面都看得到。Chromium、Safari、Firefox 都要過。
+- **檔案**：`src/view/app.js` `src/view/dialogs.js` `src/view/prose.js` `src/style/kitan.css` `src/core/builtins.js` `tools/project.js` `tools/check.js`
+- **驗收**：同一份劇本在三種版面間來回切，pixi.js 面板不重建，捲動位置不變。漏放 `choices` 時 `kitan check` 會說。錯誤通知在任何版面都看得到。Chromium、Safari、Firefox 都要過。
 
 ### 6. 樣式和程式的掛勾
 
@@ -173,7 +175,7 @@ on: { render({ el, passage, cleanup }) { /* 加工剛出現的文字 */ } }
 ```
 
 - **要改的**：最外層放 `data-passage` `data-tags` `data-scene` `data-phase`。新事件 `render` 給剛畫好的元素。連結標出去過、站外、斷掉三種狀態。`@theme 名稱` 換一組顏色。離場動畫可以用 CSS 指定。
-- **檔案**：`src/view/app.js` `src/view/prose.js` `src/core/builtins.js` `src/style/mise.css`
+- **檔案**：`src/view/app.js` `src/view/prose.js` `src/core/builtins.js` `src/style/kitan.css`
 - **驗收**：只用 CSS 做到「夜晚段落變暗」。內建深色、淺色兩套。`render` 每段只來一次，讀檔後也會來。
 
 ### 7. 文件、型別檔、對標計分表
@@ -217,7 +219,7 @@ tags:   { icon: (o, [名]) => o.w(`<i class="icon-${名}"></i>`) },   // 句子�
 
 - **要改的**：自訂區塊用 `@名稱 … @/名稱` 收尾。編譯器看到 `@/box` 就知道配對，不必先執行外掛。內建的 `@if` `@for` 仍然用 `@end`。
 - **檔案**：`src/core/lang.js` `src/core/output.js` `src/core/engine.js` `tools/check.js`
-- **驗收**：不碰引擎，用外掛做出「分頁籤」和「提示框」。沒配對的 `@/box` 編譯時報錯，漏寫結尾 `mise check` 報錯。外掛沒裝時，說清楚是哪個指令沒人認得。
+- **驗收**：不碰引擎，用外掛做出「分頁籤」和「提示框」。沒配對的 `@/box` 編譯時報錯，漏寫結尾 `kitan check` 報錯。外掛沒裝時，說清楚是哪個指令沒人認得。
 
 ### 9. 劇本裡自己做元件
 
@@ -259,7 +261,7 @@ tags:   { icon: (o, [名]) => o.w(`<i class="icon-${名}"></i>`) },   // 句子�
 [[推開門->走廊][$門開 = true]]　[[官方網站->https://example.com]]
 ```
 
-- **要改的**：`{+ 名稱}` 是一個洞，同一段裡叫這個名字的選項會出現在洞裡。代價、鎖住原因、回上一步、`mise check` 全部照舊能用，SugarCube 的按鈕沒有這些。`[[ ]]` 能帶一小段程式，點下去才執行，也認得 `[[文字|段落]]`、`[[段落<-文字]]` 和外部網址。
+- **要改的**：`{+ 名稱}` 是一個洞，同一段裡叫這個名字的選項會出現在洞裡。代價、鎖住原因、回上一步、`kitan check` 全部照舊能用，SugarCube 的按鈕沒有這些。`[[ ]]` 能帶一小段程式，點下去才執行，也認得 `[[文字|段落]]`、`[[段落<-文字]]` 和外部網址。
 - **檔案**：`src/core/lang.js` `src/core/output.js` `src/view/prose.js` `tools/check.js`
 - **驗收**：表格每列一個按鈕，錢不夠的那列鎖住並說明原因。讀檔後還能按。只用鍵盤也按得到。
 
@@ -274,8 +276,8 @@ tags:   { icon: (o, [名]) => o.w(`<i class="icon-${名}"></i>`) },   // 句子�
 ```
 
 - **要改的**：前面幾種是常用寫法。任何 HTML 輸入框加上 `bind` 也能綁變數，樣式完全自己來。改值不算一步，時間不動，回上一步時跟著上一步一起退。
-- **檔案**：`src/core/lang.js` `src/view/inputs.js`（新） `src/view/prose.js` `src/core/engine.js` `src/style/mise.css`
-- **驗收**：SugarCube 七個輸入 macro 的官方範例都能改寫並運作。守 `min` `max` `options`。讀檔後值還在。打數字不會誤觸選項。`mise check` 亂走時會隨機填值。
+- **檔案**：`src/core/lang.js` `src/view/inputs.js`（新） `src/view/prose.js` `src/core/engine.js` `src/style/kitan.css`
+- **驗收**：SugarCube 七個輸入 macro 的官方範例都能改寫並運作。守 `min` `max` `options`。讀檔後值還在。打數字不會誤觸選項。`kitan check` 亂走時會隨機填值。
 
 ### 12. 不宣告就能用
 
@@ -288,12 +290,12 @@ tags:   { icon: (o, [名]) => o.w(`<i class="icon-${名}"></i>`) },   // 句子�
 
 - **要改的**
   - 寫過就算宣告。編譯時收集所有 `@set $名稱 =`，推得出型別才給初值，推不出來就報錯，不偷偷補 0。
-  - `mise check` 改抓「有人讀，但沒有任何地方寫過」，並提示最接近的名字。這才是真的錯字。
+  - `kitan check` 改抓「有人讀，但沒有任何地方寫過」，並提示最接近的名字。這才是真的錯字。
   - 新專案預設這樣，想要現在的嚴格行為寫 `strict: true`。現在的 `strict: false` 遊戲能跑、檢查卻不給過，一起修掉。
   - 接受 `to is isnot gt gte lt lte and or not def ndef` 等英文運算子。
   - 沒有 `game.js` 也能開。標 `[初始]` 的段落在開場前先跑，對應 `StoryInit`。
 - **檔案**：`src/core/lang.js` `src/core/store.js` `src/core/engine.js` `tools/check.js` `tools/project.js`
-- **驗收**：空資料夾只放一個 `.mise`，`mise dev` 就能玩、能存檔。把 `$線索` 打成 `$線所`，檢查指到那一行。字串和屬性名裡的 `is` `to` 不會被換掉。
+- **驗收**：空資料夾只放一個 `.kitan`，`kitan dev` 就能玩、能存檔。把 `$線索` 打成 `$線所`，檢查指到那一行。字串和屬性名裡的 `is` `to` 不會被換掉。
 
 ### 13. 排版短寫法，看懂舊寫法
 
@@ -308,9 +310,9 @@ tags:   { icon: (o, [名]) => o.w(`<i class="icon-${名}"></i>`) },   // 句子�
 ```
 
 - **現況**：`[img[a.png]]` 會變成一個叫「img[a.png」的角色在說話，`/* */` 會變斜體，`<<set>>` 直接印給玩家看，檢查都不說。
-- **要改的**：支援上面的寫法。`<<…>>` `''粗''` `[img[ ]]` `! 標題`、裸寫的 `$名字`，由 `mise check` 指出行號並告訴作者 Mise 的寫法。裸寫的 `$名字` 不自動印，因為中文沒有空白，`$金錢不夠` 分不出名字到哪裡。
+- **要改的**：支援上面的寫法。`<<…>>` `''粗''` `[img[ ]]` `! 標題`、裸寫的 `$名字`，由 `kitan check` 指出行號並告訴作者 Kitan 的寫法。裸寫的 `$名字` 不自動印，因為中文沒有空白，`$金錢不夠` 分不出名字到哪裡。
 - **注意**：行首 `*` 已經是「只能選一次」的選項，清單一律用 `-`。
-- **檔案**：`src/core/lang.js` `src/style/mise.css` `tools/check.js`
+- **檔案**：`src/core/lang.js` `src/style/kitan.css` `tools/check.js`
 - **驗收**：SugarCube 官方文件「Markup」每一節都有對應測試。貼一段 SugarCube 劇本，每一行舊寫法都有提示。兩個現有範例的畫面文字一個字不變。
 
 ### 14. 流程控制和常用函式
@@ -349,9 +351,9 @@ tags:   { icon: (o, [名]) => o.w(`<i class="icon-${名}"></i>`) },   // 句子�
 ```
 
 - **現況**：`@after 2s` 只是文字晚出現，裡面的 `@set` 和跳轉會立刻執行。
-- **要改的**：`@timer` `@every` `@stop` 是真的計時，每次觸發算一步。`@replace` `@append` `@remove` 改的是文字紀錄，所以重新整理後還在。`@after` 裡寫 `@set` 或跳轉時，`mise check` 會提醒改用 `@timer`。
+- **要改的**：`@timer` `@every` `@stop` 是真的計時，每次觸發算一步。`@replace` `@append` `@remove` 改的是文字紀錄，所以重新整理後還在。`@after` 裡寫 `@set` 或跳轉時，`kitan check` 會提醒改用 `@timer`。
 - **檔案**：`src/core/lang.js` `src/core/engine.js` `src/core/output.js` `src/view/timers.js`（新） `src/view/text-fx.js`
-- **驗收**：三秒沒選就自動跳走，換段落自動取消。打字機按一下跳完，關閉動態時直接顯示全文。`mise check` 用假時鐘跑完所有計時。
+- **驗收**：三秒沒選就自動跳走，換段落自動取消。打字機按一下跳完，關閉動態時直接顯示全文。`kitan check` 用假時鐘跑完所有計時。
 
 ---
 
@@ -359,7 +361,7 @@ tags:   { icon: (o, [名]) => o.w(`<i class="icon-${名}"></i>`) },   // 句子�
 
 四項都做完了。跟下面規劃不一樣的地方：
 
-- `mise new` 建出來的遊戲不再有 `game.js`。標題、選單、背包側欄全部是劇本。
+- `kitan new` 建出來的遊戲不再有 `game.js`。標題、選單、背包側欄全部是劇本。
 - 用劇本做的視窗會進存檔，讀檔後還開著。SugarCube 的不會。
 - 內建的存檔、設定視窗拆成零件（`{#saves}`、`{#setting 名稱}`），可以自己拼。
 - 沒有立繪時，右邊那一欄自動讓給文字。
@@ -370,7 +372,7 @@ tags:   { icon: (o, [名]) => o.w(`<i class="icon-${名}"></i>`) },   // 句子�
 
 ### 16. 用劇本寫側欄、頁首、頁尾
 
-A 統計的六款遊戲全部用 `StoryCaption` 寫側欄。Mise 現在只能用 JavaScript 寫面板。
+A 統計的六款遊戲全部用 `StoryCaption` 寫側欄。Kitan 現在只能用 JavaScript 寫面板。
 
 ```
 :: 背包 [面板:左]
@@ -415,7 +417,7 @@ dialogs: { settings: 我的設定視窗 },
 - **現況**：`strings` 設定收了但沒有任何地方讀，英文遊戲的按鈕仍是中文。C 粗略數到約 124 處寫死的中文字串。
 
 ```js
-strings: { 存檔: '寫日記', 回上一步: '反悔' },   // mise.json 的 "lang": "en" 換整套
+strings: { 存檔: '寫日記', 回上一步: '反悔' },   // kitan.json 的 "lang": "en" 換整套
 ```
 
 - **要改的**：寫死的字全部搬進 `src/strings/`，先附繁中、簡中、英文。日期格式跟著語言走。
@@ -426,9 +428,9 @@ strings: { 存檔: '寫日記', 回上一步: '反悔' },   // mise.json 的 "la
 
 - **要改的**
   - 開發面板能搜尋和釘選變數，能往前一步、跳到任一步。
-  - 從指定段落開始測試：`mise dev --start 廚房`。
+  - 從指定段落開始測試：`kitan dev --start 廚房`。
   - 錯誤標在出錯的那一行文字上，點了看劇本原文。
-  - `mise dev` 的 `/map` 頁面畫出段落地圖，標出死路和斷掉的連結。
+  - `kitan dev` 的 `/map` 頁面畫出段落地圖，標出死路和斷掉的連結。
 - **檔案**：`src/view/dev.js` `src/core/store.js` `tools/dev.js` `tools/check.js`
 - **驗收**：回上一步後再往前，狀態完全相同。地圖點一下就跳到那一段。
 
@@ -440,11 +442,11 @@ strings: { 存檔: '寫日記', 回上一步: '反悔' },   // mise.json 的 "la
 
 ```
 data/商品.csv　data/對話.yaml　data/設定.json   →  劇本裡 data.商品[0].名
-story/ 收 .mise 和 .md
+story/ 收 .kitan 和 .md
 shell.html                                      →  自己的分享縮圖、圖示、載入畫面
 ```
 
-- **要改的**：`data/` 在打包時轉好，執行期維持零相依。`import` 支援 `.html` `.md` `.csv` `.yaml` `.vtt` `.mp3` `.mp4` `.glsl` `.wasm`。`.scss` `.vue` 用 `mise.json` 掛 esbuild 外掛。`preload` 列出要先載好的素材，有載入畫面。
+- **要改的**：`data/` 在打包時轉好，執行期維持零相依。`import` 支援 `.html` `.md` `.csv` `.yaml` `.vtt` `.mp3` `.mp4` `.glsl` `.wasm`。`.scss` `.vue` 用 `kitan.json` 掛 esbuild 外掛。`preload` 列出要先載好的素材，有載入畫面。
 - **檔案**：`tools/project.js` `tools/dev.js` `tools/check.js` `src/index.js`
 - **驗收**：每種副檔名一個測試檔。改 CSV 後開發版自動更新。格式錯時指到檔名和行號。素材載不到時，載入畫面不會卡死。
 - **做法**：YAML 自己寫一個小的解析器，只收清單、對照表、引號、多行文字，遇到不支援的寫法就報錯，不裝套件。CSV 不是 UTF-8 時改用 Big5 或 GBK 讀，Excel 存的檔才不會變亂碼。劇本用 `data.商品` 讀，名稱打錯會報錯。
@@ -474,15 +476,15 @@ saves: {
 - **現況**：商品說明、隨機事件寫在 `data/` 或 `game.js` 裡時，裡面的 `**粗體**`、`[[連結]]`、`{$名字}` 只會原樣印出來。SugarCube 的 `<<print>>` 和 `$.wiki` 可以。
 
 ```
-{mise: data.事件[_i].內文}
+{kitan: data.事件[_i].內文}
 ```
 
 - **要改的**：內文、面板、視窗、自己寫的指令都能用。裡面的選項和輸入框照常能按，存讀檔後還在。
 - **安全**：這等於執行文字裡的程式。別人給的存檔裡夾帶的文字不能這樣跑，所以匯入的存檔只認得遊戲自己附的資料。
-- **驗收**：同一段文字寫在 `.mise` 和 `data/`，印出來一模一樣。惡意存檔裡的程式不會執行。
+- **驗收**：同一段文字寫在 `.kitan` 和 `data/`，印出來一模一樣。惡意存檔裡的程式不會執行。
 - **做法**
   - 文字編成一個沒有名字的段落，名稱是 `@文:` 加上原文，其他地方照 `@include` 走，選項、計時、存讀檔就不用另外處理。選項的代號用原文的雜湊。
-  - `{mise: …}` 自己站一行時當整塊印，放在句子裡時拿掉外層的 `<p>`。自己寫的指令用 `o.mise(文字)`。
+  - `{kitan: …}` 自己站一行時當整塊印，放在句子裡時拿掉外層的 `<p>`。自己寫的指令用 `o.kitan(文字)`。
   - 匯入別人的存檔後，狀態記下 `_foreign`。之後從存檔裡的名稱找回來的文字，只有遊戲附的資料，或這次開啟後由劇本印過的，才會編譯，其他一律當普通字印。`data-live` 裡的名稱也走同一道檢查。
 
 ---
@@ -513,14 +515,14 @@ audio: {
 
 使用者 2026-12-24 補的方向：引擎提供幾個 UI preset，但畫面 50% 到 75% 仍然能自己訂。排在 23、24 前面。
 
-- **做了什麼**：簡潔（預設）、三欄、側欄、視覺小說、手機、書頁六個 preset，都切成同樣的六塊，每一塊可以單獨換掉或關掉。`mise layout` 把整個 preset 複製成作者的檔案。
+- **做了什麼**：簡潔（預設）、三欄、側欄、視覺小說、手機、書頁六個 preset，都切成同樣的六塊，每一塊可以單獨換掉或關掉。`kitan layout` 把整個 preset 複製成作者的檔案。
 - **檔案**：`src/core/presets.js` `src/style/presets.css` `src/core/layout.js` `src/view/layout.js` `tools/eject.js` `test/browser/presets/`
 - **第一版示範被退回**：只搬區塊、共用同一張皮，看不出作者能改什麼。所以加了字級和形狀變數、預設字型、選項模板、`leave`／`layout:leave` 的 `wait()`、直排捲動，並用 `examples/dive` 把同一份劇本做成好幾套。
 - **第二版預設也被退回**：薄荷綠大字那套「太有風格」，預設應該簡潔實用。預設改成 `簡潔`，參考 Linear 和 Resend 的黑白灰、細框線、小圓角；原本那套搬進 `examples/dive` 當自訂的例子。
 
 ### React（計畫外加的，完成）
 
-- `mise-engine/react`：`react()` 把元件變成 `mount`，`useGame()` 讀狀態。React 由遊戲自己裝，引擎預設不帶。
+- `kitan/react`：`react()` 把元件變成 `mount`，`useGame()` 讀狀態。React 由遊戲自己裝，引擎預設不帶。
 - 為了讓元件換得掉更多地方，加了 `controls`（設定的控制項）、`groups.名稱.mount`（整組選項）、`groups.名稱.quiet`。沒有 React 也能用。
 - 遊戲裡的「動態效果」會回答 `prefers-reduced-motion`，套件跟著安靜。
 - `examples/dive` 接了十個 React Bits 的元件。授權（MIT + Commons Clause）准許放進遊戲，不准散佈元件本身，所以不放進引擎和範本。
@@ -528,10 +530,10 @@ audio: {
 
 ### 23. 模組能只改一小段（完成）
 
-- **現況**：A 看了收藏裡的 31 個模組，24 個是「找到這段文字，換成那段」。Mise 只能整段蓋掉，兩個模組改同一段時，先裝的會失效而且不說。
+- **現況**：A 看了收藏裡的 31 個模組，24 個是「找到這段文字，換成那段」。Kitan 只能整段蓋掉，兩個模組改同一段時，先裝的會失效而且不說。
 
 ```js
-Mise.mod({
+Kitan.mod({
   name: '廚房加菜', after: ['介面美化'],
   patch: { 廚房: [{ before: '+ 回大廳', insert: '+ 偷吃一口\n  真香。' }] },
 });
@@ -546,7 +548,7 @@ Mise.mod({
 
 使用者 2026-12-24 補的要求，跟 23 一起做，因為兩件事都要在玩家的瀏覽器裡重新編譯劇本。
 
-- **做了什麼**：`mise lang` 整理出要翻的字，一種語言一張表。玩家在設定裡換，眼前這一頁用新語言重講一次，進度不變。介面多附日文、韓文。
+- **做了什麼**：`kitan lang` 整理出要翻的字，一種語言一張表。玩家在設定裡換，眼前這一頁用新語言重講一次，進度不變。介面多附日文、韓文。
 - **為什麼用對照表，不是每種語言各寫一份劇本**：劇情改了只改一個地方；選項和狀態的代號都是原文，存檔不分語言；翻到一半也能玩。
 - **檔案**：`src/core/words.js` `src/core/mix.js` `src/core/retell.js` `tools/words.js` `test/mods.test.js` `test/browser/lang/`
 - **還沒做**：從右寫到左的語言。
@@ -554,11 +556,11 @@ Mise.mod({
 ### 24. 匯入 SugarCube 遊戲（完成）
 
 ```
-$ mise import 舊遊戲.html 新遊戲/
+$ kitan import 舊遊戲.html 新遊戲/
 轉好 5,102 段，185 段要自己看。清單在 import-report.txt
 ```
 
-- **要改的**：讀 Twine 匯出的 HTML 和 `.twee`，轉成一般的 Mise 專案。A 的統計裡，前 20 名內建 macro 佔內建呼叫的 99.1%，先轉這些。轉不了的保留原文、標上行號，不假裝轉好了。`--report` 只印統計不轉檔。
+- **要改的**：讀 Twine 匯出的 HTML 和 `.twee`，轉成一般的 Kitan 專案。A 的統計裡，前 20 名內建 macro 佔內建呼叫的 99.1%，先轉這些。轉不了的保留原文、標上行號，不假裝轉好了。`--report` 只印統計不轉檔。
 - **限制**：作者自己寫的 JavaScript 不能自動轉。六款遊戲的 JS 從 206 KB 到 5.9 MB，所以大型遊戲不可能一鍵搬完。
 - **檔案**：`tools/import.js`（新） `tools/cli.js`
 - **驗收**：拿 SugarCube 官方文件裡 101 段含 macro 的程式碼去轉，印出成功、要手改、失敗各幾段。這個數字就是劇本語法對標了多少。
@@ -578,15 +580,15 @@ $ mise import 舊遊戲.html 新遊戲/
 | 純文字小說，沒有 `game.js` | 不宣告就能用，一行程式都不寫 |
 | 同一份劇本換五種畫面（原本是英文遊戲加模組） | UI preset、只換幾塊 |
 
-- **檔案**：`examples/` `tools/template/`（`mise new` 可以選範本）
-- **驗收**：五個都通過 `mise check`。截圖並排時看不出是同一個引擎。**示範裡不准碰引擎內部**，一碰就代表引擎還不夠自由，要回頭補。
+- **檔案**：`examples/` `tools/template/`（`kitan new` 可以選範本）
+- **驗收**：五個都通過 `kitan check`。截圖並排時看不出是同一個引擎。**示範裡不准碰引擎內部**，一碰就代表引擎還不夠自由，要回頭補。
 
 ## 0.0.8：驗收後的修正
 
 照六條門檻[驗收](research/E-驗收-0.1.0門檻.md)之後，把找到的問題修掉。每修一個就補一條會抓到它的測試。
 
 - **會壞掉遊戲的**：壞模組拖垮整頁、`@for` 裡的一次性選項認錯東西、倒數和休眠、回上一步、`@cost` 扣成負的，一共 12 個。
-- **`mise check`**：開始看 `game.js` 的欄位、資料表裡的劇本、`style.css`、檔案和資料夾。不再自己崩潰。
+- **`kitan check`**：開始看 `game.js` 的欄位、資料表裡的劇本、`style.css`、檔案和資料夾。不再自己崩潰。
 - **換語言**：出錯、裝壞模組、接不回進度時，英文玩家不會再看到中文。
 - **轉換**：按鈕和打字機的 class、淡入淡出的起點、`<<waitforaudio>>`、`<<redo>>` 的重擲都帶過來。跟原本不一樣的都寫進報告。
 - **計分表**：macro 的「部分」也要附測試；逐項重看，該降的降。
@@ -604,7 +606,7 @@ $ mise import 舊遊戲.html 新遊戲/
 | 圖片快取 | 原圖永遠不丟，染色圖留 200 張，最多約 1.6 GB | 原圖 384 MB、染色圖 128 MB，超過就丟最久沒用的，畫面上的不丟 |
 | 讀檔之後 | 不能回上一步 | 每一格順便留最近 10 步，`saves.history` 可以改 |
 | 後來才加進 `<head>` 的樣式 | 進不了版面骨架 | 加、改、拿掉都會跟上 |
-| 兩萬段的劇本，`mise dev` 改一個檔 | 約 3.4 秒 | 約 0.15 秒，第一次啟動約 1.2 秒 |
+| 兩萬段的劇本，`kitan dev` 改一個檔 | 約 3.4 秒 | 約 0.15 秒，第一次啟動約 1.2 秒 |
 | 只改 CSS | 整頁重新整理 | 直接換上 |
 
 - **存檔歷史的界線**：文字紀錄十步只存一份，所以不佔空間。改版後狀態欄位對不上就不接歷史，免得退回去少了新欄位。別人給的存檔帶著歷史也不收。
@@ -617,16 +619,16 @@ $ mise import 舊遊戲.html 新遊戲/
 
 - **多角色同框**：`@show`／`@hide` 控制上台、站位、方向與進退場滑動，說話的角色自動變亮、其餘變暗，台詞 `[誰 表情]` 若命中 `looks` 會同步換臉；原本右欄的主角立繪（`actor`）與配角（`actors`）可同時共存。
 - **可以點的場景**：選項底下寫 `@click 名稱`（或加 `only`）即可把場景 `areas`（矩形或多邊形）或正在場上的 NPC 當成點擊熱區；條件、代價、鎖定說明、Undo 與熱區被對話框或窄螢幕裁切遮住時自動退回選項區都由引擎接管。
-- **示範與檢查**：`mise check` 會檢查舞台站位、表情、進場方向與熱區範圍；雨港旅店（`examples/harbor-inn`）補上顏姨與老陳半身立繪與四個場景的可點擊熱區。
-- **驗收**：`test/v010.test.js`、7 個範例的 `mise check`，以及瀏覽器檢查的第 31、32 項（桌面與 `390×780` 手機尺寸、跨 5 種 preset，僅 Chromium；WebKit／Firefox 尚未在此輪驗證）。
+- **示範與檢查**：`kitan check` 會檢查舞台站位、表情、進場方向與熱區範圍；雨港旅店（`examples/harbor-inn`）補上顏姨與老陳半身立繪與四個場景的可點擊熱區。
+- **驗收**：`test/v010.test.js`、7 個範例的 `kitan check`，以及瀏覽器檢查的第 31、32 項（桌面與 `390×780` 手機尺寸、跨 5 種 preset，僅 Chromium；WebKit／Firefox 尚未在此輪驗證）。
 
 ## 0.1.0：工具鏈、發布與多語 Showcase
 
 補齊從寫劇本、測試模組、發布到對外展示的開發者體驗，並正式達成 0.1.0 門檻：
 
-- **發布與模組工具鏈**：`mise build --itch` 直接產出 `index.html` 與 `<遊戲名>-itch.zip`；`package.json` 補上 `license` 與 `files` 白名單；`mod.json` 與 `Mise.mod` 支援 `gameVersion` 版本相容提醒，新增 `mise mod check` 與 `mise mod pack`。
+- **發布與模組工具鏈**：`kitan build --itch` 直接產出 `index.html` 與 `<遊戲名>-itch.zip`；`package.json` 補上 `license` 與 `files` 白名單；`mod.json` 與 `Kitan.mod` 支援 `gameVersion` 版本相容提醒，新增 `kitan mod check` 與 `kitan mod pack`。
 - **視覺小說控制與收集範例**：新增 `data-action="auto"`（自動播放）與 `data-action="skip"`（快轉已讀、按住 `Ctrl` 暫時快轉，遇分岐或未讀自動停下）；`docs/recipes.md` 新增「CG 畫廊與結局收集」範例。
-- **編輯器與線上展示**：新增 `editors/vscode/`（`.mise` 語法高亮、段落大綱、跳轉、補全與 `mise check` 診斷）以及五語系（繁中／English／簡中／日本語／한국어，支援 URL `?lang=`、瀏覽器自偵測與即時切換）離線單檔 UI/UX 展示與線上 Playground（`npm run showcase:build` → `showcase/dist/index.html`，自動部署至 GitHub Pages）。
+- **編輯器與線上展示**：新增 `editors/vscode/`（`.kitan` 語法高亮、段落大綱、跳轉、補全與 `kitan check` 診斷）以及五語系（繁中／English／簡中／日本語／한국어，支援 URL `?lang=`、瀏覽器自偵測與即時切換）離線單檔 UI/UX 展示與線上 Playground（`npm run showcase:build` → `showcase/dist/index.html`，自動部署至 GitHub Pages）。
 - **驗收**：`test/v0_1_0.test.js`、瀏覽器檢查第 33 項，以及 Chromium 桌面與手機寬度實測 `showcase/dist/index.html` 全五語系。
 
 ---
@@ -641,12 +643,12 @@ $ mise import 舊遊戲.html 新遊戲/
 | 區塊怎麼收尾 | A 用 `@@卡片 … @end`，B 用 `@end`，C、D 用 `@/卡片` | 用 `@/卡片`。漏寫時查得出是哪一個。這是以後最難改的決定 |
 | 英文運算子 `to` `gte` | A、B 接受，D 和 AGY 不學 | 接受。A 數到一款遊戲就用了 18 萬多次，擋掉它談不上寬容 |
 | YAML | A、B、D 要，C 不要 | 要。只在打包時用一個套件，執行期不受影響 |
-| 存檔放 `Map` `Date`、自訂類別 | B 要，A、D、AGY 反對 | 不做。SugarCube 為此要在讀檔時執行程式碼，這正是 Mise 要避開的 |
+| 存檔放 `Map` `Date`、自訂類別 | B 要，A、D、AGY 反對 | 不做。SugarCube 為此要在讀檔時執行程式碼，這正是 Kitan 要避開的 |
 
 ## 做完 28 項還是沒有的
 
 - 狀態裡放 `Map` `Set` `Date`、函式、自訂類別。
-- 現成的 SugarCube 遊戲原封不動就能跑。`mise import` 能轉劇本，遊戲自己的 JavaScript 要改寫。
+- 現成的 SugarCube 遊戲原封不動就能跑。`kitan import` 能轉劇本，遊戲自己的 JavaScript 要改寫。
 - Twine 那種用滑鼠拉線排段落的編輯器。19 的段落地圖只能看，不能編輯。
 - 不裝 Node 就能開始寫。
 - SugarCube 多年累積的社群、教學和現成 macro。
@@ -659,7 +661,7 @@ $ mise import 舊遊戲.html 新遊戲/
 2. **不寫 JavaScript**：寫得出商店迴圈、角色設定頁、三秒限時選擇、視窗吃藥並反悔、二周目才有的選項。
 3. **單一檔案**：圖片、SVG、兩層環境音、輸入框放同一段，打包後重新整理，全部都在。
 4. **換語言**：整個介面換成英文，沒有漏字。
-5. **擋錯**：放錯檔案、讀了沒人寫過的變數，`mise check` 都指到檔名和行號。
+5. **擋錯**：放錯檔案、讀了沒人寫過的變數，`kitan check` 都指到檔名和行號。
 6. **對標有數字**：SugarCube 56 個 macro，每個都有對應寫法和測試，或寫明不做的理由。計分表和 101 段範例的轉換結果一起附上。
 
 ## 還沒查證的

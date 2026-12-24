@@ -1,5 +1,5 @@
 /**
- * .mise 劇本編譯器：文字 → JS 原始碼。
+ * .kitan 劇本編譯器：文字 → JS 原始碼。
  * 打包時跑一次；遊戲執行時不解析、不 eval。只有玩家載入的模組才會在瀏覽器裡編譯。
  *
  * 每個段落編成兩個函式：
@@ -248,7 +248,7 @@ class Generator {
     return str(text);
   }
 
-  /** 記下「這一行連到哪一段」，給 mise check 對。@include 在內文和選單各走一遍，只記一次。 */
+  /** 記下「這一行連到哪一段」，給 kitan check 對。@include 在內文和選單各走一遍，只記一次。 */
   refer(target, line, kind = 'go') {
     if (target === '@return' || target === '@back' || target === '@close') return;
     const dialog = dialogOf(target);
@@ -302,10 +302,10 @@ class Generator {
       case 'include':
         this.asks = true;
         return `${at}o.include(${this.target(node.target, node.line, scope, 'include')},${this.includeKey(node)},${given(scope)});if(o.dest)return;`;
-      case 'mise':
+      case 'kitan':
         this.asks = this.leaves = true;
         this.prints.push({ code: node.code, line: node.line });
-        return `${at}o.mise(${this.expr(node.code, node.line, scope)},${this.includeKey(node)},${given(scope)});if(o.dest)return;`;
+        return `${at}o.kitan(${this.expr(node.code, node.line, scope)},${this.includeKey(node)},${given(scope)});if(o.dest)return;`;
       case 'after':
         return this.after(node, scope);
       case 'live': {
@@ -555,7 +555,7 @@ class Generator {
         return `m.include(${this.target(node.target, node.line, scope, 'include')},${this.includeKey(node)});`;
       case 'text':
         return this.menuActs(node, scope) + this.printed([node]);
-      case 'mise':
+      case 'kitan':
         return this.printed([node]);
       case 'break':
       case 'continue':
@@ -998,7 +998,7 @@ class Generator {
     return code.join('');
   }
 
-  /** 內文裡裸寫的 $名稱 會原樣印出來。先記著，由 mise check 判斷是不是忘了加大括號。 */
+  /** 內文裡裸寫的 $名稱 會原樣印出來。先記著，由 kitan check 判斷是不是忘了加大括號。 */
   forgot(text, i, line) {
     const name = /^\$([\p{ID_Start}_][\p{ID_Continue}]*)/u.exec(text.slice(i))?.[1];
     if (name) this.bare.push({ name, line: line + lineBreaks(text, i) });
@@ -1149,12 +1149,12 @@ class Generator {
       if (this.here) (this.here.spots ??= []).push(spot);
       return `o.tag(${str(match[1])},[${args}],{${named.map(([name, value]) => `${str(name)}:${value}`)}},${this.includeKey(spot)});if(o.dest)return;`;
     }
-    if ((match = /^mise:\s*(.+)$/s.exec(source))) {
+    if ((match = /^(?:kitan|mise):\s*(.+)$/s.exec(source))) {
       const spot = {};
       this.asks = this.leaves = true;
       this.prints.push({ code: match[1], line });
       if (this.here) (this.here.spots ??= []).push(spot);
-      return `o.mise(${this.expr(match[1], line, scope)},${this.includeKey(spot)},${given(scope)},true);if(o.dest)return;`;
+      return `o.kitan(${this.expr(match[1], line, scope)},${this.includeKey(spot)},${given(scope)},true);if(o.dest)return;`;
     }
     if ((match = FIELD.exec(source))) return this.field(match[1], match[2], match[3] ?? '', line, scope);
     if ((match = /^live:\s*(.+)$/s.exec(source))) {
@@ -1178,11 +1178,11 @@ const tempsIn = (code) => [...code.matchAll(/(?<![\p{ID_Continue}$.])_([\p{ID_St
 const given = (scope) => `{${scope.map((name) => `${str(name.slice(1))}:${name}`)}}`;
 
 /** 印出來才知道裡面有什麼：自訂指令、當成劇本印的文字。 */
-const isCustom = (node) => (node.type === 'call' && !PLAIN.has(node.name)) || node.type === 'mise';
-/** 這個節點用到它們的地方：@名稱 是它自己，文字裡可能有好幾個 {#名稱}、{mise: …}（印過內文之後才知道）。 */
+const isCustom = (node) => (node.type === 'call' && !PLAIN.has(node.name)) || node.type === 'kitan';
+/** 這個節點用到它們的地方：@名稱 是它自己，文字裡可能有好幾個 {#名稱}、{kitan: …}（印過內文之後才知道）。 */
 const spots = (node) => (isCustom(node) ? [node] : (node.type === 'text' && node.spots) || []);
 /** 自訂指令可能是元件，元件裡可能有選項；要跑起來才知道。 */
-const mayMenu = (node) => [...walk([node])].some(({ node: one }) => isCustom(one) || (one.type === 'text' && one.lines.some(({ text }) => /\{(?:#|mise:)/.test(text))));
+const mayMenu = (node) => [...walk([node])].some(({ node: one }) => isCustom(one) || (one.type === 'text' && one.lines.some(({ text }) => /\{(?:#|kitan:|mise:)/.test(text))));
 const callKeys = (node) => [...walk([node])].flatMap(({ node: one }) => spots(one)).filter(({ key }) => key).map(({ key }) => str(key));
 
 /** 有沒有對外面那一圈喊 @break、@continue。 */
@@ -1300,7 +1300,7 @@ function generate(passage, nodes, partial = false) {
 }
 
 /** 編譯整個檔案。回傳 { code, passages }；code 是一個 JS 陣列字面值。words 是翻譯，見 words.js。 */
-export function compile(source, file = 'story.mise', words = null) {
+export function compile(source, file = 'story.kitan', words = null) {
   return compileAll(split(source, file), words);
 }
 

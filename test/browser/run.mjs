@@ -6,7 +6,7 @@
  *   npm run test:browser -- --build   只打包。用 Safari、Firefox 打開那幾頁也會自己跑完
  *
  * 需要 playwright-core（npm install --no-save playwright-core）和它下載過的 Chromium，
- * 或用 MISE_BROWSER 指到任何一個 Chromium 系瀏覽器的執行檔。沒有的話就只打包。
+ * 或用 KITAN_BROWSER 指到任何一個 Chromium 系瀏覽器的執行檔。沒有的話就只打包。
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -34,7 +34,7 @@ export async function buildPage({ dev = false, game = 'game' } = {}) {
 }
 
 function findBrowser() {
-  if (process.env.MISE_BROWSER) return process.env.MISE_BROWSER;
+  if (process.env.KITAN_BROWSER) return process.env.KITAN_BROWSER;
   const cache = path.join(homedir(), 'Library/Caches/ms-playwright');
   if (!existsSync(cache)) return undefined;
   const shell = readdirSync(cache).filter((name) => name.startsWith('chromium_headless_shell-')).sort().at(-1);
@@ -91,15 +91,15 @@ if (!tool) {
           if (!globalThis.checkResults) return;
           clearInterval(timer);
           document.querySelector('#check-results').remove();
-          Mise.engine.go('開場音樂');
-          setTimeout(() => (globalThis.before = Mise.engine.audio.info('bgm')), 400);
+          Kitan.engine.go('開場音樂');
+          setTimeout(() => (globalThis.before = Kitan.engine.audio.info('bgm')), 400);
         }, 50);
       });
       await page.goto(`${pathToFileURL(one).href}#沒有這一項`);
       await page.waitForTimeout(1500);
       await page.mouse.click(5, 5);
       await page.waitForTimeout(500);
-      const [before, after] = await page.evaluate(() => [globalThis.before, Mise.engine.audio.info('bgm')]);
+      const [before, after] = await page.evaluate(() => [globalThis.before, Kitan.engine.audio.info('bgm')]);
       const ok = before.time === 0 && !before.playing && after.playing && after.time > 0;
       return [{ ok, name, why: ok ? '' : JSON.stringify({ before, after }) }];
     } finally {

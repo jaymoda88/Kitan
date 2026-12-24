@@ -11,6 +11,7 @@ import { unpack } from './core/zip.js';
 import { retell } from './core/retell.js';
 import { en } from './strings/en.js';
 import { hans } from './strings/zh-Hans.js';
+import { recall } from './core/oldname.js';
 import { mountApp } from './view/app.js';
 import { Images } from './view/images.js';
 import { loadingScreen, preload } from './view/preload.js';
@@ -25,7 +26,7 @@ export const defineGame = (definition) => definition;
 /** 玩家上次在設定裡選的語言。引擎還沒開，所以直接讀。 */
 function chosenLang(key, codes) {
   try {
-    const { language } = JSON.parse(localStorage.getItem(key)) ?? {};
+    const { language } = JSON.parse(recall(localStorage, key)) ?? {};
     return codes.includes(language) ? language : null;
   } catch {
     return null;
@@ -35,15 +36,15 @@ function chosenLang(key, codes) {
 /**
  * 開機。打包工具會自動呼叫；也可以自己在任何網頁裡呼叫。
  * source 是壓縮過的劇本原文，langs 是壓縮過的翻譯：{ en: … }。模組和換語言時才會打開。packs 是英文、簡中以外的介面文字：{ ja: … }。
- * start 是開發時用的：{ passage, run }，直接從那一段開始，run 是這次 mise dev 的代號。網址寫 ?start=廚房 也行。
+ * start 是開發時用的：{ passage, run }，直接從那一段開始，run 是這次 kitan dev 的代號。網址寫 ?start=廚房 也行。
  */
-export async function boot(definition, { target = document.getElementById('mise') ?? document.body, dev = false, story = [], assets = {}, layouts = {}, data = {}, lang, start = null, source = null, langs = {}, packs = {} } = {}) {
+export async function boot(definition, { target = document.getElementById('kitan') ?? document.getElementById('mise') ?? document.body, dev = false, story = [], assets = {}, layouts = {}, data = {}, lang, start = null, source = null, langs = {}, packs = {} } = {}) {
   packs = { en, 'zh-Hans': hans, ...packs };
   const id = definition.id ?? (typeof definition.title === 'string' ? definition.title : null) ?? 'game';
   const asked = dev ? new URLSearchParams(location.search).get('start') : null;
   if (asked) start = { passage: asked, run: 'url' };
   if (start) definition = { ...definition, start: start.passage };
-  const key = `mise:settings:${id}`;
+  const key = `kitan:settings:${id}`;
   const first = definition.lang ?? lang ?? (document.documentElement.lang || 'zh-Hant'); // 劇本原文的語言
 
   // 存檔庫只需要遊戲的名字，模組要從同一個庫裡讀，所以先開。
@@ -95,12 +96,12 @@ export async function boot(definition, { target = document.getElementById('mise'
   for (const { mod, error } of E.broken) mods.note(mod.id, t('模組「{名}」載入失敗，已跳過：{原因}', { 名: mod.name, 原因: tell(error, t) }), true);
   // 玩家在系統裡關掉了動態效果，就從關掉開始
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches && E.settings.rules.get('motion')?.off === 'off';
-  E.settings.attach({ get: () => localStorage.getItem(key), set: (text) => localStorage.setItem(key, text) }, calm ? { motion: 'off' } : {});
-  const recalled = `mise:memory:${id}`;
-  E.memory.attach({ get: () => localStorage.getItem(recalled), set: (text) => localStorage.setItem(recalled, text) });
+  E.settings.attach({ get: () => recall(localStorage, key), set: (text) => localStorage.setItem(key, text) }, calm ? { motion: 'off' } : {});
+  const recalled = `kitan:memory:${id}`;
+  E.memory.attach({ get: () => recall(localStorage, recalled), set: (text) => localStorage.setItem(recalled, text) });
   const saves = new Saves(E, { ...definition.saves, backend: await shelf.ready });
   const { resume: resumes } = definition.saves ?? {};
-  const session = `mise:session:${id}${start ? `:${start.passage}:${start.run}` : ''}`;
+  const session = `kitan:session:${id}${start ? `:${start.passage}:${start.run}` : ''}`;
 
   const restart = () => app.settle(() => E.start());
   const reload = () => {
@@ -169,9 +170,10 @@ export async function boot(definition, { target = document.getElementById('mise'
   addEventListener('pagehide', keep);
 
   // 給主控台、傳統 script 套件與測試用的入口。
-  globalThis.Mise = Object.assign(globalThis.Mise ?? {}, {
+  // Mise 是舊名字，以前寫的 vendor/ 和主控台指令還在用。
+  globalThis.Kitan = globalThis.Mise = Object.assign(globalThis.Kitan ?? {}, {
     engine: E, saves, settings: E.settings, mods,
-    /** 做模組的人要看原文：await Mise.source('廚房')；不給名稱就是全部。沒有附原文就是 null。 */
+    /** 做模組的人要看原文：await Kitan.source('廚房')；不給名稱就是全部。沒有附原文就是 null。 */
     source: async (name) => {
       if (!source) return null;
       const all = await unpack(source);

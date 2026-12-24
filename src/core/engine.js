@@ -105,7 +105,7 @@ export class Engine {
     this.assets = new Map();
     /** 版面名稱 → HTML，或 { preset, 上, 左… }。來自 layouts/ 或定義裡的 layouts。 */
     this.layouts = new Map();
-    /** 選單以外的操作（例如面板按鈕），給 mise check 的亂走測試用。 */
+    /** 選單以外的操作（例如面板按鈕），給 kitan check 的亂走測試用。 */
     this.probes = new Map();
     this.migrations = new Map();
     /** 聲音：@audio、@bgm、@playlist 都走這裡。 */
@@ -354,7 +354,7 @@ export class Engine {
   /** 回報一個不影響進度的錯誤。沒有人接就印在主控台。 */
   fault(error, where) {
     if (this.#hooks.get('error')?.length) this.emit('error', { error, where, soft: true });
-    else console.error(`[Mise] ${where}`, error);
+    else console.error(`[Kitan] ${where}`, error);
   }
 
   // ---- 開局 -------------------------------------------------------------
@@ -1295,7 +1295,7 @@ export class Engine {
     if (this.warnings.includes(message)) return;
     this.warnings.push(message);
     this.emit('warn', { message });
-    if (this.dev) console.warn(`[Mise] ${message}`);
+    if (this.dev) console.warn(`[Kitan] ${message}`);
   }
 }
 
@@ -1335,7 +1335,7 @@ class Menu {
     this.insert(this.E.passage(name), key);
   }
 
-  /** 列出一段的選項，加上程式直接用 o.mise() 印出來的文字裡的。 */
+  /** 列出一段的選項，加上程式直接用 o.kitan() 印出來的文字裡的。 */
   list(piece, scope) {
     const { E } = this;
     this.passage = piece;
@@ -1554,7 +1554,7 @@ function spokenHtml(html, look) {
 
 function storyOf(story, words) {
   if (!story) return [];
-  if (typeof story === 'string') return compileNow(story, '模組.mise', words);
+  if (typeof story === 'string') return compileNow(story, '模組.kitan', words);
   return story.flat();
 }
 

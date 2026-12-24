@@ -1,5 +1,5 @@
 import { animate, createScope, stagger } from 'animejs';
-import { make } from 'mise-engine';
+import { make } from 'kitan';
 
 /** anime.js：一排會跳的方塊。@mount 方塊 */
 export function blocks(el, { on, settings, cleanup }) {

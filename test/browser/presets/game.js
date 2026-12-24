@@ -1,4 +1,4 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 
 /**
  * UI preset 示範：劇本只有一份，畫面有十種。

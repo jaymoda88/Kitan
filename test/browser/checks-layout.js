@@ -10,8 +10,8 @@
 
   /** 直接改狀態換版面，不走一個回合，文字才不會多一段。 */
   const layout = async (name) => {
-    Mise.engine.act(() => {
-      Mise.engine.S._layout = name === 'default' ? null : name;
+    Kitan.engine.act(() => {
+      Kitan.engine.S._layout = name === 'default' ? null : name;
     });
     await wait(60);
     same($('.m-app').dataset.layout, name);
@@ -114,21 +114,21 @@
     same([read()[3], button('去二').disabled], ['二', true]);
     button('重來').click();
     await wait();
-    same(Mise.engine.S._passage, '二', '第一下只問：');
+    same(Kitan.engine.S._passage, '二', '第一下只問：');
     button('確定重新開始').click();
     await wait(60);
-    same([Mise.engine.S._passage, $('.m-app').dataset.layout], ['影音', 'default']);
+    same([Kitan.engine.S._passage, $('.m-app').dataset.layout], ['影音', 'default']);
   });
 
   check('5 回上一步、讀檔會跟著回到當時的版面', async () => {
     await fresh();
     await pickLayout('戰鬥');
     same($('.m-app').dataset.layout, '戰鬥');
-    const file = Mise.saves.export();
-    Mise.engine.back();
+    const file = Kitan.saves.export();
+    Kitan.engine.back();
     await wait();
     same($('.m-app').dataset.layout, 'default');
-    Mise.saves.import(file);
+    Kitan.saves.import(file);
     await wait();
     same($('.m-app').dataset.layout, '戰鬥');
     await fresh();
@@ -140,7 +140,7 @@
     await go('長文');
     for (const name of ['戰鬥', '直式', 'default']) {
       await layout(name);
-      Mise.engine.fault(new Error(`測試 ${name}`), '測試');
+      Kitan.engine.fault(new Error(`測試 ${name}`), '測試');
       await wait();
       const notice = $$('.m-notice').at(-1);
       yes(notice, `${name} 沒有通知`);
@@ -181,7 +181,7 @@
     same(colors(), ['#17191c', '#123456', 'light']);
     await pick('紙');
     same([$('.m-app').dataset.theme, style($('.m-app'), 'color-scheme')], ['紙', 'dark']);
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same(colors()[2], 'light');
     await fresh();
@@ -193,13 +193,13 @@
     seen.renders.length = 0;
     await go('長文');
     same(seen.renders, ['長文']);
-    Mise.engine.act(() => {
-      Mise.engine.S.數 += 1;
+    Kitan.engine.act(() => {
+      Kitan.engine.S.數 += 1;
     });
     await wait();
     same(seen.renders, ['長文'], '數值變了：');
     const { cleanups } = seen;
-    Mise.saves.import(Mise.saves.export());
+    Kitan.saves.import(Kitan.saves.export());
     await wait();
     same([seen.renders, seen.cleanups - cleanups], [['長文', '長文'], 1], '讀檔後：');
     same($$('.m-entry').map((node) => node.dataset.done), ['1']);

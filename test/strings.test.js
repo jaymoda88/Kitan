@@ -93,9 +93,9 @@ test('每種語言每一句都有，也沒有多出來的', () => {
 test('寫給作者看的錯誤，不會原樣貼給看不懂中文的玩家', (t) => {
   const log = t.mock.method(console, 'error', () => {});
   const [zh, english] = [translator(), translator(en, {}, null, 'en')];
-  const wrong = Object.assign(new Error('a.mise:3  找不到段落「末」。'), { file: 'a.mise', line: 3 });
+  const wrong = Object.assign(new Error('a.kitan:3  找不到段落「末」。'), { file: 'a.kitan', line: 3 });
   assert.equal(tell(wrong, zh), wrong.message);
-  assert.equal(tell(wrong, english), 'There is a mistake in a.mise, line 3.');
+  assert.equal(tell(wrong, english), 'There is a mistake in a.kitan, line 3.');
   assert.equal(tell(new Error('體力必須是數字'), english), 'Details are in the browser console.');
   assert.equal(log.mock.callCount(), 2, '原文要留在主控台');
   assert.equal(tell(new Error('QuotaExceeded'), english), 'QuotaExceeded');

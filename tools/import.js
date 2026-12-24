@@ -1,5 +1,5 @@
 /**
- * mise import：SugarCube 遊戲（Twine 匯出的 HTML、.twee，或一整個資料夾）→ 一般的 Mise 專案。
+ * kitan import：SugarCube 遊戲（Twine 匯出的 HTML、.twee，或一整個資料夾）→ 一般的 Kitan 專案。
  *
  * 轉不了的留下原文、寫進 import-report.txt，不假裝轉好了。遊戲自己的 JavaScript 從頭到尾都不會執行。
  */
@@ -14,9 +14,9 @@ import { mergeStories, parseMarkup, readStoryFile, wrongFormat } from './twee.js
 const friendly = (text) => Object.assign(new Error(text), { friendly: true });
 const PER_FILE = 80; // 一個劇本檔放幾段，太長編輯器會卡
 const MEDIA = /^Twine\.(?:image|audio|video|vtt)$/;
-/** 特殊段落 → Mise 的標籤。 */
+/** 特殊段落 → Kitan 的標籤。 */
 const SPECIAL = new Map([['StoryInit', '初始'], ['PassageReady', '頁首:10'], ['PassageHeader', '頁首'], ['PassageFooter', '頁尾'], ['PassageDone', '頁尾:90'], ...[...PANELS].map(([name, order]) => [name, `面板:左:${order}`])]);
-/** Mise 自己有用處的標籤。原本的遊戲剛好也用這個字，換個名稱。 */
+/** Kitan 自己有用處的標籤。原本的遊戲剛好也用這個字，換個名稱。 */
 const TAKEN_TAGS = /^(?:widget|元件|style|樣式|panel|面板|header|頁首|footer|頁尾|init|初始|patch|修補|more|接續|menu|選單|ending|結局)$/;
 const STORY_VAR = /(?<![\w$.])[$_][A-Za-z]/;
 const IGNORED_TAGS = /^(?:nobr|widget|init|script|stylesheet|Twine\..*)$/;
@@ -125,7 +125,7 @@ export function convertGame({ story, fallback = '遊戲' }) {
     const text = lines.join('\n');
     const mine = setTemps(job.nodes);
     if (job.widget) {
-      for (const one of namesIn(text)) if (one[0] === '_' && one !== '_args' && !mine.has(one) && !shared.has(one) && !more.length && world.temps.has(one)) todos.push({ what: one, why: 'widget 讀得到外面的 _變數，Mise 的元件讀不到。請當成參數傳進去', name: null });
+      for (const one of namesIn(text)) if (one[0] === '_' && one !== '_args' && !mine.has(one) && !shared.has(one) && !more.length && world.temps.has(one)) todos.push({ what: one, why: 'widget 讀得到外面的 _變數，Kitan 的元件讀不到。請當成參數傳進去', name: null });
     }
     for (const [, one] of text.matchAll(/\bfn\.([\p{L}_$][\p{L}\p{N}_$]*)/gu)) {
       if (Object.hasOwn(HELPERS, one) || own.moved.has('*')) continue;
@@ -150,7 +150,7 @@ export function convertGame({ story, fallback = '遊戲' }) {
     done.push({ name: to, tags: ['元件'], lines: [`/* 原本是遊戲用 JavaScript 加的 <<${name}>>，還沒寫。參數在 _args[0]、_args[1]…；寫好這裡，用到它的地方就全部生效。 */`, '@content'], todos: [], notes: [], stubs: new Set(), group: '要自己寫的元件', extra: true });
   }
 
-  // SugarCube 沒寫過的變數是空的，讀了也沒事；Mise 要有起始值
+  // SugarCube 沒寫過的變數是空的，讀了也沒事；Kitan 要有起始值
   const compiled = done.map((one) => one.lines);
   const writes = compiled.flatMap((one) => one.writes ?? []);
   const opened = new Set(done.filter(({ tags }) => tags[0] === '初始').flatMap(({ lines }) => (lines.writes ?? []).map((one) => one.name)));
@@ -176,20 +176,20 @@ export function convertGame({ story, fallback = '遊戲' }) {
     const parts = Math.ceil(list.length / PER_FILE);
     for (let i = 0; i < parts; i++) {
       const base = key ?? '劇情';
-      write(files, `story/${base}${parts > 1 ? `-${String(i + 1).padStart(String(parts).length, '0')}` : ''}.mise`, list.slice(i * PER_FILE, (i + 1) * PER_FILE));
+      write(files, `story/${base}${parts > 1 ? `-${String(i + 1).padStart(String(parts).length, '0')}` : ''}.kitan`, list.slice(i * PER_FILE, (i + 1) * PER_FILE));
     }
   }
 
   const title = story.title || fallback;
   const start = world.names.get(/Config\.passages\.start\s*=\s*(["'])(.+?)\1/.exec(script)?.[2] ?? story.start ?? 'Start');
-  files.set('mise.json', `${JSON.stringify({ title, id: story.ifid || title, start, lang: languageOf(passages.map(({ text }) => text).join('\n')) }, null, 2)}\n`);
+  files.set('kitan.json', `${JSON.stringify({ title, id: story.ifid || title, start, lang: languageOf(passages.map(({ text }) => text).join('\n')) }, null, 2)}\n`);
   const settings = readSettings(story.script, done);
   const config = gameFile(world, clean || lost.size, settings);
   if (config) files.set('game.js', config);
   if (clean || lost.size) files.set('setup.js', setupFile(own, [...lost].sort()));
-  if (rest) files.set('要改寫的程式.js', `// 原本遊戲的 JavaScript。Mise 不會載入這個檔，請看著它改寫成 game.js 的 helpers、directives 或 on。\n// 對照表在 docs/sugarcube.md。\n\n${rest}\n`);
+  if (rest) files.set('要改寫的程式.js', `// 原本遊戲的 JavaScript。Kitan 不會載入這個檔，請看著它改寫成 game.js 的 helpers、directives 或 on。\n// 對照表在 docs/sugarcube.md。\n\n${rest}\n`);
   const css = [story.style, ...world.styles].filter((one) => one.trim()).join('\n\n');
-  if (css) files.set('style.css', `/* 從原本的遊戲搬過來。#passages、#ui-bar 這些是 SugarCube 的名稱，Mise 沒有，要換成 docs/layout.md 列的。 */\n\n${css}\n`);
+  if (css) files.set('style.css', `/* 從原本的遊戲搬過來。#passages、#ui-bar 這些是 SugarCube 的名稱，Kitan 沒有，要換成 docs/layout.md 列的。 */\n\n${css}\n`);
   const page = passages.find(({ name }) => name === 'StoryInterface');
   if (page) files.set('layouts/default.html', layout(page.text, world));
 
@@ -280,7 +280,7 @@ function gameFile(world, clean, settings) {
   if (Object.keys(settings).length) parts.push(`settings: ${JSON.stringify(settings, null, 2)},`);
   if (!parts.length) return null;
   if (clean) parts.unshift('setup: start,');
-  return `import { defineGame } from 'mise-engine';\n${clean ? "import setup, { start } from './setup.js';\n" : ''}\nexport default defineGame({\n${parts.join('\n').replace(/^(?=.)/gm, '  ')}\n});\n`;
+  return `import { defineGame } from 'kitan';\n${clean ? "import setup, { start } from './setup.js';\n" : ''}\nexport default defineGame({\n${parts.join('\n').replace(/^(?=.)/gm, '  ')}\n});\n`;
 }
 
 /** StoryInterface：#passages 換成放文字的地方，data-passage 兩邊寫法一樣。 */
@@ -324,12 +324,12 @@ export function outline(result, limit = 15) {
 function report(result) {
   const { title, done, stats, renamed, rest, world } = result;
   const lines = [`${title}：從 SugarCube 轉過來的結果`, '', outline(result, 40)];
-  if (rest) lines.push('', '原本的 JavaScript', '  能直接用的 setup 已經搬到 setup.js。其他的在「要改寫的程式.js」，要自己改寫，Mise 不會載入它。');
+  if (rest) lines.push('', '原本的 JavaScript', '  能直接用的 setup 已經搬到 setup.js。其他的在「要改寫的程式.js」，要自己改寫，Kitan 不會載入它。');
   if (result.missing.size) lines.push('  沒搬的函式和原因：', ...[...result.missing].map(([name, why]) => `    ${name}　${why}`));
   const notes = new Map();
   for (const one of done) for (const note of one.notes) notes.set(note, [...(notes.get(note) ?? []), one.name]);
   if (notes.size) lines.push('', '轉好了，但跟原本不完全一樣', ...[...notes].map(([note, names]) => `  ${note}（${number(names.length)} 段：${names.slice(0, 5).join('、')}${names.length > 5 ? '…' : ''}）`));
-  if (renamed.length) lines.push('', '名稱裡有 Mise 認得的符號，換掉了', ...renamed.map(([from, to]) => `  ${from} → ${to}`));
+  if (renamed.length) lines.push('', '名稱裡有 Kitan 認得的符號，換掉了', ...renamed.map(([from, to]) => `  ${from} → ${to}`));
   if (world.files.size) lines.push('', `用到 ${number(world.files.size)} 個圖片、聲音檔。路徑是算出來的看不到，請把整個素材資料夾放進 assets/。`);
   const marked = done.filter((one) => one.failed || one.todos.length);
   if (marked.length) lines.push('', '一段一段看');

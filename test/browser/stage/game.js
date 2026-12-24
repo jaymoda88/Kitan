@@ -1,5 +1,5 @@
 export default {
-  id: 'mise-stage-checks',
+  id: 'kitan-stage-checks',
   title: '舞台檢查',
   start: '起',
   state: { 在: true, 鑰匙: false, 拿: 0 },

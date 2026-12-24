@@ -6,10 +6,10 @@
   const narrow = innerWidth < 1024;
   const check = (name, run, small = false) => small === narrow && globalThis.addCheck(name, async () => {
     await fresh();
-    await run(Mise.engine);
+    await run(Kitan.engine);
   }, { game: 'demo-presets' });
   const use = async (name) => {
-    const E = Mise.engine;
+    const E = Kitan.engine;
     E.act(() => E.directives.get('layout').call(E, null, [name], {}));
     await wait(60);
   };

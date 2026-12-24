@@ -12,11 +12,11 @@
   const live = () => made.filter((audio) => !audio.paused);
   const check = (name, run) => globalThis.addCheck(name, async () => {
     await fresh();
-    Mise.settings.reset();
-    const E = Mise.engine;
+    Kitan.settings.reset();
+    const E = Kitan.engine;
     await until(() => !live().length, '前一條的聲音沒有停');
     await run(E, (words, named) => E.act(() => E.directives.get(words.split(' ')[0]).call(E, null, words.split(' ').slice(1), named ?? {})));
-  }, { game: 'mise-sound-checks' });
+  }, { game: 'kitan-sound-checks' });
   const until = async (test, what, ms = 4000) => {
     for (let t = 0; t < ms; t += 20) {
       if (test()) return;
@@ -25,7 +25,7 @@
     throw new Error(what);
   };
   const near = (got, want, what) => yes(Math.abs(got - want) < 0.02, `${what}：得到 ${got}，應該是 ${want}`);
-  const on = (key) => until(() => (Mise.engine.audio.info(key)?.time ?? 0) > 0.02 && !Mise.engine.audio.info(key).fading, `「${key}」沒有出聲`);
+  const on = (key) => until(() => (Kitan.engine.audio.info(key)?.time ?? 0) > 0.02 && !Kitan.engine.audio.info(key).fading, `「${key}」沒有出聲`);
 
   check('22 雨聲和海浪同時播、分開停，音量各算各的', async (E, say) => {
     say('audio 海浪 play loop', { volume: 0.4 });
@@ -149,10 +149,10 @@
     say('audio 話 play');
     await on('雨');
     await on('話');
-    const text = Mise.saves.export();
+    const text = Kitan.saves.export();
     await fresh();
     await until(() => !live().length, '重新開始後還在播');
-    Mise.saves.import(text);
+    Kitan.saves.import(text);
     await on('雨');
     await wait(100);
     same([live().length, E.audio.info('清單:旅店').name, E.audio.info('清單:旅店').paused], [1, 'bgm/乙.wav', true]);
@@ -196,7 +196,7 @@
     same([button.getAttribute('aria-pressed'), live().length], ['true', 1]);
     button.click();
     await until(() => !live()[0].muted && Math.abs(live()[0].volume - 0.56) < 0.02, '聲音沒有回來');
-    Mise.settings.set('volume.bgm', 0.4);
+    Kitan.settings.set('volume.bgm', 0.4);
     await wait(200);
     near(live()[0].volume, 0.28, '拉音量');
     say('audio :master', { volume: 0.5, fade: 0 });

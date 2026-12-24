@@ -1,5 +1,5 @@
 /**
- * SugarCube 的一段內文 → Mise 的寫法。
+ * SugarCube 的一段內文 → Kitan 的寫法。
  *
  * 一次看一行。整行能寫成一句話的就寫成一句：{if}、{$名稱}、{+ 按鈕}。
  * 寫不成的才拆成 @if … @end 這種一塊一塊的。轉不了的留下原文，標上「要自己轉」，不假裝轉好了。
@@ -30,7 +30,7 @@ const PLACE = /^[$_][A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[[^[\]]*\])*$/;
 const flat = (text) => text.replace(/\s+/g, ' ').trim();
 const flatMap = (nodes, run) => nodes.flatMap((node) => [run(node), ...(node.body ? flatMap(node.body, run) : []), ...(node.clauses ?? []).flatMap((one) => flatMap(one.body, run))]);
 
-/** 段落名稱裡有 Mise 認得的符號時，換成長得像的全形字。 */
+/** 段落名稱裡有 Kitan 認得的符號時，換成長得像的全形字。 */
 export const safeName = (name) =>
   name.trim().replace(/->/g, '→').replace(/<-/g, '←').replace(/\?\?/g, '？？').replace(/[[\]{}|`\\]/g, (c) => ({ '[': '［', ']': '］', '{': '｛', '}': '｝', '|': '｜', '`': '｀', '\\': '＼' })[c]).replace(/^@/, '＠');
 
@@ -137,7 +137,7 @@ export class World {
     return code;
   }
 
-  /** 存在字串裡的內文。印出來的地方會寫 {mise: 變數}。 */
+  /** 存在字串裡的內文。印出來的地方會寫 {kitan: 變數}。 */
   string(text) {
     if (halfTags(text.replace(/<<[\s\S]*?>>/g, ''))) throw new Todo('把 HTML 一段一段接起來，裡面又有 SugarCube 的語法');
     const writer = new Writer(this, {});
@@ -538,7 +538,7 @@ class Writer {
     return alone ? `/* ${text} */` : text.includes('\n') ? '' : ` /* ${text} */`;
   }
 
-  /** 給人看的字。Mise 會當成語法的，前面加 \。 */
+  /** 給人看的字。Kitan 會當成語法的，前面加 \。 */
   text(text) {
     return text
       .replace(/[\\{`*]/g, '\\$&')
@@ -553,7 +553,7 @@ class Writer {
   variable({ code }) {
     const name = /^[$_][\w$]*/.exec(code)[0];
     if (name[0] === '_' && !this.world.temps.has(name)) return this.text(code);
-    return `{${this.world.markup.has(name) ? 'mise: ' : this.world.html.has(name) ? 'html: ' : ''}${this.code(code)}}`;
+    return `{${this.world.markup.has(name) ? 'kitan: ' : this.world.html.has(name) ? 'html: ' : ''}${this.code(code)}}`;
   }
 
   /** <<print>>：字串裡有標籤的照樣輸出。 */
@@ -562,7 +562,7 @@ class Writer {
     const words = [...code.matchAll(/(["'`])((?:\\.|(?!\1).)*)\1/g)].map(([, , text]) => text).join(' ');
     const names = [...namesIn(code)];
     if (/<<|\[\[|\[img\[/.test(words.replace(/\[\[[^\]{}]*->/g, '')) || /<<|\[\[|\[img\[/.test([...source.matchAll(/(["'`])((?:\\.|(?!\1).)*)\1/g)].map(([, , text]) => text).filter((text) => !/^(?:[^<[]|<(?!<)|\[(?!\[))*(?:<<[^]*>>|\[\[[^]*\]\])[^]*$/.test(text)).join(' '))) throw new Todo('把 SugarCube 的語法組成字串再印出來');
-    if (MARKUP.test(source) || (names.some((name) => this.world.markup.has(name)) && !/\.length\b|[<>=]=?\s*\d/.test(code))) return `{mise: ${code}}`;
+    if (MARKUP.test(source) || (names.some((name) => this.world.markup.has(name)) && !/\.length\b|[<>=]=?\s*\d/.test(code))) return `{kitan: ${code}}`;
     return `{${/<\/?[a-z][^>]*>?/i.test(words) || names.some((name) => this.world.html.has(name)) ? 'html: ' : ''}${code}}`;
   }
 
@@ -740,7 +740,7 @@ class Writer {
       else if (['if', 'switch', 'for', 'timed'].includes(node.name)) out.push(...this.block(node, { ...ctx, silent: true }));
       else if (this.world.widgets.has(node.name) || ['include', 'display'].includes(node.name)) {
         out.push(...this.block(node, ctx));
-        this.notes.add('按鈕裡用到會印字的 widget 或段落。SugarCube 不顯示那些字，Mise 會');
+        this.notes.add('按鈕裡用到會印字的 widget 或段落。SugarCube 不顯示那些字，Kitan 會');
       } else if (node.name !== 'type' && node.name !== 'do') out.push(...this.block(node, ctx));
     }
     return out;
@@ -860,7 +860,7 @@ class Writer {
   /** 好幾行的程式：括號沒關完可以直接跨行，不然就接成一行。 */
   settle(word, lines) {
     const last = lines.length - 1;
-    lines[last] = lines[last].replace(/[,;\s]+$/, ''); // 最後多一個逗號，SugarCube 不管，Mise 會報錯
+    lines[last] = lines[last].replace(/[,;\s]+$/, ''); // 最後多一個逗號，SugarCube 不管，Kitan 會報錯
     const code = lines.join('\n');
     const opens = /[([{]$/.test(lines[0]);
     return lines.length > 1 && opens ? `${word} ${code}`.split('\n').map((one, i) => (i ? `  ${one}` : one)) : [`${word} ${lines.join(' ')}`];
@@ -987,7 +987,7 @@ class Writer {
     const hide = words.find(({ value }) => /^(?:no)?muteonhide$/.test(value))?.value;
     if (hide) {
       if (hide === 'nomuteonhide') this.world.audio.background = true; // 遊戲裡會關掉的，就當作一直播
-      this.notes.add(hide === 'muteonhide' ? '切到別的分頁時，Mise 本來就會先停掉聲音' : '切到別的分頁也繼續播，寫在 game.js 的 audio.background，玩到一半不能換');
+      this.notes.add(hide === 'muteonhide' ? '切到別的分頁時，Kitan 本來就會先停掉聲音' : '切到別的分頁也繼續播，寫在 game.js 的 audio.background，玩到一半不能換');
       const rest = words.filter(({ value }) => !/^(?:no)?muteonhide$/.test(value));
       return rest.length ? this.master(rest) : [];
     }
@@ -1086,7 +1086,7 @@ class Writer {
         const inner = this.inline(trim(node.body ?? []), ctx);
         if (!inner) return null;
         const start = words.findIndex(({ value }) => value === 'start');
-        if (words.some(({ value }) => ['keep', 'none', 'skipkey'].includes(value))) this.notes.add('打字機的游標和跳過鍵的設定沒有帶過來。Mise 按一下就跳完');
+        if (words.some(({ value }) => ['keep', 'none', 'skipkey'].includes(value))) this.notes.add('打字機的游標和跳過鍵的設定沒有帶過來。Kitan 按一下就跳完');
         const wrap = this.wrapper(words, 1);
         return { ...inner, s: `${wrap[0]}{fx type speed=${this.time(first)}ms${start > 0 ? ` delay=${this.time(words[start + 1])}ms` : ''}}${inner.s.trim()}{/fx}${wrap[1]}` };
       }
@@ -1208,7 +1208,7 @@ class Writer {
       to = first.target;
       label = { s: this.picture(first) };
     } else if (first) label = first.kind === 'code' ? this.label(first.value, true) : this.label(first.value);
-    if (to && name === 'back') throw new Todo('退回到某一段。Mise 的 @back 只退一步');
+    if (to && name === 'back') throw new Todo('退回到某一段。Kitan 的 @back 只退一步');
 
     return `[[${label.s}->${to ? this.target(to) : spot}]]`;
   }

@@ -1,5 +1,5 @@
 /**
- * 段落地圖（mise dev 的 /map）：每一段是一格，箭頭是選項和連結通到哪。
+ * 段落地圖（kitan dev 的 /map）：每一段是一格，箭頭是選項和連結通到哪。
  * 斷掉的連結、走進去出不來的段落、沒有人連過去的段落都標出來；點一下，開著的遊戲就跳到那一段。
  */
 import { BUILTIN_DIALOGS, readLayout } from '../src/core/layout.js';
@@ -165,7 +165,7 @@ ${troubles.length ? `<ul>${troubles.join('')}</ul>` : ''}
 <div id="map" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}"><defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:#97a6a3;stroke:none;marker-end:none"/></marker></defs>${paths.join('')}</svg>${boxes.join('')}</div>
 <script>
 const map = document.querySelector('#map'), said = document.querySelector('#said'), search = document.querySelector('input');
-const channel = new BroadcastChannel('mise-dev');
+const channel = new BroadcastChannel('kitan-dev');
 let waiting = 0;
 channel.onmessage = ({ data }) => { if (!data.went) return; clearTimeout(waiting); said.textContent = '遊戲跳到「' + data.went + '」了。'; };
 /** 只亮這幾格和連著它們的線。 */
@@ -195,7 +195,7 @@ document.addEventListener('click', (event) => {
   channel.postMessage({ go: name });
   // 沒有開著的遊戲回答，就開一個
   clearTimeout(waiting);
-  waiting = setTimeout(() => { said.textContent = '沒有開著的遊戲，開了一個新的。'; open('/?start=' + encodeURIComponent(name), 'mise-game'); }, 400);
+  waiting = setTimeout(() => { said.textContent = '沒有開著的遊戲，開了一個新的。'; open('/?start=' + encodeURIComponent(name), 'kitan-game'); }, 400);
 });
 </script>`;
 }

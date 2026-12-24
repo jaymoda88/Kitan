@@ -1,10 +1,10 @@
 /**
  * 模組：玩家在遊戲裡安裝，存在瀏覽器裡，開機時套在遊戲定義之後。
- *   .mise   新段落，或蓋掉同名段落。標 [修補] 的只改一小段。有 :: 段落的 .md 也算
+ *   .kitan   新段落，或蓋掉同名段落。標 [修補] 的只改一小段。有 :: 段落的 .md 也算
  *   data/ 底下的 .json   改遊戲的資料表：同名的項目換掉，清單整個換掉
  *   lang/ 底下的 .csv .json   翻譯，也可以加一種遊戲沒有的語言
  *   .css    接在遊戲的樣式後面
- *   .js     呼叫 Mise.mod({...})，形狀和遊戲定義、外掛完全相同
+ *   .js     呼叫 Kitan.mod({...})，形狀和遊戲定義、外掛完全相同
  *   mod.json   名稱、版本、要排在誰後面
  *   其他檔  當成資產；路徑相同就取代原本的圖片或聲音（美化包不必寫程式）
  * 可以是一個檔案、一個資料夾，或一個 .zip。
@@ -21,7 +21,7 @@ import { unzip } from '../core/zip.js';
 const KEY = 'mods';
 const kindOf = (path) => {
   if (path === 'mod.json') return 'meta';
-  if (/\.(?:mise|md)$/i.test(path)) return 'story';
+  if (/\.(?:kitan|mise|md)$/i.test(path)) return 'story';
   if (/\.js$/i.test(path)) return 'code';
   if (/\.css$/i.test(path)) return 'style';
   if (/^data\/.+\.json$/i.test(path)) return 'data';
@@ -204,7 +204,7 @@ export class Mods {
           else if (kind === 'meta') {
             const { after, before, needs, gameVersion } = JSON.parse(data);
             define({ after, before, needs, gameVersion });
-          } else new Function('Mise', data)({ ...api, mod: define });
+          } else new Function('Kitan', 'Mise', data)(...Array(2).fill({ ...api, mod: define })); // Mise 是舊名字
         }
         found.push(one);
       } catch (error) {

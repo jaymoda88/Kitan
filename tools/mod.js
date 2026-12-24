@@ -51,7 +51,7 @@ export async function checkMod(modTarget, gameDir = null) {
 
   if (!entries.length) errors.push('模組裡面沒有任何檔案。');
   if (entries.some(({ path: p }) => p === 'boot.json') && !entries.some(({ path: p }) => p === 'mod.json')) {
-    errors.push('這是 SugarCube ModLoader 的模組，格式不一樣，不能在 Mise 使用。');
+    errors.push('這是 SugarCube ModLoader 的模組，格式不一樣，不能在 Kitan 使用。');
   }
 
   for (const { path: filePath, bytes } of entries) {
@@ -73,7 +73,7 @@ export async function checkMod(modTarget, gameDir = null) {
       continue;
     }
 
-    if (/\.(?:mise|md)$/i.test(rel)) {
+    if (/\.(?:kitan|mise|md)$/i.test(rel)) {
       const text = bytes.toString('utf8');
       if (/\.md$/i.test(rel) && !/^::\s*\S/m.test(text)) continue;
       try {
@@ -108,14 +108,14 @@ export async function checkMod(modTarget, gameDir = null) {
     if (/\.js$/i.test(rel)) {
       const text = bytes.toString('utf8');
       try {
-        new Function('Mise', text);
+        new Function('Kitan', 'Mise', text);
       } catch (error) {
         errors.push(`${filePath}：語法錯誤 ${error.message}`);
       }
-      // 順便抓取靜態 Mise.mod({ patch })（若寫成純物件）
+      // 順便抓取靜態 Kitan.mod({ patch })（若寫成純物件）
       const captures = [];
       try {
-        new Function('Mise', text)({ mod: (def) => captures.push(def), stat: () => ({}), escapeHtml: (s) => String(s), make: () => ({}) });
+        new Function('Kitan', 'Mise', text)(...Array(2).fill({ mod: (def) => captures.push(def), stat: () => ({}), escapeHtml: (s) => String(s), make: () => ({}) }));
         for (const def of captures) {
           if (def && typeof def === 'object') {
             if (def.gameVersion !== undefined && meta.gameVersion === undefined) meta.gameVersion = def.gameVersion;
@@ -180,7 +180,7 @@ export async function packMod(modDir, outFile = null) {
 export async function runModCommand(args) {
   const [sub, target, extra] = args;
   if (sub === 'check') {
-    if (!target) throw Object.assign(new Error('用法：mise mod check <模組資料夾或.zip> [遊戲資料夾]'), { friendly: true });
+    if (!target) throw Object.assign(new Error('用法：kitan mod check <模組資料夾或.zip> [遊戲資料夾]'), { friendly: true });
     const { errors, notes, patches, entries } = await checkMod(target, extra ?? null);
     for (const error of errors) console.error(`✗ ${error}`);
     for (const note of notes) console.log(`・ ${note}`);
@@ -189,10 +189,10 @@ export async function runModCommand(args) {
     return;
   }
   if (sub === 'pack') {
-    if (!target) throw Object.assign(new Error('用法：mise mod pack <模組資料夾> [輸出.zip]'), { friendly: true });
+    if (!target) throw Object.assign(new Error('用法：kitan mod pack <模組資料夾> [輸出.zip]'), { friendly: true });
     const { file, count, bytes } = await packMod(target, extra ?? null);
     console.log(`${file}\n${Math.max(1, Math.round(bytes / 1024))} KB（共 ${count} 個檔案）`);
     return;
   }
-  throw Object.assign(new Error('用法：mise mod check <模組> [遊戲]  或  mise mod pack <模組資料夾> [輸出.zip]'), { friendly: true });
+  throw Object.assign(new Error('用法：kitan mod check <模組> [遊戲]  或  kitan mod pack <模組資料夾> [輸出.zip]'), { friendly: true });
 }

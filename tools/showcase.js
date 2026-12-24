@@ -17,9 +17,9 @@ export async function buildShowcase() {
         import { compileNow } from ${JSON.stringify(path.join(ROOT, 'src/core/lang.js'))};
         import { ja } from ${JSON.stringify(path.join(ROOT, 'src/strings/ja.js'))};
         import { ko } from ${JSON.stringify(path.join(ROOT, 'src/strings/ko.js'))};
-        import ${JSON.stringify(path.join(ROOT, 'src/style/mise.css'))};
+        import ${JSON.stringify(path.join(ROOT, 'src/style/kitan.css'))};
         import ${JSON.stringify(path.join(ROOT, 'src/style/presets.css'))};
-        globalThis.MiseRuntime = { boot, compileNow, packs: { ja, ko } };
+        globalThis.KitanRuntime = { boot, compileNow, packs: { ja, ko } };
       `,
       resolveDir: ROOT,
       loader: 'js',
@@ -34,7 +34,7 @@ export async function buildShowcase() {
   const runtimeJs = runtime.outputFiles.find((f) => f.path.endsWith('.js'))?.text ?? '';
   const runtimeCss = runtime.outputFiles.find((f) => f.path.endsWith('.css'))?.text ?? '';
 
-  // 2. 編出 Showcase 主頁（React 19 + 套件 + Mise Core）
+  // 2. 編出 Showcase 主頁（React 19 + 套件 + Kitan Core）
   const app = await build({
     entryPoints: [path.join(ROOT, 'showcase/main.jsx')],
     bundle: true,
@@ -62,12 +62,12 @@ ${credit.replaceAll('--', '- -').trim()}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mise Engine 0.1.0 — UI/UX Showcase &amp; Live Playground</title>
+<title>Kitan Engine 0.1.0 — UI/UX Showcase &amp; Live Playground</title>
 <style>${appCss.replace(/<\/(style)/gi, '<\\/$1')}</style>
 </head>
 <body>
 <div id="root"></div>
-<script>${safeScript(`globalThis.__MISE_RUNTIME_JS__=${JSON.stringify(runtimeJs)};globalThis.__MISE_RUNTIME_CSS__=${JSON.stringify(runtimeCss)};`)}</script>
+<script>${safeScript(`globalThis.__KITAN_RUNTIME_JS__=${JSON.stringify(runtimeJs)};globalThis.__KITAN_RUNTIME_CSS__=${JSON.stringify(runtimeCss)};`)}</script>
 <script>${safeScript(appJs)}</script>
 </body>
 </html>

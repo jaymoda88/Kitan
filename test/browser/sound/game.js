@@ -1,8 +1,8 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 
 /** 0.0.7「聲音」的檢查用小遊戲。檢查寫在 ../checks-sound.js。 */
 export default defineGame({
-  id: 'mise-sound-checks',
+  id: 'kitan-sound-checks',
   start: '起',
   settings: { 'volume.對白': { label: '對白', min: 0, max: 1, step: 0.05, start: 0.5 } },
   audio: {

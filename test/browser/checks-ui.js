@@ -1,8 +1,8 @@
 /** 路線圖第 16 到 19 項：面板、視窗、提示框、設定、換語言、除錯工具。用 ui/ 和 en/ 兩個小遊戲跑。 */
 {
   const { wait, $, $$, same, yes, pick, go, fresh } = globalThis.checkTools;
-  const check = (name, run, more = {}) => globalThis.addCheck(name, run, { game: 'mise-ui-checks', ...more });
-  const S = () => Mise.engine.S;
+  const check = (name, run, more = {}) => globalThis.addCheck(name, run, { game: 'kitan-ui-checks', ...more });
+  const S = () => Kitan.engine.S;
   const text = (node) => node.textContent.replace(/\s+/g, ' ').trim();
   const windows = () => $$('dialog[open]');
   const top = () => windows().at(-1);
@@ -47,7 +47,7 @@
     await wait();
     same([S().包包, S()._turn - turn, $$('.m-log > .m-entry').length - entries], [['繩', '刀'], 1, 0]);
     same(document.activeElement, drop()[1]);
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same([S().包包, drop().length], [['繩', '燈', '刀'], 3]);
     await press('全部丟掉', bag());
@@ -81,7 +81,7 @@
     $('.m-log .m-tip').focus();
     await wait();
     for (const name of ['m-tip', 'm-tooltip', 'm-passage', 'm-header', 'm-footer']) yes($(`.${name}`), `找不到 .${name}`);
-    Mise.engine.open('settings');
+    Kitan.engine.open('settings');
     await wait(120);
     for (const name of ['m-field', 'm-note']) yes(top().querySelector(`.${name}`), `找不到 .${name}`);
   });
@@ -123,7 +123,7 @@
     yes(/翻了 1 次。.*翻了 2 次。.*買好了。/.test(text(top())), text(top()));
     yes(!text($('[data-panel="log"]')).includes('買好了'), '不該寫到後面的文字區');
     yes(text(top()).includes('你有 8 元'), '視窗裡的數值要更新');
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same([S().錢, windows().length], [10, 1]);
     yes(!text(top()).includes('買好了'), '回上一步，視窗裡的字也要退');
@@ -135,17 +135,17 @@
     from.focus();
     from.click();
     await wait();
-    const save = Mise.saves.export();
+    const save = Kitan.saves.export();
     yes(top().contains(document.activeElement), '焦點要在視窗裡');
     top().dispatchEvent(new Event('cancel', { cancelable: true }));
     await wait();
     same([windows().length, S()._dialogs.length, text(document.activeElement).includes('攤開地圖')], [0, 0, true]);
-    Mise.saves.import(save);
+    Kitan.saves.import(save);
     await wait();
     same([windows().length, text(top().querySelector('h2'))], [1, '港區']);
     await press('去倉庫', top());
     same([windows().length, S()._passage], [0, '倉庫']);
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same([windows().length, S()._passage], [1, '碼頭']);
     await press('收起來', top());
@@ -193,7 +193,7 @@
   check('17 視窗打開和關掉都會通知，段落做的和程式畫的一樣', async () => {
     await fresh();
     const said = [];
-    const off = [Mise.engine.on('dialog:open', ({ name, el }) => said.push(`開${name}${el.isConnected}`)), Mise.engine.on('dialog:close', ({ name }) => said.push(`關${name}`))];
+    const off = [Kitan.engine.on('dialog:open', ({ name, el }) => said.push(`開${name}${el.isConnected}`)), Kitan.engine.on('dialog:close', ({ name }) => said.push(`關${name}`))];
     await pick('攤開地圖');
     await press('關閉', top());
     await pick('看圖集');
@@ -215,9 +215,9 @@
     };
     const own = [[document, 'fullscreenElement', { get: () => now }], [page, 'requestFullscreen', { value: () => change(page) }], [document, 'exitFullscreen', { value: () => change(null) }]];
     for (const [target, name, how] of own) Object.defineProperty(target, name, { configurable: true, ...how });
-    const { settings } = Mise;
+    const { settings } = Kitan;
     const said = [];
-    const off = Mise.engine.on('settings', ({ key: name, value }) => name === 'fullscreen' && said.push(value));
+    const off = Kitan.engine.on('settings', ({ key: name, value }) => name === 'fullscreen' && said.push(value));
     settings.set('fullscreen', true);
     same([now === page, settings.get('fullscreen')], [true, true]);
     change(null); // 按 Esc
@@ -255,7 +255,7 @@
 
   check('17 打開視窗看看又關掉，不用多按一次「回上一步」；視窗裡改過東西就要', async () => {
     await fresh();
-    const { engine: E } = Mise;
+    const { engine: E } = Kitan;
     const before = E.store.steps;
     E.open('地圖');
     await wait();
@@ -266,22 +266,22 @@
   });
 
   check('17 {#log}：視窗裡看得到之前的文字，只能看不能按，數值照當時的', async () => {
-    const { config } = Mise.engine;
+    const { config } = Kitan.engine;
     const { flow } = config;
     config.flow = 'log';
     try {
       await fresh();
       const before = text($('.m-log .m-entry'));
       await pick('攤開地圖');
-      Mise.engine.close(true);
-      Mise.engine.open('紀錄');
+      Kitan.engine.close(true);
+      Kitan.engine.open('紀錄');
       await wait();
       const past = top().querySelector('.m-past');
       yes(past.inert && text(past).includes(before.slice(0, 6)), text(past));
-      same([past.querySelectorAll('section').length, past.querySelectorAll('button.m-inline').length], [Mise.engine.S._log.length, 0]);
+      same([past.querySelectorAll('section').length, past.querySelectorAll('button.m-inline').length], [Kitan.engine.S._log.length, 0]);
     } finally {
       config.flow = flow;
-      Mise.engine.close(true);
+      Kitan.engine.close(true);
     }
   });
 
@@ -355,7 +355,7 @@
   check('審查：面板重畫時，上一次的 render 收尾會先跑', async () => {
     await fresh();
     let [drawn, cleaned] = [0, 0];
-    const off = Mise.engine.on('render', ({ passage, cleanup }) => {
+    const off = Kitan.engine.on('render', ({ passage, cleanup }) => {
       if (passage !== '影子') return;
       drawn++;
       cleanup(() => cleaned++);
@@ -369,7 +369,7 @@
   });
 
   check('審查：連續模式走回同一段，舊的按鈕、連結、輸入框都不能按', async () => {
-    const { config } = Mise.engine;
+    const { config } = Kitan.engine;
     const { flow } = config;
     config.flow = 'log';
     try {
@@ -387,7 +387,7 @@
 
   check('審查：自己寫一段 settings，就換掉內建的；不算一步，@close 關得掉', async () => {
     await fresh();
-    const E = Mise.engine;
+    const E = Kitan.engine;
     E.passages.set('settings', E.passage('換掉的設定')); // 跟寫一段 :: settings 一樣
     try {
       const turn = S()._turn;
@@ -407,7 +407,7 @@
 
   check('審查：存檔、刪除之後，焦點還在同一格', async () => {
     await fresh();
-    await Mise.saves.remove('slot-3');
+    await Kitan.saves.remove('slot-3');
     panelApi.open.saves();
     await wait(150);
     const row = () => top().querySelector('[data-slot="slot-3"]');
@@ -447,7 +447,7 @@
   const setting = (label) => [...top().querySelectorAll('.m-field')].find((node) => text(node).startsWith(label));
 
   check('17 自己的設定：清單、開關、拉桿都出現在設定視窗，改了就通知，劇本讀得到', async () => {
-    Mise.settings.reset();
+    Kitan.settings.reset();
     await fresh();
     same(heard[0], '一開始普通');
     panelApi.open.settings();
@@ -460,7 +460,7 @@
     const slide = setting('字速').querySelector('input');
     slide.value = '70';
     slide.dispatchEvent(new Event('input', { bubbles: true }));
-    same([heard.at(-1), ['難度', '血腥', '字速'].map((id) => Mise.settings.get(id))], ['改成輕鬆', ['輕鬆', true, 70]]);
+    same([heard.at(-1), ['難度', '血腥', '字速'].map((id) => Kitan.settings.get(id))], ['改成輕鬆', ['輕鬆', true, 70]]);
     same(setting('隱藏').hidden, true);
     S().錢 = 500;
     await wait();
@@ -473,11 +473,11 @@
     await press('關閉', top());
     await fresh();
     yes(text($('.m-log')).includes('今天很閒'), '劇本沒有讀到設定');
-    const kept = JSON.parse(localStorage.getItem('mise:settings:mise-ui-checks'));
+    const kept = JSON.parse(localStorage.getItem('kitan:settings:kitan-ui-checks'));
     same(Object.keys(kept).sort(), ['theme', '字速', '血腥', '難度'], '只記跟預設不一樣的：');
-    Mise.settings.reset();
+    Kitan.settings.reset();
     await wait();
-    same([Mise.settings.get('難度'), document.documentElement.dataset.theme], ['普通', 'dark']);
+    same([Kitan.settings.get('難度'), document.documentElement.dataset.theme], ['普通', 'dark']);
   });
 
   check('17 用段落做設定和存檔視窗：{#setting}、{#saves}', async () => {
@@ -518,7 +518,7 @@
     const frame = $('.m-app').shadowRoot;
     const [center, right] = ['.m-center', '.m-right'].map((name) => frame.querySelector(name));
     same([right.hidden, Math.round(center.getBoundingClientRect().right)], [true, document.documentElement.clientWidth]);
-  }, { game: 'mise-en-checks' });
+  }, { game: 'kitan-en-checks' });
 
   check('18 切成英文：畫面上一個中文字都沒有', async () => {
     const clean = (where) => {
@@ -533,7 +533,7 @@
     clean(document.body);
     yes(text(document.body).includes('Not enough Gold: need 20, have 5') && text(document.body).includes('Day 1') && text(document.body).includes('It is Dawn'), text(document.body));
     await pick('Nap');
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     clean(document.body);
     const open = async (label) => {
@@ -555,20 +555,20 @@
     await press('Reset to defaults', top());
     clean(top());
     await press('Close', top());
-    for (const bad of ['{}', '壞掉', '{"mise":2}']) {
+    for (const bad of ['{}', '壞掉', '{"kitan":2}']) {
       try {
-        Mise.saves.import(bad);
+        Kitan.saves.import(bad);
       } catch (error) {
         yes(!/\p{Script=Han}/u.test(error.message), `錯誤訊息漏了：${error.message}`);
         continue;
       }
       throw new Error(`${bad} 不該讀得進來`);
     }
-    await Mise.saves.remove('slot-1');
-  }, { game: 'mise-en-checks' });
+    await Kitan.saves.remove('slot-1');
+  }, { game: 'kitan-en-checks' });
 
   check('18 出錯的時候，英文玩家也看不到中文', async () => {
-    const E = Mise.engine;
+    const E = Kitan.engine;
     await fresh();
     const said = [];
     const watch = new MutationObserver((list) => said.push(...list.flatMap(({ addedNodes }) => [...addedNodes].map((node) => node.textContent))));
@@ -587,7 +587,7 @@
     const left = said.filter((text) => /\p{Script=Han}|　/u.test(text));
     same(left, [], '還有中文：');
     same(E.S.gold, 5);
-  }, { game: 'mise-en-checks' });
+  }, { game: 'kitan-en-checks' });
 
   // ---- 19. 除錯工具 ----
 
@@ -600,7 +600,7 @@
 
   if (location.search) {
     check('start 從指定的段落開始測試：網址寫 ?start=倉庫', async () => {
-      same([S()._passage, Mise.engine.S._turn, Mise.engine.canBack], ['倉庫', 1, false]);
+      same([S()._passage, Kitan.engine.S._turn, Kitan.engine.canBack], ['倉庫', 1, false]);
     }, { dev: true });
   }
 
@@ -612,14 +612,14 @@
     await go('倉庫');
     const steps = () => [...box.querySelectorAll('.m-dev-steps button')];
     same([steps().length, text(steps().at(-1)), steps().at(-1).getAttribute('aria-current')], [4, '4 倉庫 → 倉庫', 'step']);
-    const after = JSON.stringify(Mise.engine.store.snapshot());
+    const after = JSON.stringify(Kitan.engine.store.snapshot());
     steps()[1].click();
     await wait();
-    same([S().錢, S()._passage, Mise.engine.store.ahead], [9, '碼頭', 2]);
+    same([S().錢, S()._passage, Kitan.engine.store.ahead], [9, '碼頭', 2]);
     yes(text(box.querySelector('.m-dev-changes')).includes('錢：10 → 9'), text(box.querySelector('.m-dev-changes')));
-    Mise.engine.jump(9);
+    Kitan.engine.jump(9);
     await wait();
-    same(JSON.stringify(Mise.engine.store.snapshot()) === after, true, '退回去再往前要完全一樣：');
+    same(JSON.stringify(Kitan.engine.store.snapshot()) === after, true, '退回去再往前要完全一樣：');
     const search = box.querySelector('input[type=search]');
     await type(search, '繩');
     same([row('包包').hidden, row('錢').hidden], [false, true]);
@@ -636,11 +636,11 @@
 
   check('19 出錯的那一行有記號，點下去看原文', async () => {
     await panel();
-    Mise.engine.S.錢 = undefined;
+    Kitan.engine.S.錢 = undefined;
     await go('倉庫');
-    yes($$('.m-log .m-flag').length || Mise.engine.warnings.length, '沒有標出來');
+    yes($$('.m-log .m-flag').length || Kitan.engine.warnings.length, '沒有標出來');
     const flag = $('.m-flag');
-    yes(/^a\.mise:\d+/.test(flag?.dataset.at ?? ''), `記號沒有寫在哪：${flag?.outerHTML}`);
+    yes(/^a\.kitan:\d+/.test(flag?.dataset.at ?? ''), `記號沒有寫在哪：${flag?.outerHTML}`);
     const real = globalThis.fetch;
     const asked = [];
     globalThis.fetch = async (url) => {
@@ -651,14 +651,14 @@
     await wait(80);
     globalThis.fetch = real;
     const line = Number(/:(\d+)/.exec(flag.dataset.at)[1]);
-    same([asked, text(top().querySelector('.m-source .is-here'))], [['/source/a.mise'], `第 ${line} 行`]);
+    same([asked, text(top().querySelector('.m-source .is-here'))], [['/source/a.kitan'], `第 ${line} 行`]);
     await press('關閉', top());
   }, { dev: true });
 
   // ---- 33. 自動播放與快轉已讀 ----
 
   check('33 自動播放與快轉已讀：遇到分支或未讀段落會停下來', async () => {
-    localStorage.removeItem('mise:read:mise-ui-checks');
+    localStorage.removeItem('kitan:read:kitan-ui-checks');
     await fresh();
     await pick('橫的');
     await go('自動起點');

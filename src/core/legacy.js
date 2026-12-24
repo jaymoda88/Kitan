@@ -1,9 +1,9 @@
 /**
- * 認出 SugarCube 的舊寫法，告訴作者 Mise 怎麼寫。只有工具會用到，不會打包進遊戲。
+ * 認出 SugarCube 的舊寫法，告訴作者 Kitan 怎麼寫。只有工具會用到，不會打包進遊戲。
  */
 import { stripComments, FENCE } from './markup.js';
 
-/** <<名稱 其餘>> → Mise 的寫法。 */
+/** <<名稱 其餘>> → Kitan 的寫法。 */
 const MACROS = {
   set: (rest) => `@set ${rest || '$名稱 to 值'}`,
   unset: (rest) => `@set ${rest || '$名稱'} = null`,
@@ -94,18 +94,18 @@ const PATTERNS = [
     sure: ([, , name]) => Object.hasOwn(MACROS, name.toLowerCase()),
     say([whole, close, name, rest = '']) {
       const to = Object.hasOwn(MACROS, name.toLowerCase()) && MACROS[name.toLowerCase()];
-      if (close || /^end/i.test(name)) return `${whole} 是 SugarCube 的收尾。Mise 寫 @end（句子裡是 {/if}）。`;
-      if (to) return `${whole} 是 SugarCube 的寫法。Mise 寫 ${to(rest.trim())}`;
-      return `${whole} 是 SugarCube 的 macro，Mise 沒有同名的東西。自己做的 widget 請改成 [元件] 段落，自己站一行寫 @${name}，放在句子裡寫 {#${name}}。`;
+      if (close || /^end/i.test(name)) return `${whole} 是 SugarCube 的收尾。Kitan 寫 @end（句子裡是 {/if}）。`;
+      if (to) return `${whole} 是 SugarCube 的寫法。Kitan 寫 ${to(rest.trim())}`;
+      return `${whole} 是 SugarCube 的 macro，Kitan 沒有同名的東西。自己做的 widget 請改成 [元件] 段落，自己站一行寫 @${name}，放在句子裡寫 {#${name}}。`;
     },
   },
-  { find: /\[(?:img|<img|>img)\s*\[(?:[^\]|]*\|)?([^\]]*)\]/gi, sure: () => true, say: ([whole, file]) => `${whole}] 是 SugarCube 的寫法。Mise 寫 ![說明](${file || '檔名.png'})` },
-  { find: /\{\{\{(.*?)\}\}\}/g, say: ([whole, text]) => `${whole} 是 SugarCube 的原樣輸出。Mise 寫 \`${text}\`` },
-  { find: /(?<!\S)\/%.*?(?:%\/|$)/g, say: () => '/% %/ 是 SugarCube 的註解。Mise 寫 /* … */ 或整行 //' },
-  { find: /@@([^;:@]*(?::[^;@]*)?;)?(.*?)@@/g, say: ([whole]) => `${whole} 是 SugarCube 的樣式標記。Mise 直接寫 HTML：<span class="名稱">…</span>` },
-  { find: /<nowiki>(.*?)<\/nowiki>|"""(.*?)"""/gi, say: ([whole, a, b]) => `${whole} 是 SugarCube 的原樣輸出。Mise 寫 \`${a ?? b}\`` },
-  { find: /''([^']+)''/g, text: true, say: ([whole, text]) => `${whole} 在 Mise 裡會原樣印出來。粗體寫 **${text}**` },
-  { find: /^\s*(!{1,6})\s*([^\s!！？?[].*)$/g, say: ([, marks, text]) => `行首的 ! 在 Mise 裡會原樣印出來。標題寫 ${'#'.repeat(marks.length)} ${text}` },
+  { find: /\[(?:img|<img|>img)\s*\[(?:[^\]|]*\|)?([^\]]*)\]/gi, sure: () => true, say: ([whole, file]) => `${whole}] 是 SugarCube 的寫法。Kitan 寫 ![說明](${file || '檔名.png'})` },
+  { find: /\{\{\{(.*?)\}\}\}/g, say: ([whole, text]) => `${whole} 是 SugarCube 的原樣輸出。Kitan 寫 \`${text}\`` },
+  { find: /(?<!\S)\/%.*?(?:%\/|$)/g, say: () => '/% %/ 是 SugarCube 的註解。Kitan 寫 /* … */ 或整行 //' },
+  { find: /@@([^;:@]*(?::[^;@]*)?;)?(.*?)@@/g, say: ([whole]) => `${whole} 是 SugarCube 的樣式標記。Kitan 直接寫 HTML：<span class="名稱">…</span>` },
+  { find: /<nowiki>(.*?)<\/nowiki>|"""(.*?)"""/gi, say: ([whole, a, b]) => `${whole} 是 SugarCube 的原樣輸出。Kitan 寫 \`${a ?? b}\`` },
+  { find: /''([^']+)''/g, text: true, say: ([whole, text]) => `${whole} 在 Kitan 裡會原樣印出來。粗體寫 **${text}**` },
+  { find: /^\s*(!{1,6})\s*([^\s!！？?[].*)$/g, say: ([, marks, text]) => `行首的 ! 在 Kitan 裡會原樣印出來。標題寫 ${'#'.repeat(marks.length)} ${text}` },
   { find: /^\s*\/\/([^/].*?)\/\/\s*$/g, whole: true, say: ([, text]) => `這一行會被當成註解，玩家看不到。斜體寫 *${text}*` },
 ];
 

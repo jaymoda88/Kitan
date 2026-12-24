@@ -1,5 +1,5 @@
 /**
- * 開發工具，只有 mise dev 會載入。
+ * 開發工具，只有 kitan dev 會載入。
  * 按 ` 開關面板：找變數、釘住變數、改數值、前後走、跳段落、看警告。
  * 畫面上標了 ! 或 ? 的地方、錯誤訊息，點下去看劇本原文是哪一行。
  */
@@ -7,7 +7,7 @@
 import { button, isTyping, make } from './prose.js';
 import { makeWindow } from './windows.js';
 
-const PLACE = /^(.+\.(?:mise|md)):(\d+)/;
+const PLACE = /^(.+\.(?:kitan|mise|md)):(\d+)/;
 
 export function devPanel(app, api) {
   const { E, S, effect, notify, signal } = api;
@@ -30,7 +30,7 @@ export function devPanel(app, api) {
     jump.value = '';
   });
   const map = make('a', 'm-button', '段落地圖');
-  Object.assign(map, { href: '/map', target: 'mise-map' });
+  Object.assign(map, { href: '/map', target: 'kitan-map' });
   const back = button('← 上一步', () => E.back());
   const forward = button('下一步 →', () => E.forward());
   const bar = make('div', 'm-row');
@@ -74,7 +74,7 @@ export function devPanel(app, api) {
   });
 
   // 變數一個一列。釘住的排在最前面，面板關著時也會浮在角落。
-  const key = `mise:dev:pins:${E.config.id}`;
+  const key = `kitan:dev:pins:${E.config.id}`;
   const pins = new Set(JSON.parse(localStorage.getItem(key) ?? '[]'));
   const rows = new Map();
   const pin = (name) => {
@@ -154,7 +154,7 @@ export function devPanel(app, api) {
   }
 
   // 段落地圖點了哪一段，就跳過去（見 tools/map.js）
-  const channel = new BroadcastChannel('mise-dev');
+  const channel = new BroadcastChannel('kitan-dev');
   channel.addEventListener('message', ({ data }) => {
     if (!data.go || !E.passages.has(data.go)) return;
     E.go(data.go);

@@ -15,7 +15,7 @@ const DIRECTIVES = [
 function findProjectRoot(filePath) {
   let dir = path.dirname(filePath);
   for (let i = 0; i < 8; i++) {
-    if (fs.existsSync(path.join(dir, 'mise.json')) || fs.existsSync(path.join(dir, 'game.js')) || fs.existsSync(path.join(dir, 'story'))) {
+    if (fs.existsSync(path.join(dir, 'kitan.json')) || fs.existsSync(path.join(dir, 'mise.json')) || fs.existsSync(path.join(dir, 'game.js')) || fs.existsSync(path.join(dir, 'story'))) {
       return dir;
     }
     const parent = path.dirname(dir);
@@ -25,7 +25,7 @@ function findProjectRoot(filePath) {
   return path.dirname(filePath);
 }
 
-function walkMiseFiles(root) {
+function walkKitanFiles(root) {
   const found = [];
   const visit = (dir) => {
     if (!fs.existsSync(dir)) return;
@@ -33,7 +33,7 @@ function walkMiseFiles(root) {
       if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'dist') continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) visit(full);
-      else if (/\.(?:mise|md)$/i.test(entry.name)) found.push(full);
+      else if (/\.(?:kitan|mise|md)$/i.test(entry.name)) found.push(full);
     }
   };
   visit(root);
@@ -43,7 +43,7 @@ function walkMiseFiles(root) {
 function collectPassagesAndVars(root) {
   const passages = new Map();
   const vars = new Set();
-  for (const file of walkMiseFiles(root)) {
+  for (const file of walkKitanFiles(root)) {
     const text = fs.readFileSync(file, 'utf8');
     const lines = text.split(/\r?\n/);
     lines.forEach((line, index) => {
@@ -56,10 +56,10 @@ function collectPassagesAndVars(root) {
 }
 
 function activate(context) {
-  const diagnostics = vscode.languages.createDiagnosticCollection('mise');
+  const diagnostics = vscode.languages.createDiagnosticCollection('kitan');
   context.subscriptions.push(diagnostics);
 
-  const selector = { language: 'mise' };
+  const selector = { language: 'kitan' };
 
   // 大綱：列出所有 :: 段落
   context.subscriptions.push(
@@ -141,10 +141,10 @@ function activate(context) {
     const root = findProjectRoot(fsPath);
     const cliCandidates = [
       path.resolve(__dirname, '../../tools/cli.js'),
-      path.join(root, 'node_modules/mise-engine/tools/cli.js'),
+      path.join(root, 'node_modules/kitan/tools/cli.js'),
     ];
     const cli = cliCandidates.find((one) => fs.existsSync(one));
-    const cmd = cli ? process.execPath : 'mise';
+    const cmd = cli ? process.execPath : 'kitan';
     const args = cli ? [cli, 'check', root, '--runs', '10', '--steps', '80'] : ['check', root, '--runs', '10', '--steps', '80'];
     execFile(cmd, args, { cwd: root, timeout: 15000 }, (_err, stdout, stderr) => {
       diagnostics.clear();
@@ -158,7 +158,7 @@ function activate(context) {
         const severity = line.trim().startsWith('✗') ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning;
         const row = Math.max(0, Number(lineStr) - 1);
         const diag = new vscode.Diagnostic(new vscode.Range(row, 0, row, 120), message, severity);
-        diag.source = 'mise check';
+        diag.source = 'kitan check';
         if (!byFile.has(full)) byFile.set(full, []);
         byFile.get(full).push(diag);
       }
@@ -167,9 +167,9 @@ function activate(context) {
   };
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('mise.check', () => runCheck()),
+    vscode.commands.registerCommand('kitan.check', () => runCheck()),
     vscode.workspace.onDidSaveTextDocument((doc) => {
-      if (doc.languageId === 'mise' || path.basename(doc.uri.fsPath) === 'game.js') runCheck(doc.uri);
+      if (doc.languageId === 'kitan' || path.basename(doc.uri.fsPath) === 'game.js') runCheck(doc.uri);
     }),
   );
 }

@@ -1,4 +1,4 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 import '@fontsource-variable/noto-sans-tc';
 import { 星座 } from './ui/星座.js';
 

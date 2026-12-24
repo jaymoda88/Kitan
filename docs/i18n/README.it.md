@@ -1,4 +1,4 @@
-# Mise
+# Kitan 綺譚
 
 [English](../../README.md) | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Français](README.fr.md) | [Español](README.es.md) | **Italiano** | [Deutsch](README.de.md) | [Português (BR)](README.pt-BR.md)
 
@@ -6,12 +6,12 @@ Un motore di gioco HTML orientato al testo, con animazioni di scena integrate, r
 
 > **Showcase UI/UX in 5 lingue & Playground online senza installazione**: <https://jaymoda88.github.io/Mise/?lang=en>
 
-- Gli script sono scritti in file di testo `.mise` precompilati in JavaScript. Basta un solo file `.mise` per giocare, senza dichiarare le variabili in anticipo.
+- Gli script sono scritti in file di testo `.kitan` precompilati in JavaScript. Basta un solo file `.kitan` per giocare, senza dichiarare le variabili in anticipo.
 - Pulsanti, campi di input, timer e componenti personalizzati si scrivono direttamente nello script senza JavaScript.
 - I ritratti supportano livelli componibili, espressioni, tinture, maschere, animazione fotogramma per fotogramma e battito di ciglia.
 - Palco multi-personaggio integrato (`@show` / `@hide` / evidenziazione di chi parla) e aree cliccabili sugli sfondi (`@click`).
 - I PNG seguono autonomamente la propria routine giornaliera tra stanze, azioni e pause.
-- Dichiara una statistica una sola volta: Mise gestisce barra laterale, limiti (`min`/`max`), verifica dei costi e salvataggio.
+- Dichiara una statistica una sola volta: Kitan gestisce barra laterale, limiti (`min`/`max`), verifica dei costi e salvataggio.
 - Barre laterali, menu, inventari, intestazioni/piè di pagina, finestre modali e suggerimenti si scrivono senza JS.
 - Sei layout predefiniti (`Minimal`, `Tre colonne`, `Barra laterale`, `Visual Novel`, `Mobile`, `Pagina di libro`), personalizzabili a blocchi o interamente in HTML.
 - Font, dimensioni, colori, raggi e velocità esposti tramite variabili CSS; supporta HTML personalizzato nelle scelte, testo verticale e cambio di layout in corso di partita.
@@ -20,11 +20,11 @@ Un motore di gioco HTML orientato al testo, con animazioni di scena integrate, r
 - Un unico script con tabelle CSV multilingua consente di cambiare lingua in tempo reale condividendo i salvataggi.
 - Sistema nativo di mod `.zip`: più mod che modificano punti diversi dello stesso passaggio convivono senza problemi.
 - Immagini, video, SVG e tabelle restano intatti dopo salvataggio e caricamento.
-- Oggetti ed eventi in CSV, YAML o JSON; anche le stringhe nei file di dati possono essere eseguite come script Mise.
+- Oggetti ed eventi in CSV, YAML o JSON; anche le stringhe nei file di dati possono essere eseguite come script Kitan.
 - Musica di sottofondo, suoni ambientali e playlist con dissolvenza e ripresa al caricamento.
 - Memoria cross-run (`@remember`), continua partita, codici di salvataggio ed esportazione/importazione completa inclusi.
 - Integra qualsiasi libreria JS/CSS (React, WebGL, Chart.js...) in pannelli persistenti mai distrutti al cambio pagina.
-- Impacchetta l'intero gioco in un singolo HTML apribile con doppio clic o in un archivio `.zip` per itch.io (`mise build --itch`).
+- Impacchetta l'intero gioco in un singolo HTML apribile con doppio clic o in un archivio `.zip` per itch.io (`kitan build --itch`).
 - Migra automaticamente progetti SugarCube 2 generando un report con file, righe e parti da adattare.
 
 ## Per iniziare
@@ -61,28 +61,28 @@ node tools/cli.js dev ../mio-gioco
 
 | Comando | Funzione |
 |---|---|
-| `mise dev` | Server di sviluppo (` `` ` apre il debug drawer, `/map` mostra la mappa dei passaggi) |
-| `mise import vecchio.html nuovo` | [Converti un gioco SugarCube in un progetto Mise](../sugarcube.md#把現有的遊戲搬過來) |
-| `mise check` | Controlli statici (link, variabili, asset, dati) + 60 partite casuali automatiche. [Cosa verifica](../game.md#mise-check-會抓什麼) |
-| `mise layout 側欄` | Copia un layout predefinito in `layouts/` per modificarlo liberamente |
-| `mise lang it` | Genera o aggiorna `lang/it.csv` dallo script |
-| `mise build` | Compila in `dist/` (`--itch` genera uno `.zip` pronto per itch.io) |
-| `mise mod` | `mise mod check` / `mise mod pack` per validare e impacchettare mod `.zip` |
+| `kitan dev` | Server di sviluppo (` `` ` apre il debug drawer, `/map` mostra la mappa dei passaggi) |
+| `kitan import vecchio.html nuovo` | [Converti un gioco SugarCube in un progetto Kitan](../sugarcube.md#把現有的遊戲搬過來) |
+| `kitan check` | Controlli statici (link, variabili, asset, dati) + 60 partite casuali automatiche. [Cosa verifica](../game.md#kitan-check-會抓什麼) |
+| `kitan layout 側欄` | Copia un layout predefinito in `layouts/` per modificarlo liberamente |
+| `kitan lang it` | Genera o aggiorna `lang/it.csv` dallo script |
+| `kitan build` | Compila in `dist/` (`--itch` genera uno `.zip` pronto per itch.io) |
+| `kitan mod` | `kitan mod check` / `kitan mod pack` per validare e impacchettare mod `.zip` |
 
 ## Struttura del progetto
 
 ```
 mio-gioco/
-  story/*.mise     Passaggi (supporta anche .md). Unica cartella obbligatoria
+  story/*.kitan    Passaggi (supporta anche .md). Unica cartella obbligatoria
   data/            Tabelle csv, yaml, json
   game.js          Statistiche, ritratti, attori, PNG, scene, impostazioni
   layouts/*.html   Template HTML personalizzati
   assets/          Immagini, video, audio
-  lang/*.csv       Traduzioni generate con mise lang
+  lang/*.csv       Traduzioni generate con kitan lang
   vendor/          Librerie classiche .js / .css
   style.css        Stili personalizzati prioritari sul motore
   shell.html       Shell HTML e schermata di caricamento
-  mise.json        Titolo, id, lingua predefinita, icona
+  kitan.json       Titolo, id, lingua predefinita, icona
 ```
 
 ```
@@ -126,4 +126,4 @@ npm run parity
 
 ## Licenza
 
-Mise è distribuito con [licenza MIT](../../LICENSE). I componenti React Bits in `examples/dive/ui/react-bits` e `showcase/kit` sono di David Haz e mantengono la propria [licenza MIT + Commons Clause](../../showcase/kit/LICENSE.md): puoi usarli in un gioco o in un sito, ma non rivendere né ridistribuire i componenti stessi.
+Kitan è distribuito con [licenza MIT](../../LICENSE). I componenti React Bits in `examples/dive/ui/react-bits` e `showcase/kit` sono di David Haz e mantengono la propria [licenza MIT + Commons Clause](../../showcase/kit/LICENSE.md): puoi usarli in un gioco o in un sito, ma non rivendere né ridistribuire i componenti stessi.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useApi, useGame } from 'mise-engine/react';
+import { useApi, useGame } from 'kitan/react';
 
 globalThis.seen = { 畫: 0, 掛: 0, 收: 0 };
 

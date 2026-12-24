@@ -1,5 +1,5 @@
 /**
- * 對標計分表：docs/parity.json 記著 SugarCube 的每一項功能，Mise 做到沒有。
+ * 對標計分表：docs/parity.json 記著 SugarCube 的每一項功能，Kitan 做到沒有。
  *
  *   npm run parity                 每一類做到幾項
  *   npm run parity -- 沒有          列出還沒有的（也可以給「有」「部分」「不需要」）

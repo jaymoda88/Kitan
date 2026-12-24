@@ -119,7 +119,7 @@ test('內建的特效、面板、版面用法都有文件', () => {
 });
 
 test('CSS 變數都有文件', () => {
-  const root = /:root \{([\s\S]*?)\}/.exec(read('src/style/mise.css'))[1];
+  const root = /:root \{([\s\S]*?)\}/.exec(read('src/style/kitan.css'))[1];
   documented([...root.matchAll(/(--m-[\w-]+):/g)].map((match) => match[1]), ['layout'], 'CSS 變數');
 });
 
@@ -142,7 +142,7 @@ test('劇本文件裡的每一段範例都編得過', () => {
   for (const sample of samples) {
     const text = sample.startsWith('::') ? sample : `:: 範例\n${sample}`;
     // [修補] 只有模組能用，所以用模組的讀法驗
-    const run = () => (/^:: .*\[修補\]/.test(text) ? split(text, '文件.mise').forEach(readPatch) : compileNow(text, '文件.mise'));
+    const run = () => (/^:: .*\[修補\]/.test(text) ? split(text, '文件.kitan').forEach(readPatch) : compileNow(text, '文件.kitan'));
     assert.doesNotThrow(run, `這一段範例編不過：\n${sample}`);
   }
 });
@@ -160,7 +160,7 @@ test('E、E.store、o 的公開成員都有文件和型別', () => {
   const inside = {
     Engine: ['initialState', 'turn', 'local', 'iterate', 'passage', 'unknown', 'lost', 'describeCost', 'schema', 'defaults', 'again', 'posed', 'returning', 'read', 'write', 'fit', 'put', 'reveal', 'kept', 'mark', 'submit', 'retouch', 'tick', 'piece', 'openings', 'guessed', 'unknownTag', 'edgesOf', 'window', 'shut', 'curtain', 'panelList', 'steady', 'popups', 'script', 'scripts', 'ours', 'suspect'],
     Store: ['readonly', 'tail', 'recover', 'locked', 'declare', 'effect', 'untracked', 'flush', 'begin', 'abort', 'forget', 'undo', 'lastStepSize', 'replace', 'merge', 'absorb', 'track', 'trigger', 'note', 'notes', 'redo'],
-    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'keep', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet', 'fixed', 'tip', 'insert', 'params', 'at', 'base', 'H', 'dialogs', 'stage', 'wants', 'spot', 'host', 'talk', 'moods'],
+    Output: ['mise', 'url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'keep', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet', 'fixed', 'tip', 'insert', 'params', 'at', 'base', 'H', 'dialogs', 'stage', 'wants', 'spot', 'host', 'talk', 'moods'],
   };
   const check = (Type, all, page) => {
     for (const name of inside[Type]) assert.ok(all.includes(name), `${Type}.${name} 已經不在了，可以從內部清單拿掉`);
@@ -192,7 +192,7 @@ test('面板的 api、圖片、動畫迴圈、設定、時鐘、存檔都有文�
   documented(open, ['api'], '存檔');
 });
 
-test('mise-engine 匯出的每個名字都有文件和型別', () => {
+test('kitan 匯出的每個名字都有文件和型別', () => {
   const text = read('src/index.js');
   const names = [...text.matchAll(/^export \{([^}]*)\}/gm)].flatMap((match) => match[1].split(',').map((name) => name.trim())).concat([...text.matchAll(/^export (?:async )?(?:const|function) (\w+)/gm)].map((match) => match[1]));
   assert.ok(names.includes('defineGame') && names.includes('boot') && names.includes('Engine'));

@@ -6,22 +6,23 @@ import { check, collectText } from './check.js';
 import { writeLang } from './words.js';
 import { PRESET_NAMES } from '../src/core/layout.js';
 import { presetName } from '../src/core/presets.js';
+import { configName } from './data.js';
 import { eject } from './eject.js';
 import { ENGINE, assetSize, bundle, openProject, toHtml } from './project.js';
 import { zip } from './zip.js';
 
-/** mise new --from 可以選的範本，都是 examples/ 裡能玩的遊戲。 */
+/** kitan new --from 可以選的範本，都是 examples/ 裡能玩的遊戲。 */
 const TEMPLATES = { 聊天: 'phone-chat', 商店: 'market', 戰鬥: 'duel', 小說: 'letter' };
 
-const HELP = `mise new <資料夾>          開一個新遊戲                        --from ${Object.keys(TEMPLATES).join('｜')}  從現成的遊戲改起
-                                                                    --ui ${PRESET_NAMES.join('｜')}  選一種畫面
-mise dev [資料夾]          開發伺服器，存檔就更新，進度不會掉   --port 4173 --start 段落名稱
-mise import <舊遊戲> <資料夾>  把 SugarCube 遊戲（.html、.twee）轉成 Mise 專案   --report 只看能轉多少，不寫檔
-mise layout [畫面] [資料夾]  把 UI preset 複製成自己的檔案          --as 版面名稱
-mise lang <語言> [資料夾]   把要翻的字整理成 lang/語言.csv，填好譯文就多一種語言。再跑一次會補上新的句子
-mise build [資料夾]        打包成網頁，放在 dist/              --inline 全部塞進單一 HTML　--folder 素材分開放　--itch 打包成 itch.io 的 .zip
-mise mod <check|pack>      檢查或打包模組                        check <模組> [遊戲]　pack <模組資料夾> [輸出.zip]
-mise check [資料夾]        檢查連結、變數、素材，並亂走劇情找錯   --runs 60 --steps 250`;
+const HELP = `kitan new <資料夾>          開一個新遊戲                        --from ${Object.keys(TEMPLATES).join('｜')}  從現成的遊戲改起
+                                                                     --ui ${PRESET_NAMES.join('｜')}  選一種畫面
+kitan dev [資料夾]          開發伺服器，存檔就更新，進度不會掉   --port 4173 --start 段落名稱
+kitan import <舊遊戲> <資料夾>  把 SugarCube 遊戲（.html、.twee）轉成 Kitan 專案   --report 只看能轉多少，不寫檔
+kitan layout [畫面] [資料夾]  把 UI preset 複製成自己的檔案          --as 版面名稱
+kitan lang <語言> [資料夾]   把要翻的字整理成 lang/語言.csv，填好譯文就多一種語言。再跑一次會補上新的句子
+kitan build [資料夾]        打包成網頁，放在 dist/              --inline 全部塞進單一 HTML　--folder 素材分開放　--itch 打包成 itch.io 的 .zip
+kitan mod <check|pack>      檢查或打包模組                        check <模組> [遊戲]　pack <模組資料夾> [輸出.zip]
+kitan check [資料夾]        檢查連結、變數、素材，並亂走劇情找錯   --runs 60 --steps 250`;
 
 /** 後面要接東西的。 */
 const VALUED = new Set(['port', 'start', 'runs', 'steps', 'from', 'ui', 'as']);
@@ -41,17 +42,17 @@ const dir = args[0] ?? '.';
 const size = (bytes) => (bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.round(bytes / 1e3)} KB`);
 const INLINE_LIMIT = 12e6;
 
-/** 讓編輯器認得 mise-engine，打字時會提示有哪些欄位。 */
+/** 讓編輯器認得 kitan，打字時會提示有哪些欄位。 */
 async function editorConfig(target) {
   const types = path.relative(target, path.join(ENGINE, 'src/index.d.ts')).split(path.sep).join('/');
   const near = types.startsWith('.') ? types : `./${types}`;
-  const editor = { compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx', paths: { 'mise-engine': [near], 'mise-engine/react': [near.replace(/index\.d\.ts$/, 'react.d.ts')] } }, exclude: ['dist', 'node_modules'] };
+  const editor = { compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx', paths: { 'kitan': [near], 'kitan/react': [near.replace(/index\.d\.ts$/, 'react.d.ts')] } }, exclude: ['dist', 'node_modules'] };
   await writeFile(path.join(target, 'jsconfig.json'), `${JSON.stringify(editor, null, 2)}\n`);
 }
 
 const commands = {
   async new() {
-    if (!args[0]) throw Object.assign(new Error('要給一個資料夾名稱：mise new 我的遊戲'), { friendly: true });
+    if (!args[0]) throw Object.assign(new Error('要給一個資料夾名稱：kitan new 我的遊戲'), { friendly: true });
     const target = path.resolve(dir);
     if (existsSync(target)) throw Object.assign(new Error(`${target} 已經存在，不會覆蓋。`), { friendly: true });
     const { from } = flags;
@@ -64,15 +65,15 @@ const commands = {
     await mkdir(path.join(target, 'assets'), { recursive: true });
     // id 是存檔用的識別，資料夾以後改名也認得
     const title = path.basename(target);
-    const { icon } = from ? JSON.parse(await readFile(path.join(source, 'mise.json'), 'utf8')) : {};
-    await writeFile(path.join(target, 'mise.json'), `${JSON.stringify({ title, id: title, icon, ...(ui ? { layout: { preset: ui } } : {}) }, null, 2)}\n`);
+    const { icon } = from ? JSON.parse(await readFile(path.join(source, configName(source)), 'utf8')) : {};
+    await writeFile(path.join(target, 'kitan.json'), `${JSON.stringify({ title, id: title, icon, ...(ui ? { layout: { preset: ui } } : {}) }, null, 2)}\n`);
     await editorConfig(target);
     console.log(`已建立 ${target}`);
   },
 
   async import() {
     const [from, to] = args;
-    if (!from || (!to && !flags.report)) throw Object.assign(new Error('要給舊遊戲和新資料夾：mise import 舊遊戲.html 新遊戲。只想看能轉多少，加 --report。'), { friendly: true });
+    if (!from || (!to && !flags.report)) throw Object.assign(new Error('要給舊遊戲和新資料夾：kitan import 舊遊戲.html 新遊戲。只想看能轉多少，加 --report。'), { friendly: true });
     const target = to && path.resolve(to);
     if (!flags.report && existsSync(target)) throw Object.assign(new Error(`${target} 已經存在，不會覆蓋。`), { friendly: true });
     const { convertGame, outline, readGame, writeGame } = await import('./import.js');
@@ -84,7 +85,7 @@ const commands = {
     await editorConfig(target);
     if (copied) console.log(`\n素材放進去 ${copied} 個。`);
     if (missing.length) console.log(`${copied ? '' : '\n'}有 ${missing.length} 個素材找不到，名單在報告最後面。`);
-    console.log(`\n已建立 ${target}\n每一處在哪一行，看 import-report.txt。接著用 mise check 檢查，mise dev 開來玩。`);
+    console.log(`\n已建立 ${target}\n每一處在哪一行，看 import-report.txt。接著用 kitan check 檢查，kitan dev 開來玩。`);
   },
 
   async dev() {
@@ -104,7 +105,7 @@ const commands = {
 
   async lang() {
     const [code, where = '.'] = args;
-    if (!code) throw Object.assign(new Error('要給語言代號：mise lang en。英文是 en，日文是 ja，簡中是 zh-Hans。'), { friendly: true });
+    if (!code) throw Object.assign(new Error('要給語言代號：kitan lang en。英文是 en，日文是 ja，簡中是 zh-Hans。'), { friendly: true });
     try {
       new Intl.Locale(code);
     } catch {

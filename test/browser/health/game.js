@@ -7,7 +7,7 @@ CanvasRenderingContext2D.prototype.clearRect = function (...area) {
 };
 
 export default {
-  id: 'mise-health-checks',
+  id: 'kitan-health-checks',
   title: '體質檢查',
   start: '起',
   clock: { start: '08:00' },

@@ -1,8 +1,8 @@
 /** 路線圖第 20、21、26 項：檔案、外殼、預先載入、存檔、跨周目記憶、資料裡的劇本。用 files/ 這個小遊戲跑。 */
 {
   const { wait, $, $$, same, yes, pick, go, fresh } = globalThis.checkTools;
-  const check = (name, run) => globalThis.addCheck(name, run, { game: 'mise-file-checks' });
-  const S = () => Mise.engine.S;
+  const check = (name, run) => globalThis.addCheck(name, run, { game: 'kitan-file-checks' });
+  const S = () => Kitan.engine.S;
   const text = (node) => node.textContent.replace(/\s+/g, ' ').trim();
   const top = () => $$('dialog[open]').at(-1);
   const press = (label, root = document) => {
@@ -13,11 +13,11 @@
     return wait(80);
   };
   const saves = async () => {
-    Mise.engine.open('saves');
+    Kitan.engine.open('saves');
     for (let i = 0; i < 50 && !top()?.querySelector('.m-slot'); i++) await wait(20); // 清單要等資料庫
     return top();
   };
-  const session = 'mise:session:mise-file-checks';
+  const session = 'kitan:session:kitan-file-checks';
   /** 重新整理。forget：連這個分頁留著的那一份也不要，等於關掉再開。 */
   const reload = (stage, forget = false) => {
     sessionStorage.setItem('階段', stage);
@@ -35,10 +35,10 @@
   check('21 重新整理後還能往回退；關掉再開會問要不要接著玩', async () => {
     const stage = sessionStorage.getItem('階段');
     if (!stage) {
-      await Mise.saves.clear();
-      Mise.engine.memory.clear();
+      await Kitan.saves.clear();
+      Kitan.engine.memory.clear();
       await fresh();
-      yes($('#mise [data-panel]') || $('#mise .m-app'), '遊戲沒有放在 #mise 裡');
+      yes($('#kitan [data-panel]') || $('#kitan .m-app'), '遊戲沒有放在 #kitan 裡');
       yes($$('.m-log button').find((one) => text(one) === '繼續吧').disabled, '還沒有存檔就能按繼續');
       await pick('開始');
       await pick('買');
@@ -47,16 +47,16 @@
     }
     if (stage === '退') {
       same([S().錢, S().包.length, top()], [4, 2, undefined]);
-      Mise.engine.back();
-      Mise.engine.back();
+      Kitan.engine.back();
+      Kitan.engine.back();
       await wait();
-      same([S().錢, S()._passage, Mise.engine.canForward], [10, '街上', true]);
-      Mise.engine.back();
-      same([S()._passage, Mise.engine.canBack], ['標題', false]);
-      Mise.engine.jump(3);
+      same([S().錢, S()._passage, Kitan.engine.canForward], [10, '街上', true]);
+      Kitan.engine.back();
+      same([S()._passage, Kitan.engine.canBack], ['標題', false]);
+      Kitan.engine.jump(3);
       await wait();
       same([S().錢, text($('.m-log')).endsWith('買了。')], [4, true]);
-      await Mise.saves.write('slot-2');
+      await Kitan.saves.write('slot-2');
       return reload('問', true);
     }
     sessionStorage.removeItem('階段');
@@ -72,7 +72,7 @@
     yes($('link[rel=icon]').href.startsWith('data:image/png'), '沒有圖示');
     yes(document.title.startsWith('檔案檢查') || document.title.includes('/'), document.title);
     same(globalThis.loading, { 封面: true, 開始: { 進度: 0, 字: '' }, 最後: { 進度: 1, 字: '100%' } });
-    yes(Mise.engine.warnings.some((one) => one.includes('沒有.png')), '載不到的沒有提醒');
+    yes(Kitan.engine.warnings.some((one) => one.includes('沒有.png')), '載不到的沒有提醒');
     same($('#封面'), null, '開始之後載入畫面要收掉：');
   });
 
@@ -83,7 +83,7 @@
     same($('.m-log strong')?.textContent, '結實');
     await press('買');
     same([S().錢, text($('.m-live'))], [7, '7']);
-    Mise.saves.import(Mise.saves.export());
+    Kitan.saves.import(Kitan.saves.export());
     await wait();
     await press('買');
     same([S().錢, text($('.m-live')), S()._foreign], [4, '4', 'clean']);
@@ -94,21 +94,21 @@
   check('26 惡意存檔：文字裡的程式不會跑，重新整理、回上一步之後也不會', async () => {
     await fresh();
     await pick('開始');
-    const evil = Mise.saves.pack();
+    const evil = Kitan.saves.pack();
     const code = '{globalThis.pwn = 1}{html: "<img src=x onerror=globalThis.pwn=1>"}';
     evil.state.說明 = code;
     const spot = Object.keys(evil.state._local).find((id) => evil.state._local[id]['?of']);
     evil.state._local[spot]['?of'] = `@文:{live: globalThis.pwn = 1}\n+ ${code}`;
     evil.state._log[0].html += `<span class="m-live" data-live="@文:{live: globalThis.pwn = 1}|0"></span><button data-goto="@文:${code.replaceAll('"', '&quot;')}">x</button><span class="m-tip" tabindex="0" data-tip="@文:${code.replaceAll('"', '&quot;')}">y</span>`;
-    Mise.saves.import(JSON.stringify(evil));
+    Kitan.saves.import(JSON.stringify(evil));
     await wait();
     $('.m-log [data-goto^="@文"]')?.click();
     $('.m-log .m-tip')?.click();
     await wait();
     await go('說明');
     yes(text($('.m-log')).includes('globalThis.pwn'), '應該照原樣印出來');
-    Mise.engine.back();
-    Mise.saves.resume(Mise.saves.keep());
+    Kitan.engine.back();
+    Kitan.saves.resume(Kitan.saves.keep());
     await wait();
     same([globalThis.pwn, S()._foreign], [undefined, 'risky']);
     await fresh();
@@ -126,14 +126,14 @@
     await pick('停');
     await wait(80);
     yes(puts().every((one) => !one.disabled), '停戰之後還是不能存');
-    Mise.engine.act(() => void (S().戰 = true));
+    Kitan.engine.act(() => void (S().戰 = true));
     await wait(80);
     yes(puts().every((one) => one.disabled), '又打起來卻還能存');
   });
 
   check('21 存檔碼：產生、貼上、讀取；整包匯入會先問', async () => {
     await fresh();
-    await Mise.saves.clear();
+    await Kitan.saves.clear();
     await pick('開始');
     await pick('買');
     let box = await saves();
@@ -150,10 +150,10 @@
     await wait(80);
     same([S().錢, top()], [7, undefined]);
 
-    await Mise.saves.write('slot-1');
-    const all = await Mise.saves.exportAll();
-    await Mise.saves.clear();
-    await Mise.saves.write('slot-3');
+    await Kitan.saves.write('slot-1');
+    const all = await Kitan.saves.exportAll();
+    await Kitan.saves.clear();
+    await Kitan.saves.write('slot-3');
     box = await saves();
     // 用程式交一個檔案給「從檔案匯入」
     const real = HTMLInputElement.prototype.click;
@@ -179,7 +179,7 @@
 
   check('21 繼續遊戲：文字裡的按鈕和版面的按鈕；清除跨周目紀錄', async () => {
     await fresh();
-    await Mise.saves.clear();
+    await Kitan.saves.clear();
     await wait(80);
     const inText = () => $$('.m-log button').find((one) => text(one) === '繼續吧');
     const inLayout = () => $('.m-app').shadowRoot.querySelector('#接著');
@@ -187,7 +187,7 @@
     yes(text($('.m-log')).startsWith('又來了'), text($('.m-log')));
     await pick('開始');
     await pick('買');
-    await Mise.saves.write('slot-1');
+    await Kitan.saves.write('slot-1');
     await go('標題');
     await wait(80);
     same([inText().disabled, inLayout().disabled], [false, false]);
@@ -197,10 +197,10 @@
     const box = await saves();
     await press('清除跨周目紀錄', box);
     await press('確定清除', box);
-    same([localStorage.getItem('mise:memory:mise-file-checks'), Mise.engine.memory.size], ['{}', 0]);
+    same([localStorage.getItem('kitan:memory:kitan-file-checks'), Kitan.engine.memory.size], ['{}', 0]);
     await press('關閉', top());
     await fresh();
     yes(text($('.m-log')).startsWith('第一次'), text($('.m-log')));
-    await Mise.saves.clear();
+    await Kitan.saves.clear();
   });
 }

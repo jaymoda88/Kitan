@@ -4,8 +4,8 @@
  */
 {
   const checks = [];
-  /** dev：只在開發版（mise dev）的那一頁跑。game：給哪一個小遊戲跑。 */
-  const check = (name, run, { dev = false, game = 'mise-browser-checks' } = {}) => checks.push({ name, run, dev, game });
+  /** dev：只在開發版（kitan dev）的那一頁跑。game：給哪一個小遊戲跑。 */
+  const check = (name, run, { dev = false, game = 'kitan-browser-checks' } = {}) => checks.push({ name, run, dev, game });
   const wait = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -17,17 +17,17 @@
     if (!value) throw new Error(what);
   };
   const pick = async (label) => {
-    const item = Mise.engine.menu().find((one) => one.label === label);
+    const item = Kitan.engine.menu().find((one) => one.label === label);
     yes(item, `沒有選項「${label}」`);
-    Mise.engine.choose(item.id);
+    Kitan.engine.choose(item.id);
     await wait();
   };
   const go = async (name) => {
-    Mise.engine.go(name);
+    Kitan.engine.go(name);
     await wait();
   };
   const fresh = async () => {
-    Mise.engine.start(1);
+    Kitan.engine.start(1);
     await wait();
   };
 
@@ -41,13 +41,13 @@
     const before = shape();
     for (const name of fullHouse) yes(before.some((one) => one.toLowerCase().startsWith(name)), `一開始就沒有 ${name}`);
     const html = $('.m-log').innerHTML;
-    await Mise.saves.write('slot-1');
+    await Kitan.saves.write('slot-1');
     await go('二');
-    await Mise.saves.read('slot-1');
+    await Kitan.saves.read('slot-1');
     await wait();
     same(shape(), before, '讀檔：');
     same($('.m-log').innerHTML, html, '讀檔後的 HTML：');
-    Mise.saves.import(Mise.saves.export(), { trusted: true }); // 重新整理走的就是這條路
+    Kitan.saves.import(Kitan.saves.export(), { trusted: true }); // 重新整理走的就是這條路
     await wait();
     same($('.m-log').innerHTML, html, '重新整理後的 HTML：');
   });
@@ -57,7 +57,7 @@
     const before = shape();
     const attrs = () => ['#雨', '#名', '.m-log circle', '.m-log use', '.m-log select', '.m-log svg'].map((one) => $(one).cloneNode().outerHTML);
     const wanted = attrs();
-    Mise.saves.import(Mise.saves.export());
+    Kitan.saves.import(Kitan.saves.export());
     await wait();
     same(shape(), before);
     same(attrs(), wanted, '屬性：');
@@ -88,14 +88,14 @@
 
   check(`1 ${attacks.length} 種藏在存檔檔案裡的攻擊都進不來`, async () => {
     await fresh();
-    const good = Mise.saves.export();
+    const good = Kitan.saves.export();
     const found = [];
     for (const bad of attacks) {
       const save = JSON.parse(good);
       Object.assign(save.state._log[0], { html: bad, label: bad });
       save.state.簡介 = bad;
       try {
-        Mise.saves.import(JSON.stringify(save));
+        Kitan.saves.import(JSON.stringify(save));
         await wait(8);
         await pick('看');
       } catch (error) {
@@ -108,14 +108,14 @@
       if (window.pwn || live.length || outside.some((node) => node.localName !== 'use' || !(node.getAttribute('href') ?? '#').startsWith('#')) || fixed) found.push(`${bad} → ${JSON.stringify({ pwn: window.pwn, live, fixed, outside: outside.map((node) => node.outerHTML) })}`);
       delete window.pwn;
     }
-    Mise.saves.import(good);
+    Kitan.saves.import(good);
     same(found, []);
   });
 
   check('1 內文裡的連結用到變數時，javascript: 會被拿掉', async () => {
     await fresh();
     same($('#壞連結').getAttribute('href'), '');
-    yes(Mise.engine.warnings.some((text) => text.includes('這個網址會執行程式')), '沒有留下警告');
+    yes(Kitan.engine.warnings.some((text) => text.includes('這個網址會執行程式')), '沒有留下警告');
   });
 
   // ---- 2. 圖片和影片路徑自動對 ----
@@ -139,14 +139,14 @@
 
   check('2 存檔只存短路徑；換了變數，即時區塊的圖會跟著換', async () => {
     await fresh();
-    const file = Mise.saves.export();
+    const file = Kitan.saves.export();
     yes(!file.includes('base64') && file.includes('圖/紅.png'), '存檔裡有 base64');
     await go('二');
     same(await loaded($('.即時圖')), 6);
-    Mise.engine.act(() => { Mise.engine.S.衣 = '紅'; });
+    Kitan.engine.act(() => { Kitan.engine.S.衣 = '紅'; });
     await wait();
     same(await loaded($('.即時圖')), 8);
-    same(Mise.engine.warnings.filter((text) => text.includes('素材「圖')), []);
+    same(Kitan.engine.warnings.filter((text) => text.includes('素材「圖')), []);
   });
 
   check('4 @live 放在 <svg> 和 <table> 裡都畫得出來，會跟著數值變', async () => {
@@ -162,13 +162,13 @@
   globalThis.checkTools = { wait, $, $$, same, yes, pick, go, fresh, loaded };
 
   globalThis.runChecks = async () => {
-    for (let i = 0; i < 100 && !globalThis.Mise?.engine; i++) await wait(30);
+    for (let i = 0; i < 100 && !globalThis.Kitan?.engine; i++) await wait(30);
     const results = [];
     const errors = [];
     addEventListener('error', (event) => event.message && errors.push(event.message));
     // 網址後面加 #5 或 #1,2 就只跑那幾項
     const only = location.hash.slice(1).split(',').filter(Boolean);
-    for (const { name, run } of checks.filter((one) => one.dev === Mise.engine.dev && one.game === Mise.engine.config.id && (!only.length || only.includes(one.name.split(' ')[0])))) {
+    for (const { name, run } of checks.filter((one) => one.dev === Kitan.engine.dev && one.game === Kitan.engine.config.id && (!only.length || only.includes(one.name.split(' ')[0])))) {
       globalThis.checkNow = name;
       try {
         await run();

@@ -1,4 +1,4 @@
-/** 解析：.mise 文字 → 段落 → 語法樹。不產生程式碼，那是 lang.js 的事。 */
+/** 解析：.kitan 文字 → 段落 → 語法樹。不產生程式碼，那是 lang.js 的事。 */
 
 import { regionOf } from './presets.js';
 import { FENCE, stripComments } from './markup.js';
@@ -56,11 +56,11 @@ export function boardOf(tags) {
 
 const indentOf = (line) => /^[ \t\u3000]*/.exec(line)[0].replace(/\t/g, '    ').length;
 
-/** 解析整個 .mise 檔。 */
+/** 解析整個 .kitan 檔。 */
 export const parse = (source, file) => split(source, file).map(settle);
 
-/** 把一個 .mise 檔切成段落，只看標題，還不解析內容。 */
-export function split(source, file = 'story.mise') {
+/** 把一個 .kitan 檔切成段落，只看標題，還不解析內容。 */
+export function split(source, file = 'story.kitan') {
   const passages = [];
   let current = null;
   let fenced = false; // ``` 裡面的 :: 不是段落標題
@@ -109,7 +109,7 @@ export function parseBody(passage) {
 
 /** 引擎自己的關鍵字，元件不能同名。 */
 export const RESERVED = new Set(
-  `if else elseif end for while break continue switch case default live after timer every stop js set do goto include mise remember forget group hint need cost id click args content slot replace append prepend remove
+  `if else elseif end for while break continue switch case default live after timer every stop js set do goto include kitan mise remember forget group hint need cost id click args content slot replace append prepend remove
   scene cast look show hide actor layout theme advance restart mount dialog emote effect bgm ambient sfx audio playlist`.split(/\s+/),
 );
 
@@ -220,9 +220,9 @@ function parseBlock(cursor, isEnd, inChoice = false) {
       flush();
       if (inChoice) cursor.fail('選項裡面不能再放選項。請用 -> 跳到另一個段落。', line);
       nodes.push(parseChoice(cursor, choice, raw, line));
-    } else if (trimmed.startsWith('{mise:') && matchBrace(trimmed, 0) === trimmed.length - 1) {
+    } else if (/^\{(?:kitan|mise):/.test(trimmed) && matchBrace(trimmed, 0) === trimmed.length - 1) {
       flush();
-      nodes.push({ type: 'mise', code: trimmed.slice(6, -1).trim(), line });
+      nodes.push({ type: 'kitan', code: trimmed.slice(trimmed.indexOf(':') + 1, -1).trim(), line });
     } else if (jump) {
       flush();
       nodes.push({ type: 'goto', target: jump[1], line });
@@ -349,9 +349,10 @@ function parseDirective(cursor, name, rest, line, inChoice) {
     case 'include':
       if (!rest) cursor.fail('@include 後面要有段落名稱。', line);
       return { type: 'include', target: rest, line };
-    case 'mise':
-      if (!rest) cursor.fail('@mise 後面要有一段文字，例如 @mise data.事件[0].內文。', line);
-      return { type: 'mise', code: rest, line };
+    case 'kitan':
+    case 'mise': // 舊名字
+      if (!rest) cursor.fail('@kitan 後面要有一段文字，例如 @kitan data.事件[0].內文。', line);
+      return { type: 'kitan', code: rest, line };
     case 'remember': {
       const match = /^([\p{L}_][\p{L}\p{N}_-]*)\s*(=(?!=)|to(?=\s)|\+=|-=)\s*(.+)$/su.exec(rest);
       if (!match) cursor.fail('寫法是 @remember 名稱 = 值，或 @remember 次數 += 1。名稱前面不用加 $。', line);

@@ -1,4 +1,4 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 
 const 上限 = 12;
 

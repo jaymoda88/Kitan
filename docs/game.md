@@ -1,7 +1,7 @@
 # game.js
 
 ```js
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 
 export default defineGame({
   id: 'my-game',      // 存檔識別，上線後不要改
@@ -11,7 +11,7 @@ export default defineGame({
 });
 ```
 
-這個檔可以不寫：資料夾裡只有 `.mise` 也能玩，從第一段開始。要數值條、立繪、場景、自己的設定項時再加。
+這個檔可以不寫：資料夾裡只有 `.kitan` 也能玩，從第一段開始。要數值條、立繪、場景、自己的設定項時再加。
 
 完整的例子在 `examples/harbor-inn/`。其他幾個樣子完全不同的在 `examples/`：手機聊天、商店、戰鬥、不用 `game.js` 的小說。用 VS Code 之類的編輯器打開，打字時會提示有哪些欄位。
 
@@ -23,7 +23,7 @@ export default defineGame({
 |---|---|---|
 | `id` | 存檔識別 | 用 `title` |
 | `version` | 存檔格式版本，見[存檔與改版](#存檔與改版) | 0 |
-| `title` | 遊戲名稱。可以是函式，跟著劇情變：`(S) => `第${S.章}章`` | `mise.json` 的 `title` |
+| `title` | 遊戲名稱。可以是函式，跟著劇情變：`(S) => `第${S.章}章`` | `kitan.json` 的 `title` |
 | `start` | 第一個段落 | 第一個檔案的第一段 |
 | `flow` | `'page'` 翻頁時清掉舊文字；`'log'` 一直往下接 | `'page'` |
 | `undo` | 可以回上一步幾次，`0` 是不能回 | 50 |
@@ -41,7 +41,7 @@ export default defineGame({
 | `setup(E)` | 引擎準備好、還沒開場時執行一次 | |
 | `plugins` | 外掛清單，見[外掛](plugins.md) | |
 | `blocks` `tags` | 自己的區塊和句中標記，見[外掛](plugins.md#區塊和句中標記) | |
-| `lang` | 劇本是用哪種語言寫的，介面也用它，見[介面文字](#介面文字) | `mise.json` 的 `lang`，再來是繁體中文 |
+| `lang` | 劇本是用哪種語言寫的，介面也用它，見[介面文字](#介面文字) | `kitan.json` 的 `lang`，再來是繁體中文 |
 | `strings` | 換掉介面上的字，見[介面文字](#介面文字) | |
 | `settings` | 玩家的設定，見[下面](#玩家的設定) | |
 | `dialogs` | 用程式畫的視窗，見[下面](#視窗) | |
@@ -104,7 +104,7 @@ shape: { 人: { '*': { 交情: { min: 0, max: 5, int: true } } } },
 on: { start(_, E) { E.S.房號 = 100 + E.H.random(1, 20); } },
 ```
 
-劇本裡寫過的變數[不用在這裡宣告](story.md#變數)，沒有人寫過的 `mise check` 會抓出來。想要更嚴格，讓沒宣告的一讀寫就報錯，設 `strict: true`。
+劇本裡寫過的變數[不用在這裡宣告](story.md#變數)，沒有人寫過的 `kitan check` 會抓出來。想要更嚴格，讓沒宣告的一讀寫就報錯，設 `strict: true`。
 
 - 不管是改一個數值，還是一次寫入整個物件，規則都會套用。
 - `int` 配 `perHour` 時，零頭會先存著，滿 1 才動。走十二次五分鐘和走一次一小時，結果一樣。
@@ -383,7 +383,7 @@ controls: {
 
 ## 介面文字
 
-`mise.json` 寫 `"lang": "en"`，按鈕、存檔視窗、錯誤訊息整套變英文。附的有 `zh-Hant`（預設）、`zh-Hans`、`en`、`ja`、`ko`。日期格式也跟著語言。
+`kitan.json` 寫 `"lang": "en"`，按鈕、存檔視窗、錯誤訊息整套變英文。附的有 `zh-Hant`（預設）、`zh-Hans`、`en`、`ja`、`ko`。日期格式也跟著語言。
 
 只想換幾句，左邊寫畫面上看到的字：
 
@@ -406,21 +406,21 @@ strings: {
 劇本只寫一份，每種語言是一張「原文、譯文」的表：
 
 ```bash
-mise lang en
+kitan lang en
 ```
 
 會把玩家看得到的字整理成 `lang/en.csv`，用試算表打開，填「譯文」那一欄就好：
 
 | 原文 | 譯文 | 類別 | 在哪 | 段落 |
 |---|---|---|---|---|
-| 湯還在滾。 | The soup is still boiling. | 內文 | 旅店.mise:12 | |
-| 回大廳 | Back to the hall | 選項 | 旅店.mise:15 | |
+| 湯還在滾。 | The soup is still boiling. | 內文 | 旅店.kitan:12 | |
+| 回大廳 | Back to the hall | 選項 | 旅店.kitan:15 | |
 
 `lang/` 裡有檔案，設定視窗就會多一個「語言」。第一次開遊戲時照瀏覽器的語言挑，對不上就用原文。玩到一半可以換，眼前這一頁馬上變成新語言，進度、存檔、打過的字都不變。
 
 - 沒翻的句子顯示原文，所以可以一邊翻一邊玩。
-- 劇本改了再跑一次 `mise lang en`：填過的留著，補上新句子。改過的句子先放舊譯文，備註標 `⚠`；刪掉的移到最後面。
-- `mise check` 會說還有幾句沒翻、哪一句的原文改過、哪一句譯文弄丟了 `{$錢}`，並用每種語言各亂走一次。
+- 劇本改了再跑一次 `kitan lang en`：填過的留著，補上新句子。改過的句子先放舊譯文，備註標 `⚠`；刪掉的移到最後面。
+- `kitan check` 會說還有幾句沒翻、哪一句的原文改過、哪一句譯文弄丟了 `{$錢}`，並用每種語言各亂走一次。
 - 檔案大可以拆：`lang/en/第一章.csv`、`lang/en/第二章.csv`。`.tsv` 和 `{ "原文": "譯文" }` 的 `.json` 也收。
 
 翻的時候：
@@ -548,7 +548,7 @@ settings: { 'volume.對白': { label: '對白', min: 0, max: 1, start: 1 } },
 
 劇本要用的資料放 [`data/`](story.md#資料表) 就好，不用 `import`。
 
-其他格式掛 esbuild 的外掛，寫在 `mise.json`。先在遊戲的資料夾 `npm install`：
+其他格式掛 esbuild 的外掛，寫在 `kitan.json`。先在遊戲的資料夾 `npm install`：
 
 ```json
 { "title": "我的遊戲", "plugins": ["esbuild-sass-plugin", ["./我的外掛.js", { "選項": 1 }]] }
@@ -578,7 +578,7 @@ preload: async (E) => { await 載入模型(); return ['ui/*']; }, // 自己等�
 
 ### 圖示、簡介、自己的外殼
 
-`mise.json` 的 `icon` 是分頁上的小圖（放在 `assets/`），`description` 是分享連結時的說明。
+`kitan.json` 的 `icon` 是分頁上的小圖（放在 `assets/`），`description` 是分享連結時的說明。
 
 想改整個網頁檔，在遊戲資料夾放 `shell.html`：
 
@@ -590,7 +590,7 @@ preload: async (E) => { await 載入模型(); return ['ui/*']; }, // 自己等�
   <meta property="og:image" content="https://example.com/封面.png">
 </head>
 <body>
-  <div id="mise">
+  <div id="kitan">
     <img src="assets/封面.png" alt="">
     <progress></progress> <b data-percent></b>
   </div>
@@ -598,8 +598,8 @@ preload: async (E) => { await 載入模型(); return ['ui/*']; }, // 自己等�
 </html>
 ```
 
-- 一定要有 `</head>`、`</body>` 和 `id="mise"` 的元素，遊戲會放在那裡。
-- `#mise` 裡先放的東西就是載入畫面。`<progress>` 會跟著走，`data-percent` 會填上百分比。
+- 一定要有 `</head>`、`</body>` 和 `id="kitan"` 的元素，遊戲會放在那裡。
+- `#kitan` 裡先放的東西就是載入畫面。`<progress>` 會跟著走，`data-percent` 會填上百分比。
 - `{{title}}` 會換成遊戲名稱。
 
 ## 存檔
@@ -640,7 +640,7 @@ migrations: { 2: (state) => { state.金錢 = state.錢; delete state.錢; } },
 
 讀檔時也會檢查規則：超出上下限的會收回範圍內，型別不對或選項已經不存在的，那一格改用預設值。
 
-## `mise check` 會抓什麼
+## `kitan check` 會抓什麼
 
 每一條都會指出檔名，大多有行號。有 ✗ 的要修，有 ・ 的看一眼就好。
 
@@ -649,7 +649,7 @@ migrations: { 2: (state) => { state.金錢 = state.錢; delete state.錢; } },
 | 劇本 | 印出 `[object Object]`、斷掉的連結、打錯的指令和變數（`_暫存` 也算）、沒關的標籤和 `@end`、全形符號、少了空格的 `:: 段落`、走不到的段落 |
 | 素材 | 找不到的圖片和聲音、空檔案、副檔名和內容不合、`style.css` 和 `shell.html` 裡的路徑 |
 | `game.js` | 語法錯、匯入錯、打錯的欄位名稱、立繪和場景的圖、作息表裡不存在的場景、畫在場景外面或沒有選項用到的 `areas` |
-| `data/` | 少一格、多逗號、`{mise: …}` 會用到的那幾欄裡的劇本 |
+| `data/` | 少一格、多逗號、`{kitan: …}` 會用到的那幾欄裡的劇本 |
 | `lang/` | 語言代號、翻譯裡寫壞的語法 |
 | `layouts/`、`style.css` | 打錯的 `data-` 和樣式變數、從骨架選進面板所以沒有作用的選擇器 |
 | 資料夾 | 拼錯的資料夾、放錯地方的檔案、副檔名 `.htm`、不是 UTF-8 的檔 |
@@ -667,3 +667,20 @@ probes: { 換衣服: (E, pick) => E.act(() => { E.S.衣服 = ['乾的', '濕的'
 ```
 
 `pick(n)` 會給 0 到 n−1。
+
+## 以前叫 Mise 的專案
+
+這個引擎 0.1.0 剛發布時叫 Mise，後來改名 Kitan。舊專案不用改就能用：
+
+| 舊的 | 現在 | 舊的還能用嗎 |
+|---|---|---|
+| `.mise` 劇本 | `.kitan` | 能，兩種可以混著放 |
+| `mise.json` | `kitan.json` | 能；兩個都有時用 `kitan.json` |
+| `{mise: …}`、`@mise`、`o.mise()` | `{kitan: …}`、`@kitan`、`o.kitan()` | 能 |
+| `import … from 'mise-engine'`、`'mise-engine/react'` | `'kitan'`、`'kitan/react'` | 能 |
+| 模組裡的 `Mise.mod()`、主控台的 `Mise.engine` | `Kitan.mod()`、`Kitan.engine` | 能 |
+| `shell.html` 的 `<div id="mise">` | `<div id="kitan">` | 能 |
+| 玩家的存檔、設定、跨周目的記憶 | | 第一次打開新版時自動帶過來，舊的不會刪 |
+| 指令 `mise dev`、`mise build` | `kitan dev`、`kitan build` | **不能**，`mise` 是另一個常見工具的名字 |
+
+自己的 `style.css` 如果寫了 `@layer mise`，要改成 `@layer kitan`。

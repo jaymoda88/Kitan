@@ -54,7 +54,7 @@ export function pages(el, api, { entries: read, live, stage }) {
   on('turn:before', ({ input }) => void (ticking = input.type === 'timer' ? input.from : null));
   const whole = (entry) => (entry.label ? `<p class="m-echo">${entry.label}</p>` : '') + entry.html;
 
-  // {+ 選項}：把按鈕放進文字裡的洞。即時區塊重畫後可能多出新的洞，它會發 mise:holes 通知。
+  // {+ 選項}：把按鈕放進文字裡的洞。即時區塊重畫後可能多出新的洞，它會發 kitan:holes 通知。
   let holes = null;
   const watchHoles = () => {
     holes?.dispose();
@@ -70,7 +70,7 @@ export function pages(el, api, { entries: read, live, stage }) {
       }
     });
   };
-  el.addEventListener('mise:holes', (event) => {
+  el.addEventListener('kitan:holes', (event) => {
     event.stopPropagation();
     E.store.untracked(watchHoles);
   });
@@ -365,7 +365,7 @@ export function hydrate(root, api, current = () => true) {
       E.store.untracked(() => {
         for (const gone of changes.removed) release(gone);
         for (const come of changes.added) hydrate(come, scope, current);
-        if (html.includes(' data-hole="')) node.dispatchEvent(new CustomEvent('mise:holes', { bubbles: true }));
+        if (html.includes(' data-hole="')) node.dispatchEvent(new CustomEvent('kitan:holes', { bubbles: true }));
       });
     });
   }

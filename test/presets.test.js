@@ -74,9 +74,9 @@ test('preset 寫錯時不會壞掉：提醒，其他塊照用', () => {
 const made = [];
 after(() => Promise.all(made.map((dir) => rm(dir, { recursive: true, force: true }))));
 async function project(files) {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-preset-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-preset-'));
   made.push(root);
-  for (const [file, text] of Object.entries({ 'story/a.mise': story, ...files })) {
+  for (const [file, text] of Object.entries({ 'story/a.kitan': story, ...files })) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
     await writeFile(path.join(root, file), text);
   }
@@ -84,24 +84,24 @@ async function project(files) {
 }
 const run = async (files) => check(await project(files), { runs: 4, steps: 20 });
 
-test('preset 沒有 game.js 也能選：寫在 mise.json', async () => {
-  const { errors } = await run({ 'mise.json': '{ "layout": { "preset": "手機", "左": ["背包", "狀態"] } }' });
+test('preset 沒有 game.js 也能選：寫在 kitan.json', async () => {
+  const { errors } = await run({ 'kitan.json': '{ "layout": { "preset": "手機", "左": ["背包", "狀態"] } }' });
   assert.deepEqual(errors, []);
-  assert.match((await run({ 'mise.json': '{ "layout": { "preset": "手雞" } }' })).errors.join(), /手雞.*可以用的有 簡潔/);
+  assert.match((await run({ 'kitan.json': '{ "layout": { "preset": "手雞" } }' })).errors.join(), /手雞.*可以用的有 簡潔/);
 });
 
-test('preset 的 mise check：名稱打錯、放兩次、把別人的面板擠掉、沒有選項區', async () => {
+test('preset 的 kitan check：名稱打錯、放兩次、把別人的面板擠掉、沒有選項區', async () => {
   const at = async (layout) => {
-    const { errors, notes } = await run({ 'mise.json': JSON.stringify({ layout }) });
+    const { errors, notes } = await run({ 'kitan.json': JSON.stringify({ layout }) });
     return [...errors, ...notes].join('\n');
   };
-  assert.match(await at({ 左: '貝包' }), /mise\.json:1 {2}layout：版面的「左」：找不到面板或段落「貝包」。是不是要用「背包」/);
+  assert.match(await at({ 左: '貝包' }), /kitan\.json:1 {2}layout：版面的「左」：找不到面板或段落「貝包」。是不是要用「背包」/);
   assert.match(await at({ 左: ['背包', '狀態'], 右: '狀態' }), /「狀態」放了兩次/);
   assert.match(await at({ 左: '狀態' }), /「背包」要放在「左」，但版面設定（layout）把那一塊換掉或關掉了/);
   assert.match(await at({ 中: 'log' }), /沒有放選項區/);
-  const bad = await run({ 'story/a.mise': story.replace('@layout 手機', '@layout 手雞') });
-  assert.match(bad.errors.join('\n'), /a\.mise:4 .*版面「手雞」/);
-  const both = await run({ 'mise.json': '{ "layout": { "preset": "手機" } }', 'layouts/default.html': '<main data-panel="log"></main><i data-panel="choices"></i><i data-region="左"></i>' });
+  const bad = await run({ 'story/a.kitan': story.replace('@layout 手機', '@layout 手雞') });
+  assert.match(bad.errors.join('\n'), /a\.kitan:4 .*版面「手雞」/);
+  const both = await run({ 'kitan.json': '{ "layout": { "preset": "手機" } }', 'layouts/default.html': '<main data-panel="log"></main><i data-panel="choices"></i><i data-region="左"></i>' });
   assert.deepEqual(both.errors, []);
   assert.match(both.notes.join('\n'), /preset 沒有用到/);
 });
@@ -112,8 +112,8 @@ test('自己的版面：data-region 能寫中文，data-toggle 要對得上 data
   assert.match((await run({ 'layouts/default.html': page('右') })).errors.join(), /data-toggle="右"/);
 });
 
-test('mise layout：骨架和長相都變成自己的，跟引擎脫鉤，不會蓋掉舊檔', async () => {
-  const one = await project({ 'mise.json': '{ "layout": { "preset": "側欄", "右": "狀態" } }', 'style.css': '.舊 { color: red; }\n' });
+test('kitan layout：骨架和長相都變成自己的，跟引擎脫鉤，不會蓋掉舊檔', async () => {
+  const one = await project({ 'kitan.json': '{ "layout": { "preset": "側欄", "右": "狀態" } }', 'style.css': '.舊 { color: red; }\n' });
   const { own } = await eject(one, { preset: null });
   const html = await readFile(path.join(one.root, 'layouts/default.html'), 'utf8');
   const css = await readFile(path.join(one.root, 'style.css'), 'utf8');
@@ -129,7 +129,7 @@ test('mise layout：骨架和長相都變成自己的，跟引擎脫鉤，不會
 });
 
 test('段落地圖：放進 layout 的段落不算沒人連', async () => {
-  const page = await mapPage(await project({ 'mise.json': '{ "layout": { "右": ["狀態"] } }' }));
+  const page = await mapPage(await project({ 'kitan.json': '{ "layout": { "右": ["狀態"] } }' }));
   const box = /<button class="([^"]*)"[^>]*data-name="狀態"/.exec(page)[1];
   assert.ok(!box.includes('bad'), box);
 });
@@ -142,7 +142,7 @@ test('打包只留用得到的字型分片；沒寫範圍的照留', () => {
 });
 
 test('"fonts": false 不放預設字型；預設會放，而且只放一部分', async () => {
-  const size = async (config) => (await bundle(await project({ 'mise.json': JSON.stringify(config) }))).css.length;
+  const size = async (config) => (await bundle(await project({ 'kitan.json': JSON.stringify(config) }))).css.length;
   const [none, some] = await Promise.all([size({ fonts: false }), size({})]);
   assert.ok(none < 100_000, `不放字型還有 ${none}`);
   assert.ok(some > none + 50_000 && some < 400_000, `放了 ${some}，不放是 ${none}`);

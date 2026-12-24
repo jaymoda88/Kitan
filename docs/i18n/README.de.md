@@ -1,4 +1,4 @@
-# Mise
+# Kitan 綺譚
 
 [English](../../README.md) | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Français](README.fr.md) | [Español](README.es.md) | [Italiano](README.it.md) | **Deutsch** | [Português (BR)](README.pt-BR.md)
 
@@ -6,7 +6,7 @@ Eine textbasierte HTML-Game-Engine mit integrierten Szenenanimationen, Statusreg
 
 > **5-sprachiges UI/UX-Showcase & Installationsfreier Online-Playground**: <https://jaymoda88.github.io/Mise/?lang=en>
 
-- Skripte werden in Klartext-`.mise`-Dateien geschrieben und beim Build in JavaScript vorkompiliert. Eine einzige `.mise`-Datei genügt; Variablen müssen nicht vorab deklariert werden.
+- Skripte werden in Klartext-`.kitan`-Dateien geschrieben und beim Build in JavaScript vorkompiliert. Eine einzige `.kitan`-Datei genügt; Variablen müssen nicht vorab deklariert werden.
 - Schaltflächen, Eingabefelder, Timer und eigene Komponenten stehen direkt im Skript – ganz ohne JavaScript.
 - Charakterporträts unterstützen kombinierbare Ebenen, Ausdrücke, Einfärbungen, Masken, Einzelbild-Animation und Blinzeln.
 - Native Mehrcharakter-Bühne (`@show` / `@hide` / Sprecher-Hervorhebung) sowie klickbare Szenen-Hotspots (`@click`).
@@ -20,11 +20,11 @@ Eine textbasierte HTML-Game-Engine mit integrierten Szenenanimationen, Statusreg
 - Ein Skript + mehrsprachige CSV-Tabellen erlauben Sprachwechsel im Spiel bei gemeinsamen Spielständen.
 - Integriertes `.zip`-Mod-System: Mehrere Mods, die unterschiedliche Stellen derselben Passage patchen, greifen sauber ineinander.
 - Bilder, Videos, SVGs und Tabellen bleiben beim Speichern und Laden vollständig erhalten.
-- Items und Events in CSV, YAML oder JSON; Strings aus Datendateien können direkt als Mise-Skript laufen.
+- Items und Events in CSV, YAML oder JSON; Strings aus Datendateien können direkt als Kitan-Skript laufen.
 - Hintergrundmusik, Umgebungsgeräusche und Playlists mit Überblendung und Fortsetzung nach dem Laden.
 - Durchlaufübergreifender Speicher (`@remember`), Spiel fortsetzen, Speicher-Codes und Komplett-Export/-Import inklusive.
 - Beliebige JS-/CSS-Bibliotheken (React, WebGL, Chart.js...) in persistenten Panels einbinden, die bei Seitenwechseln erhalten bleiben.
-- Gesamtes Spiel als einzelne per Doppelklick startbare HTML-Datei oder als itch.io-fertiges `.zip` bauen (`mise build --itch`).
+- Gesamtes Spiel als einzelne per Doppelklick startbare HTML-Datei oder als itch.io-fertiges `.zip` bauen (`kitan build --itch`).
 - Bestehende SugarCube-2-Spiele automatisch konvertieren – inklusive Bericht über Dateien, Zeilennummern und manuell anzupassende Stellen.
 
 ## Erste Schritte
@@ -61,28 +61,28 @@ node tools/cli.js dev ../mein-spiel
 
 | Befehl | Zweck |
 |---|---|
-| `mise dev` | Entwicklungsserver (`` ` `` öffnet das Debug-Panel, `/map` zeigt den Passagen-Graphen) |
-| `mise import alt.html neu` | [SugarCube-Spiel in ein Mise-Projekt umwandeln](../sugarcube.md#把現有的遊戲搬過來) |
-| `mise check` | Statische Prüfung (Links, Variablen, Assets, Daten) + 60 automatische Zufallsdurchläufe. [Details](../game.md#mise-check-會抓什麼) |
-| `mise layout 側欄` | Integriertes Layout nach `layouts/` zum freien Anpassen kopieren |
-| `mise lang de` | Übersetzungsdatei `lang/de.csv` aus dem Skript erzeugen/aktualisieren |
-| `mise build` | Build nach `dist/` (`--itch` erzeugt ein `.zip` für itch.io) |
-| `mise mod` | `mise mod check` / `mise mod pack` zum Prüfen und Packen von `.zip`-Mods |
+| `kitan dev` | Entwicklungsserver (`` ` `` öffnet das Debug-Panel, `/map` zeigt den Passagen-Graphen) |
+| `kitan import alt.html neu` | [SugarCube-Spiel in ein Kitan-Projekt umwandeln](../sugarcube.md#把現有的遊戲搬過來) |
+| `kitan check` | Statische Prüfung (Links, Variablen, Assets, Daten) + 60 automatische Zufallsdurchläufe. [Details](../game.md#kitan-check-會抓什麼) |
+| `kitan layout 側欄` | Integriertes Layout nach `layouts/` zum freien Anpassen kopieren |
+| `kitan lang de` | Übersetzungsdatei `lang/de.csv` aus dem Skript erzeugen/aktualisieren |
+| `kitan build` | Build nach `dist/` (`--itch` erzeugt ein `.zip` für itch.io) |
+| `kitan mod` | `kitan mod check` / `kitan mod pack` zum Prüfen und Packen von `.zip`-Mods |
 
 ## Projektstruktur
 
 ```
 mein-spiel/
-  story/*.mise     Skriptpassagen (auch .md). Einziger Pflichtordner
+  story/*.kitan    Skriptpassagen (auch .md). Einziger Pflichtordner
   data/            Tabellen: csv, yaml, json
   game.js          Werte, Porträts, Bühnenfiguren, NPCs, Szenen, Einstellungen
   layouts/*.html   Eigene HTML-Seitenvorlagen
   assets/          Bilder, Video, Audio
-  lang/*.csv       Mit mise lang generierte Übersetzungstabellen
+  lang/*.csv       Mit kitan lang generierte Übersetzungstabellen
   vendor/          Klassische .js- / .css-Bibliotheken
   style.css        Eigene Styles mit höherer Priorität als die Engine
   shell.html       Eigene HTML-Hülle und Ladebildschirm
-  mise.json        Titel, ID, Standardsprache, Icon
+  kitan.json       Titel, ID, Standardsprache, Icon
 ```
 
 ```
@@ -112,7 +112,7 @@ mein-spiel/
 - [`game.js`-Referenz](../game.md)
 - [API-Referenz](../api.md)
 - [Plugins, Mods & Drittanbieter-Bibliotheken](../plugins.md)
-- [Mise vs. SugarCube 2](../sugarcube.md)
+- [Kitan vs. SugarCube 2](../sugarcube.md)
 - [Roadmap](../roadmap.md)
 - [VS-Code-Erweiterung](../../editors/vscode/README.md); [Online-Showcase & Playground](https://jaymoda88.github.io/Mise/?lang=en)
 
@@ -126,4 +126,4 @@ npm run parity
 
 ## Lizenz
 
-Mise steht unter der [MIT-Lizenz](../../LICENSE). Die React-Bits-Komponenten in `examples/dive/ui/react-bits` und `showcase/kit` stammen von David Haz und unterliegen weiterhin ihrer eigenen [Lizenz (MIT + Commons Clause)](../../showcase/kit/LICENSE.md): Du darfst sie in einem Spiel oder auf einer Website verwenden, die Komponenten selbst aber weder verkaufen noch weiterverbreiten.
+Kitan steht unter der [MIT-Lizenz](../../LICENSE). Die React-Bits-Komponenten in `examples/dive/ui/react-bits` und `showcase/kit` stammen von David Haz und unterliegen weiterhin ihrer eigenen [Lizenz (MIT + Commons Clause)](../../showcase/kit/LICENSE.md): Du darfst sie in einem Spiel oder auf einer Website verwenden, die Komponenten selbst aber weder verkaufen noch weiterverbreiten.

@@ -7,9 +7,9 @@
  *  3. 把關：數值可以宣告上下限、整數、選項、衍生公式，不管從哪裡寫都會套用。
  */
 
-const RAW = Symbol('mise.raw');
-const KEYS = Symbol('mise.keys');
-const STAT = Symbol('mise.stat');
+const RAW = Symbol('kitan.raw');
+const KEYS = Symbol('kitan.keys');
+const STAT = Symbol('kitan.stat');
 
 export class StateError extends Error {
   constructor(message) {

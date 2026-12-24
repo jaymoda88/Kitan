@@ -1,4 +1,4 @@
-/** 0.0.7：mise import，把 SugarCube 遊戲轉成 Mise 專案。 */
+/** 0.0.7：kitan import，把 SugarCube 遊戲轉成 Kitan 專案。 */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -14,7 +14,7 @@ import { parseMarkup, readArgs, readStoryFile } from '../tools/twee.js';
 
 const dirs = [];
 const folder = async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'mise-import-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'kitan-import-'));
   dirs.push(dir);
   return dir;
 };
@@ -122,10 +122,10 @@ test('24 常見的程式寫法', () => {
 test('24 轉不了的留下原文和原因，不假裝轉好了', () => {
   const { text, todos, result } = body('好的。\n<<addclass "#a" "b">>\n<<back "回" "甲">>\n<<run $(document).trigger("x")>>');
   assert.match(text, /^好的。\n\/\* 要自己轉：<<addclass "#a" "b">> \*\//);
-  assert.deepEqual(todos.map(({ why }) => why), ['要換長相，請用 {if} 決定印哪個 class', '退回到某一段。Mise 的 @back 只退一步', '用到 jQuery']);
+  assert.deepEqual(todos.map(({ why }) => why), ['要換長相，請用 {if} 決定印哪個 class', '退回到某一段。Kitan 的 @back 只退一步', '用到 jQuery']);
   assert.deepEqual([result.stats.good, result.stats.look], [0, 1]);
   const report = result.files.get('import-report.txt');
-  assert.match(report, /story\/劇情\.mise:1　Start\n {2}第 3 行　<<addclass "#a" "b">>\n {6}要換長相/);
+  assert.match(report, /story\/劇情\.kitan:1　Start\n {2}第 3 行　<<addclass "#a" "b">>\n {6}要換長相/);
 });
 
 test('24 整段編不過的，原文收在註解裡，連結還在，算沒成功', () => {
@@ -162,11 +162,11 @@ test('24 遊戲自己的 JavaScript：能搬的搬，不能的留給作者，兩
 test('24 遊戲自己加的 macro：呼叫的地方照樣轉好，只要寫一個元件', () => {
   const result = turn('<<hp 5>> 和 <<hp $a>>\n\n<<box "甲">>裡面<</box>>');
   assert.deepEqual([result.stats.good, result.stats.wait, result.stats.look], [0, 1, 0]);
-  assert.match(result.files.get('story/劇情.mise'), /\{#hp 5\} 和 \{#hp \$a\}\n\n@box 甲\n裡面\n@\/box/);
+  assert.match(result.files.get('story/劇情.kitan'), /\{#hp 5\} 和 \{#hp \$a\}\n\n@box 甲\n裡面\n@\/box/);
   assert.match(outline(result), /2 種各留了一個空元件/);
   assert.match(page(live(result, { state: { a: 7 } })), /裡面/);
-  const mine = result.files.get('story/要自己寫的元件.mise').replace(/(:: hp \[元件\]\n).*\n@content/, '$1血 {_args[0]}');
-  result.files.set('story/要自己寫的元件.mise', mine);
+  const mine = result.files.get('story/要自己寫的元件.kitan').replace(/(:: hp \[元件\]\n).*\n@content/, '$1血 {_args[0]}');
+  result.files.set('story/要自己寫的元件.kitan', mine);
   assert.match(page(live(result, { state: { a: 7 } })), /血 5 和 血 7/);
 });
 
@@ -210,7 +210,7 @@ const MEANING = [
 test('24 轉換不會默默丟東西：class、淡入淡出、重擲都帶過來，帶不過來的寫進報告', () => {
   for (const [source, want, told] of MEANING) {
     const result = turn(source);
-    assert.equal(result.files.get('story/劇情.mise').replace(/^:: .*\n/, '').trim(), want, source);
+    assert.equal(result.files.get('story/劇情.kitan').replace(/^:: .*\n/, '').trim(), want, source);
     const notes = result.done.flatMap((one) => one.notes).join('\n');
     if (told) assert.match(notes, told, source);
     else assert.equal(notes, '', source);
@@ -301,11 +301,11 @@ test('24 整個遊戲轉過去真的能玩', async () => {
   assert.deepEqual([copied, missing], [2, ['../secret.png']], '不跟著 ../ 走出遊戲資料夾');
   assert.ok(existsSync(path.join(to, 'assets/img/door 1.png')));
   assert.match(await readFile(path.join(to, 'import-report.txt'), 'utf8'), /找不到這些素材[\s\S]*secret\.png/);
-  assert.match(await readFile(path.join(to, 'story/old.mise'), 'utf8'), /^:: Front Door \[inn header_\]/m);
+  assert.match(await readFile(path.join(to, 'story/old.kitan'), 'utf8'), /^:: Front Door \[inn header_\]/m);
   assert.match(await readFile(path.join(to, 'style.css'), 'utf8'), /\.box \{ border/);
 
   // 拿掉那張拿不到的圖，檢查器要走得完
-  const file = path.join(to, 'story/old.mise');
+  const file = path.join(to, 'story/old.kitan');
   await writeFile(file, (await readFile(file, 'utf8')).replace(' ![](../secret.png)', ''));
   const project = await openProject(to);
   assert.deepEqual([project.title, project.config.lang], ['Old Inn', 'en'], '英文遊戲，介面就用英文');
@@ -315,7 +315,7 @@ test('24 整個遊戲轉過去真的能玩', async () => {
 
   const { loadDefinition, listAssets } = await import('../tools/project.js');
   const files = Object.fromEntries((await listAssets(project)).map((one) => [one, one]));
-  const story = await Promise.all(['old', '特殊段落', '元件', '劇情'].map((one) => path.join(to, `story/${one}.mise`)).filter(existsSync).map(async (one) => compileNow(await readFile(one, 'utf8'), one)));
+  const story = await Promise.all(['old', '特殊段落', '元件', '劇情'].map((one) => path.join(to, `story/${one}.kitan`)).filter(existsSync).map(async (one) => compileNow(await readFile(one, 'utf8'), one)));
   const E = new Engine(await loadDefinition(project), { plugins: [{ story, assets: files }] });
   E.start(1);
   assert.equal(E.S._passage, 'Front Door');

@@ -1,9 +1,9 @@
-import { defineGame } from 'mise-engine';
-import { react } from 'mise-engine/react';
+import { defineGame } from 'kitan';
+import { react } from 'kitan/react';
 import { 內層壞掉, 字, 清單, 計數, 開關, 靜 } from './parts.jsx';
 
 export default defineGame({
-  id: 'mise-react-checks',
+  id: 'kitan-react-checks',
   start: '頭',
   state: { 包: [{ 名: '繩', 數: 1 }], 次: 0, 無關: 0 },
   settings: { 燈: { type: 'toggle', on: '亮', off: '暗' }, 等級: { min: 0, max: 5 }, 難度: { options: { a: '輕鬆', b: '困難' }, desc: '說明文字' } },

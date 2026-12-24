@@ -35,9 +35,9 @@
     child.on('自訂', () => heard.push('事件'));
     child.cleanup(() => heard.push('清理'));
     const change = async () => {
-      Mise.engine.act(() => (Mise.engine.S.數 += 1));
+      Kitan.engine.act(() => (Kitan.engine.S.數 += 1));
       await wait();
-      Mise.engine.emit('自訂');
+      Kitan.engine.emit('自訂');
     };
     await change();
     same(heard, [1, 2, '事件']);
@@ -77,7 +77,7 @@
     }
     await go('淡');
     await wait(450);
-    Mise.engine.go('二');
+    Kitan.engine.go('二');
     await wait(60);
     look();
     yes(DOC_CLASSES.length > 25, '文件的表格讀不到');
@@ -93,12 +93,12 @@
     await go('二');
     buttons()[0].click();
     await wait();
-    same([Mise.engine.S._passage, buttons()[0].disabled], ['影音', true]);
+    same([Kitan.engine.S._passage, buttons()[0].disabled], ['影音', true]);
   });
 
   check('7 新的一段有進場動畫', async () => {
     await fresh();
-    Mise.engine.go('二');
+    Kitan.engine.go('二');
     await wait(20);
     same($('.m-entry:not(.is-leaving)').getAnimations().map((one) => one.animationName), ['m-in']);
   });
@@ -115,18 +115,18 @@
       node.click();
       node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       await wait();
-      same(Mise.engine.S._passage, '續', `點 ${id}：`);
+      same(Kitan.engine.S._passage, '續', `點 ${id}：`);
     }
   });
 
   check('7 版面的 @title、@place、@clock、@day 都印得出來', async () => {
     await fresh();
     await go('續');
-    Mise.engine.act(() => (Mise.engine.S._layout = '直式'));
+    Kitan.engine.act(() => (Kitan.engine.S._layout = '直式'));
     await wait();
     const read = () => $('.m-app').shadowRoot.querySelector('h1').textContent;
     same(read(), '瀏覽器檢查／小屋／1／08:00');
-    Mise.engine.act(() => Mise.engine.advance(16 * 60 + 5));
+    Kitan.engine.act(() => Kitan.engine.advance(16 * 60 + 5));
     await wait();
     same(read(), '瀏覽器檢查／小屋／2／00:05', '過了 16 小時 5 分：');
   });
@@ -143,8 +143,8 @@
     };
     const names = () => $$('.m-who').map((node) => light(getComputedStyle(node).color));
     const dark = names();
-    Mise.engine.act(() => {
-      Mise.engine.S._theme = 'light';
+    Kitan.engine.act(() => {
+      Kitan.engine.S._theme = 'light';
     });
     await wait();
     const now = names();
@@ -162,12 +162,12 @@
       same([node.getAttribute('role'), node.tabIndex, node.getAttribute('aria-disabled')], ['link', 0, 'false'], `${id}：`);
       node.click();
       await wait();
-      same(Mise.engine.S._passage, '二', `點 ${id}：`);
+      same(Kitan.engine.S._passage, '二', `點 ${id}：`);
       await fresh();
       await go('介面');
       document.getElementById(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       await wait();
-      same(Mise.engine.S._passage, '二', `在 ${id} 上按 Enter：`);
+      same(Kitan.engine.S._passage, '二', `在 ${id} 上按 Enter：`);
     }
   });
 
@@ -178,17 +178,17 @@
     yes(!panel.hidden, '按 ` 要打開');
     await wait();
     const row = (name) => panel.querySelector(`textarea[aria-label="${name}"]`);
-    for (const name of Object.keys(Mise.engine.S)) yes(row(name), `沒有列出 ${name}`);
+    for (const name of Object.keys(Kitan.engine.S)) yes(row(name), `沒有列出 ${name}`);
     row('體力').value = '3';
     row('體力').dispatchEvent(new Event('change'));
     await wait();
-    same([Mise.engine.S.體力, $('.m-vital .m-value').textContent], [3, '3']);
+    same([Kitan.engine.S.體力, $('.m-vital .m-value').textContent], [3, '3']);
     const jump = panel.querySelector('select');
-    same(jump.options.length - 1, Mise.engine.passages.size);
+    same(jump.options.length - 1, Kitan.engine.passages.size);
     jump.value = '二';
     jump.dispatchEvent(new Event('change'));
     await wait();
-    same(Mise.engine.S._passage, '二');
+    same(Kitan.engine.S._passage, '二');
   };
   check('7 開發面板列出全部狀態，能直接改，也能跳到任何段落', devPanel, { dev: true });
 }

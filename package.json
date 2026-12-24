@@ -1,5 +1,5 @@
 {
-  "name": "mise-engine",
+  "name": "kitan",
   "version": "0.1.0",
   "description": "文字為主、舞台常駐的 HTML 遊戲引擎",
   "type": "module",
@@ -12,7 +12,7 @@
     "docs/"
   ],
   "bin": {
-    "mise": "tools/cli.js"
+    "kitan": "tools/cli.js"
   },
   "exports": {
     ".": {

@@ -1,4 +1,4 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 
 export default defineGame({
   start: '門口',

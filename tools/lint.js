@@ -1,5 +1,5 @@
 /**
- * mise check 的靜態部分裡，跟劇本語法無關的那些：檔案放錯地方、名稱打錯、資料檔裡的劇本、game.js 的欄位和行號。
+ * kitan check 的靜態部分裡，跟劇本語法無關的那些：檔案放錯地方、名稱打錯、資料檔裡的劇本、game.js 的欄位和行號。
  * 每個函式回傳 { errors, notes }，寫法都是「檔案:行號  說明」。
  */
 import { readFile, readdir } from 'node:fs/promises';
@@ -10,6 +10,7 @@ import { compile } from '../src/core/lang.js';
 import { legacy } from '../src/core/legacy.js';
 import { FENCE } from '../src/core/markup.js';
 import { distance } from '../src/core/store.js';
+import { configName } from './data.js';
 import { ENGINE } from './project.js';
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -32,10 +33,10 @@ export function near(word, list) {
 // ---------------------------------------------------------------------------
 
 /** 引擎會讀的資料夾，和裡面要有什麼才算。 */
-const FOLDERS = { story: /\.(?:mise|md)$/i, assets: /\.\w+$/, data: /\.(?:csv|tsv|ya?ml|json|txt|md)$/i, layouts: /\.html?$/i, lang: /\.(?:csv|tsv|json)$/i, vendor: /\.(?:js|css)$/i };
-const FILES = ['game.js', 'style.css', 'mise.json', 'shell.html'];
+const FOLDERS = { story: /\.(?:kitan|mise|md)$/i, assets: /\.\w+$/, data: /\.(?:csv|tsv|ya?ml|json|txt|md)$/i, layouts: /\.html?$/i, lang: /\.(?:csv|tsv|json)$/i, vendor: /\.(?:js|css)$/i };
+const FILES = ['game.js', 'style.css', 'kitan.json', 'shell.html'];
 const SKIP = /^(?:node_modules|dist|\..*)$/;
-const MISE_KEYS = ['id', 'title', 'lang', 'layout', 'choice', 'icon', 'description', 'fonts', 'mods', 'plugins', 'inline'];
+const KITAN_KEYS = ['id', 'title', 'lang', 'layout', 'choice', 'icon', 'description', 'fonts', 'mods', 'plugins', 'inline'];
 
 async function walk(dir, base = dir) {
   if (!existsSync(dir)) return [];
@@ -81,19 +82,19 @@ export function unplayable(file, kind) {
   return PICTURE.test(type) || MOVIE.test(type) || SOUND.test(type) || type === 'vtt' ? null : `「${file}」這種格式瀏覽器畫不出來。圖片請用 png、jpg、webp、gif 或 svg。`;
 }
 
-/** 專案裡的檔案：放錯地方、名稱打錯、不是 UTF-8、壞掉的圖、mise.json 的欄位。 */
+/** 專案裡的檔案：放錯地方、名稱打錯、不是 UTF-8、壞掉的圖、kitan.json 的欄位。 */
 export async function checkFiles({ root, config }, { scripts }) {
   const errors = [];
   const notes = [];
   for (const { name, text } of await strays(root)) if (!scripts.includes(name)) errors.push(text); // 自己 import 的不算打錯
   for (const file of await walk(root)) {
     const [top] = file.split('/');
-    if (/\.mise$/i.test(file) && file.includes('/') && top !== 'story') {
+    if (/\.(?:kitan|mise)$/i.test(file) && file.includes('/') && top !== 'story') {
       if (top === 'mods') continue;
       if (!near(top, ['story'])) errors.push(`${file}  沒有讀進來。劇本要放在 story/ 裡面，或直接放在最外層。`);
     }
     if (/^layouts\/.+\.htm$/i.test(file)) errors.push(`${file}  沒有讀進來。副檔名要是 .html。`);
-    if ((top === 'story' && /\.(?:mise|md)$/i.test(file)) || (!file.includes('/') && /\.(?:mise|js|css|html)$/i.test(file)) || /^layouts\/.+\.html$/i.test(file)) {
+    if ((top === 'story' && /\.(?:kitan|mise|md)$/i.test(file)) || (!file.includes('/') && /\.(?:kitan|mise|js|css|html)$/i.test(file)) || /^layouts\/.+\.html$/i.test(file)) {
       const bytes = await readFile(path.join(root, file));
       try {
         new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -122,13 +123,14 @@ export async function checkFiles({ root, config }, { scripts }) {
   }
   if (existsSync(path.join(root, 'mods'))) notes.push('mods/ 不會讀進來：模組是玩家自己在遊戲裡安裝的。要變成遊戲的一部分，就把檔案搬進 story/、data/、assets/。');
 
-  const place = existsSync(path.join(root, 'mise.json')) ? await readFile(path.join(root, 'mise.json'), 'utf8') : '';
-  const at = (key) => `mise.json:${lineAt(place, Math.max(0, place.indexOf(`"${key}"`)))}  `;
+  const name = configName(root);
+  const text = existsSync(path.join(root, name)) ? await readFile(path.join(root, name), 'utf8') : '';
+  const at = (key) => `${name}:${lineAt(text, Math.max(0, text.indexOf(`"${key}"`)))}  `;
   for (const key of Object.keys(config)) {
-    if (MISE_KEYS.includes(key)) continue;
-    const want = near(key, MISE_KEYS);
+    if (KITAN_KEYS.includes(key)) continue;
+    const want = near(key, KITAN_KEYS);
     if (want) errors.push(`${at(key)}沒有「${key}」這一項。是不是要用「${want}」？`);
-    else notes.push(`${at(key)}沒有「${key}」這一項，寫了不會有作用。可以寫的有 ${MISE_KEYS.join('、')}。`);
+    else notes.push(`${at(key)}沒有「${key}」這一項，寫了不會有作用。可以寫的有 ${KITAN_KEYS.join('、')}。`);
   }
   if (config.lang !== undefined) {
     const wrong = wrongLang(String(config.lang));
@@ -226,7 +228,7 @@ export function slips(source, names, wanted = new Set(), scripts = '') {
 // ---------------------------------------------------------------------------
 
 /**
- * 劇本用 {mise: data.事件[0].內文} 印的文字，跟 .mise 一樣要檢查。看運算式最後是哪一欄，那一欄的每一筆都算。
+ * 劇本用 {kitan: data.事件[0].內文} 印的文字，跟 .kitan 一樣要檢查。看運算式最後是哪一欄，那一欄的每一筆都算。
  * files 是 { 資料名稱: 檔案 }，texts 是 { 檔案: 原文 }。回傳的 passages 跟編譯出來的段落同形狀，行號已經換成資料檔的。
  */
 export function scriptsInData({ passages, sources, data, files, texts }) {
@@ -237,7 +239,7 @@ export function scriptsInData({ passages, sources, data, files, texts }) {
       const name = lastOf(code);
       if (!name || /\($|\)$/.test(code.trim())) continue;
       if (!name.startsWith('_')) fields.add(name);
-      // @for _文 of data.旁白 … {mise: _文}
+      // @for _文 of data.旁白 … {kitan: _文}
       else for (const [, text] of sources) for (const [, list] of text.matchAll(new RegExp(`${escaped(name)}\\b[^\\n]*?\\sof\\s+([^\\n}]+)`, 'gu'))) if (lastOf(list)) fields.add(lastOf(list));
     }
   }
@@ -298,14 +300,15 @@ export function noComments(code) {
 
 /** 在作者的程式裡找東西在哪一行。scripts 是 [[檔名, 原文], …]，game.js 排第一。 */
 export class Places {
-  constructor(scripts, config = '') {
+  constructor(scripts, config = '', place = 'kitan.json') {
+    this.place = place;
     this.scripts = scripts.map(([file, text]) => [file, noComments(text)]);
     this.config = config;
   }
 
   /** 一層一層的欄位，例如 ['stats', '體力']。找不到第一個就回傳 null。 */
   of(keys) {
-    for (const [file, text] of [...this.scripts, ...(this.config ? [['mise.json', this.config]] : [])]) {
+    for (const [file, text] of [...this.scripts, ...(this.config ? [[this.place, this.config]] : [])]) {
       let at = -1;
       for (const key of keys) {
         const next = new RegExp(`(?<![\\p{ID_Continue}$.])(["'\`]?)${escaped(key)}\\1\\s*(?=[:(,}=]|$)`, 'gmu');
@@ -321,7 +324,7 @@ export class Places {
 
   /** 寫成字串的，例如 'hero/body.png'。 */
   text(value) {
-    for (const [file, text] of [...this.scripts, ['mise.json', this.config]]) {
+    for (const [file, text] of [...this.scripts, [this.place, this.config]]) {
       const at = [`'${value}'`, `"${value}"`, `\`${value}\``].map((one) => text.indexOf(one)).filter((one) => one >= 0);
       if (at.length) return `${file}:${lineAt(text, Math.min(...at))}`;
     }
@@ -330,7 +333,7 @@ export class Places {
 
   /** 「game.js 的 audio.tracks「海浪」：…」→「game.js:5  audio.tracks「海浪」：…」 */
   pin(message) {
-    const match = /^(?:game\.js|mise\.json) 的 ([\w.]+)(?:「([^」]+)」)?(?:：|\s)?/.exec(message);
+    const match = /^(?:game\.js|(?:kitan|mise)\.json) 的 ([\w.]+)(?:「([^」]+)」)?(?:：|\s)?/.exec(message);
     if (!match) return message;
     const [whole, keys, name] = match;
     const place = this.of([...keys.split('.'), ...(name ? [name] : [])]);
@@ -469,7 +472,7 @@ export async function checkCss(files, scripts, layouts = new Map(), told = '') {
     if (typeof html !== 'string') continue;
     for (const { 1: kind, 2: value } of html.matchAll(/\s(class|id)\s*=\s*["']([^"']*)["']/g)) for (const name of value.split(/\s+/).filter(Boolean)) if (!used.has(name)) frame.add((kind === 'id' ? '#' : '.') + name);
   }
-  const engine = (await Promise.all(['mise.css', 'presets.css'].map((file) => readFile(path.join(ENGINE, 'src/style', file), 'utf8')))).join('\n');
+  const engine = (await Promise.all(['kitan.css', 'presets.css'].map((file) => readFile(path.join(ENGINE, 'src/style', file), 'utf8')))).join('\n');
   const known = new Set([...engine.matchAll(/--m-[\w-]+/g)].map(([name]) => name));
   const errors = [];
   const all = files.map(([, text]) => text).join('\n') + scripts;
@@ -491,6 +494,6 @@ export async function checkCss(files, scripts, layouts = new Map(), told = '') {
 
 /** @effect 可以用的名稱：引擎的，加上作者自己在樣式裡寫的 .do-名稱。 */
 export async function effectNames(files) {
-  const engine = await readFile(path.join(ENGINE, 'src/style/mise.css'), 'utf8');
+  const engine = await readFile(path.join(ENGINE, 'src/style/kitan.css'), 'utf8');
   return new Set([engine, ...files.map(([, text]) => text)].flatMap((text) => [...text.matchAll(/\.do-([\p{L}\p{N}_-]+)/gu)].map((match) => match[1])));
 }

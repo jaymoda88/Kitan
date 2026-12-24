@@ -401,7 +401,7 @@ button {
   border-color: #242832;
 }
 
-/* React x Mise bidirectional HUD */
+/* React x Kitan bidirectional HUD */
 .sc-hud-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);

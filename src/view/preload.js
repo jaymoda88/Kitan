@@ -68,11 +68,11 @@ export async function preload(E, images, want, onStep = () => {}, limit = LIMIT)
 }
 
 /**
- * 載入畫面。shell.html 的 #mise 裡有放東西就用那個：<progress> 會跟著走，data-percent 會填上百分比。
+ * 載入畫面。shell.html 的 #kitan 裡有放東西就用那個：<progress> 會跟著走，data-percent 會填上百分比。
  * 沒有放就等一下再顯示預設的，載得快的話不會閃。
  */
 export function loadingScreen(root, t) {
-  const own = root.id === 'mise' && root.children.length > 0;
+  const own = ['kitan', 'mise'].includes(root.id) && root.children.length > 0;
   let ratio = 0;
   const paint = () => {
     root.style.setProperty('--m-loaded', String(ratio));

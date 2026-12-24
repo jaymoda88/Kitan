@@ -1,4 +1,4 @@
-# Mise
+# Kitan 綺譚
 
 [English](../../README.md) | **繁體中文** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Français](README.fr.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Português (BR)](README.pt-BR.md)
 
@@ -6,7 +6,7 @@
 
 > **線上五語系 UI/UX 演示與免安裝 Playground**：<https://jaymoda88.github.io/Mise/?lang=zh-Hant>
 
-- 劇本用 `.mise` 純文字寫，先編譯成 JavaScript 再執行。只有一個 `.mise` 也能玩，變數不用先宣告。
+- 劇本用 `.kitan` 純文字寫，先編譯成 JavaScript 再執行。只有一個 `.kitan` 也能玩，變數不用先宣告。
 - 按鈕、輸入框、計時、自己做的元件都寫在劇本裡，不用 JavaScript。
 - 立繪由圖層組成，可以做差分、染色、遮罩、逐格動畫、眨眼。
 - 內建多角色同框舞台（`@show`／`@hide`／說話變亮）與可點擊場景熱區（`@click`）。
@@ -24,7 +24,7 @@
 - 背景音樂、環境音、播放清單都能淡入淡出，讀檔後會接回來。
 - 跨周目記憶、繼續遊戲、存檔碼、整包匯出都有。
 - 面板裡可以放任何 JS／CSS 套件，翻頁不會被清掉。
-- 整款遊戲可以打包成一個 HTML，雙擊就能玩，也支援 `mise build --itch`。
+- 整款遊戲可以打包成一個 HTML，雙擊就能玩，也支援 `kitan build --itch`。
 - 現有的 SugarCube 遊戲可以轉過來，轉不了的地方會列出檔名、行號和原因。
 
 ## 開始
@@ -75,30 +75,30 @@ node tools/cli.js dev ../我的遊戲
 
 | 指令 | 用途 |
 |---|---|
-| `mise dev` | 開發伺服器。按 `` ` `` 開除錯面板，`/map` 是段落地圖。`--start 廚房` 直接從那一段開始 |
-| `mise import 舊遊戲.html 新遊戲` | [把 SugarCube 遊戲轉成 Mise 專案](../sugarcube.md#把現有的遊戲搬過來) |
-| `mise check` | 檢查斷掉的連結、打錯的變數、缺少的素材、`game.js` 和資料表的錯，指出檔名和行號，再自動亂走劇情找錯。[會抓什麼](../game.md#mise-check-會抓什麼) |
-| `mise layout 側欄` | 把那種畫面複製成自己的檔案，之後隨便改 |
-| `mise lang en` | 把要翻的字整理成 `lang/en.csv`，填好就多一種語言。再跑一次會補上新句子 |
-| `mise build` | 打包到 `dist/`。素材在 12 MB 以內會做成單一 HTML，超過就分開放；加 `--itch` 產出可直接上傳 itch.io 的 `.zip` |
-| `mise mod` | `mise mod check <模組> [遊戲]` 檢查模組並乾跑 `[修補]`；`mise mod pack <資料夾>` 壓成 `.zip` |
+| `kitan dev` | 開發伺服器。按 `` ` `` 開除錯面板，`/map` 是段落地圖。`--start 廚房` 直接從那一段開始 |
+| `kitan import 舊遊戲.html 新遊戲` | [把 SugarCube 遊戲轉成 Kitan 專案](../sugarcube.md#把現有的遊戲搬過來) |
+| `kitan check` | 檢查斷掉的連結、打錯的變數、缺少的素材、`game.js` 和資料表的錯，指出檔名和行號，再自動亂走劇情找錯。[會抓什麼](../game.md#kitan-check-會抓什麼) |
+| `kitan layout 側欄` | 把那種畫面複製成自己的檔案，之後隨便改 |
+| `kitan lang en` | 把要翻的字整理成 `lang/en.csv`，填好就多一種語言。再跑一次會補上新句子 |
+| `kitan build` | 打包到 `dist/`。素材在 12 MB 以內會做成單一 HTML，超過就分開放；加 `--itch` 產出可直接上傳 itch.io 的 `.zip` |
+| `kitan mod` | `kitan mod check <模組> [遊戲]` 檢查模組並乾跑 `[修補]`；`kitan mod pack <資料夾>` 壓成 `.zip` |
 
-沒有全域安裝時，把 `mise` 換成 `node tools/cli.js`。
+沒有全域安裝時，把 `kitan` 換成 `node tools/cli.js`。
 
 ## 遊戲長什麼樣
 
 ```
 我的遊戲/
-  story/*.mise     劇本，也收 .md。只有這個是必要的
+  story/*.kitan    劇本，也收 .md。只有這個是必要的
   data/            商品、敵人之類的表格：csv、yaml、json
   game.js          數值條、立繪、NPC、場景、玩家的設定
   layouts/*.html   整頁的版面，不寫就用內建的畫面
   assets/          圖片、影片和聲音
-  lang/*.csv       其他語言的翻譯，用 mise lang 產生
+  lang/*.csv       其他語言的翻譯，用 kitan lang 產生
   vendor/          傳統的 .js / .css 套件，丟進來就會載入
   style.css        自己的樣式，一定蓋得過引擎
   shell.html       自己的網頁外殼和載入畫面，不寫就用內建的
-  mise.json        遊戲名稱、介面語言、圖示：{ "title": "我的遊戲", "id": "my-game", "lang": "zh-Hant" }
+  kitan.json       遊戲名稱、介面語言、圖示：{ "title": "我的遊戲", "id": "my-game", "lang": "zh-Hant" }
 ```
 
 ```
@@ -120,7 +120,7 @@ node tools/cli.js dev ../我的遊戲
 
 ## 找錯
 
-`mise dev` 時按 `` ` `` 打開除錯面板：
+`kitan dev` 時按 `` ` `` 打開除錯面板：
 
 - 找變數、釘住常看的、直接改。
 - 列出走過的每一步，點一下就跳回去，也能再往前。看得到最近一步改了哪些數值。
@@ -138,7 +138,7 @@ node tools/cli.js dev ../我的遊戲
 - [外掛、模組與第三方套件](../plugins.md)
 - [跟 SugarCube 差在哪](../sugarcube.md)
 - [路線圖](../roadmap.md)
-- [VS Code 擴充](../../editors/vscode/README.md)（`.mise` 語法高亮、段落大綱、跳轉與存檔檢查）；[線上五語系 Showcase 與 Playground](https://jaymoda88.github.io/Mise/?lang=zh-Hant)（本機 `npm run showcase:build` 產出 `showcase/dist/index.html`）
+- [VS Code 擴充](../../editors/vscode/README.md)（`.kitan` 語法高亮、段落大綱、跳轉與存檔檢查）；[線上五語系 Showcase 與 Playground](https://jaymoda88.github.io/Mise/?lang=zh-Hant)（本機 `npm run showcase:build` 產出 `showcase/dist/index.html`）
 
 ## 測試
 
@@ -161,4 +161,4 @@ npm run parity
 
 ## 授權
 
-Mise 用 [MIT 授權](../../LICENSE)。`examples/dive/ui/react-bits` 和 `showcase/kit` 裡的 React Bits 元件是 David Haz 的作品，照它們自己的 [MIT + Commons Clause 授權](../../showcase/kit/LICENSE.md)：可以用在遊戲或網站裡，不能把元件本身拿去賣或散佈。
+Kitan 用 [MIT 授權](../../LICENSE)。`examples/dive/ui/react-bits` 和 `showcase/kit` 裡的 React Bits 元件是 David Haz 的作品，照它們自己的 [MIT + Commons Clause 授權](../../showcase/kit/LICENSE.md)：可以用在遊戲或網站裡，不能把元件本身拿去賣或散佈。

@@ -5,6 +5,7 @@
  */
 
 import { cleanHtml, cleanStrings } from './sanitize.js';
+import { moveSaves } from './oldname.js';
 import { WINDOW, windowOf } from './output.js';
 import { missing } from './store.js';
 import { said, translator } from './text.js';
@@ -24,7 +25,13 @@ const checkSlot = (slot) => {
 };
 
 /** 三種後端介面相同：IndexedDB → localStorage → 記憶體，依序退讓。 */
-async function openBackend(name) {
+async function openBackend(name, ready) {
+  const backend = await pickBackend(name);
+  if (backend.kind !== 'memory') await ready(backend, name);
+  return backend;
+}
+
+async function pickBackend(name) {
   try {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open(name, 1);
@@ -125,7 +132,7 @@ export class Saves {
     this.autos = autos;
     this.history = history;
     this.rules = { allow, note };
-    this.ready = backend ? Promise.resolve(backend) : openBackend(`mise:${engine.config.id ?? engine.config.title ?? 'game'}`);
+    this.ready = backend ? Promise.resolve(backend) : openBackend(`kitan:${engine.config.id ?? engine.config.title ?? 'game'}`, moveSaves);
   }
 
   #autoIndex = null;

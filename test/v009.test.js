@@ -189,12 +189,12 @@ test('動畫迴圈：說不會動就停，說幾毫秒後再畫就等到那時�
 
 // 開發伺服器 ----------------------------------------------------------------
 
-test('mise dev：只改 CSS 不重新整理；換同名的圖、改劇本會；劇本寫壞再修好也會', async (t) => {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-dev-'));
+test('kitan dev：只改 CSS 不重新整理；換同名的圖、改劇本會；劇本寫壞再修好也會', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-dev-'));
   const write = (file, text) => writeFile(path.join(root, file), text);
   for (const dir of ['story', 'assets']) await mkdir(path.join(root, dir));
-  await write('mise.json', '{"title":"試","id":"dev","fonts":false}');
-  await write('story/a.mise', ':: 起\n第一版\n');
+  await write('kitan.json', '{"title":"試","id":"dev","fonts":false}');
+  await write('story/a.kitan', ':: 起\n第一版\n');
   await write('style.css', '.a { color: red }');
   await write('assets/x.svg', '<svg/>');
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -213,8 +213,8 @@ test('mise dev：只改 CSS 不重新整理；換同名的圖、改劇本會；�
     child.stderr.removeAllListeners('data');
     const at = `http://localhost:${port}`;
     const page = await (await fetch(at)).text();
-    assert.ok(page.includes('第一版') && page.includes('__miseStory='));
-    const reader = (await fetch(`${at}/__mise`, { signal: stop.signal })).body.getReader();
+    assert.ok(page.includes('第一版') && page.includes('__kitanStory='));
+    const reader = (await fetch(`${at}/__kitan`, { signal: stop.signal })).body.getReader();
     await reader.read();
     const next = async () => /event: (\w+)/.exec(new TextDecoder().decode((await reader.read()).value))[1];
     const after = async (file, text) => {
@@ -223,13 +223,13 @@ test('mise dev：只改 CSS 不重新整理；換同名的圖、改劇本會；�
       return next();
     };
     assert.equal(await after('style.css', '.a { color: blue }'), 'style');
-    assert.match(await (await fetch(`${at}/__mise.css`)).text(), /color: blue/);
+    assert.match(await (await fetch(`${at}/__kitan.css`)).text(), /color: blue/);
     assert.match(await (await fetch(at)).text(), /color: blue/, '之後手動重新整理也是新的');
     assert.equal(await after('assets/x.svg', '<svg id="b"/>'), 'change');
-    assert.equal(await after('story/a.mise', ':: 起\n第二版\n'), 'change');
+    assert.equal(await after('story/a.kitan', ':: 起\n第二版\n'), 'change');
     assert.ok((await (await fetch(at)).text()).includes('第二版'));
-    assert.equal(await after('story/a.mise', ':: 起\n{if\n'), 'change');
-    assert.equal(await after('story/a.mise', ':: 起\n第三版\n'), 'change');
+    assert.equal(await after('story/a.kitan', ':: 起\n{if\n'), 'change');
+    assert.equal(await after('story/a.kitan', ':: 起\n第三版\n'), 'change');
     assert.ok((await (await fetch(at)).text()).includes('第三版'));
   } finally {
     stop.abort();

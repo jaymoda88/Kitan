@@ -1,4 +1,4 @@
-# Mise
+# Kitan 綺譚
 
 [English](../../README.md) | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | **한국어** | [Français](README.fr.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Português (BR)](README.pt-BR.md)
 
@@ -6,7 +6,7 @@
 
 > **5개 국어 UI/UX 쇼케이스 & 설치 없는 Playground**: <https://jaymoda88.github.io/Mise/?lang=ko>
 
-- 대본은 일반 텍스트 `.mise` 파일로 작성하며 빌드 시 JavaScript로 사전 컴파일됩니다. `.mise` 파일 하나만으로도 실행되며 변수 사전 선언이 필요 없습니다.
+- 대본은 일반 텍스트 `.kitan` 파일로 작성하며 빌드 시 JavaScript로 사전 컴파일됩니다. `.kitan` 파일 하나만으로도 실행되며 변수 사전 선언이 필요 없습니다.
 - 버튼, 입력창, 타이머, 커스텀 컴포넌트를 JS 없이 대본 안에서 바로 작성합니다.
 - 스탠딩 일러스트는 레이어 조합, 표정 차분, 틴트, 마스크, 프레임 애니메이션, 눈 깜빡임을 지원합니다.
 - 다중 캐릭터 무대(`@show` / `@hide` / 화자 강조)와 클릭 가능한 배경 핫스팟(`@click`)을 기본 내장했습니다.
@@ -24,7 +24,7 @@
 - BGM·환경음·재생목록의 페이드 인/아웃과 불러오기 후 이어 듣기를 지원합니다.
 - 다회차 메모리(`@remember`), 이어하기, 세이브 코드, 전체 백업 내보내기/가져오기를 내장했습니다.
 - React, WebGL 등 어떤 JS/CSS 라이브러리도 페이지를 넘겨도 유지되는 패널에 넣을 수 있습니다.
-- 게임 전체를 더블 클릭으로 실행되는 단일 HTML로 빌드하거나 `mise build --itch`로 itch.io 업로드용 `.zip`을 만들 수 있습니다.
+- 게임 전체를 더블 클릭으로 실행되는 단일 HTML로 빌드하거나 `kitan build --itch`로 itch.io 업로드용 `.zip`을 만들 수 있습니다.
 - 기존 SugarCube 2 게임을 자동 변환하며 수동 변환이 필요한 위치의 파일명·줄 번호·사유를 보고서로 알려 줍니다.
 
 ## 시작하기
@@ -61,28 +61,28 @@ node tools/cli.js dev ../my-game
 
 | 명령어 | 용도 |
 |---|---|
-| `mise dev` | 개발 서버. `` ` `` 키로 디버그 창 열기, `/map`에서 문단 그래프 보기 (`--start` 지원) |
-| `mise import old.html new-game` | [SugarCube 게임을 Mise 프로젝트로 변환](../sugarcube.md#把現有的遊戲搬過來) |
-| `mise check` | 깨진 링크, 변수 오타, 누락 에셋, `game.js`/데이터 오류 검사 후 60회 랜덤 플레이 테스트 실행. [검사 항목](../game.md#mise-check-會抓什麼) |
-| `mise layout 側欄` | 기본 레이아웃을 `layouts/`로 복사해 자유롭게 수정 |
-| `mise lang ko` | 대본의 번역 대상 문장을 `lang/ko.csv`로 추출·갱신 |
-| `mise build` | `dist/`로 빌드(12 MB 이내는 단일 HTML). `--itch` 추가 시 itch.io용 `.zip` 생성 |
-| `mise mod` | `mise mod check <mod> [game]` 모드 검증 및 패치 테스트, `mise mod pack <dir>` 압축 |
+| `kitan dev` | 개발 서버. `` ` `` 키로 디버그 창 열기, `/map`에서 문단 그래프 보기 (`--start` 지원) |
+| `kitan import old.html new-game` | [SugarCube 게임을 Kitan 프로젝트로 변환](../sugarcube.md#把現有的遊戲搬過來) |
+| `kitan check` | 깨진 링크, 변수 오타, 누락 에셋, `game.js`/데이터 오류 검사 후 60회 랜덤 플레이 테스트 실행. [검사 항목](../game.md#kitan-check-會抓什麼) |
+| `kitan layout 側欄` | 기본 레이아웃을 `layouts/`로 복사해 자유롭게 수정 |
+| `kitan lang ko` | 대본의 번역 대상 문장을 `lang/ko.csv`로 추출·갱신 |
+| `kitan build` | `dist/`로 빌드(12 MB 이내는 단일 HTML). `--itch` 추가 시 itch.io용 `.zip` 생성 |
+| `kitan mod` | `kitan mod check <mod> [game]` 모드 검증 및 패치 테스트, `kitan mod pack <dir>` 압축 |
 
 ## 프로젝트 구조
 
 ```
 my-game/
-  story/*.mise     대본 (.md 지원). 이 폴더만 있으면 실행 가능
+  story/*.kitan    대본 (.md 지원). 이 폴더만 있으면 실행 가능
   data/            아이템·적 테이블: csv, yaml, json
   game.js          스탯, 스탠딩, NPC, 배경, 플레이어 설정
   layouts/*.html   커스텀 페이지 골격 (생략 시 기본 프리셋 사용)
   assets/          이미지, 동영상, 사운드
-  lang/*.csv       mise lang으로 생성한 번역표
+  lang/*.csv       kitan lang으로 생성한 번역표
   vendor/          기존 .js / .css 라이브러리
   style.css        커스텀 CSS (엔진 기본 스타일보다 우선)
   shell.html       커스텀 HTML 외곽 및 로딩 화면
-  mise.json        게임 제목, ID, 기본 언어, 아이콘
+  kitan.json       게임 제목, ID, 기본 언어, 아이콘
 ```
 
 ```
@@ -126,4 +126,4 @@ npm run parity
 
 ## 라이선스
 
-Mise는 [MIT 라이선스](../../LICENSE)로 배포됩니다. `examples/dive/ui/react-bits`와 `showcase/kit`의 React Bits 컴포넌트는 David Haz의 작품이며 별도의 [MIT + Commons Clause 라이선스](../../showcase/kit/LICENSE.md)를 따릅니다. 게임이나 사이트에 사용할 수 있지만, 컴포넌트 자체를 판매하거나 재배포할 수는 없습니다.
+Kitan은 [MIT 라이선스](../../LICENSE)로 배포됩니다. `examples/dive/ui/react-bits`와 `showcase/kit`의 React Bits 컴포넌트는 David Haz의 작품이며 별도의 [MIT + Commons Clause 라이선스](../../showcase/kit/LICENSE.md)를 따릅니다. 게임이나 사이트에 사용할 수 있지만, 컴포넌트 자체를 판매하거나 재배포할 수는 없습니다.

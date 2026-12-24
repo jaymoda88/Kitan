@@ -797,7 +797,7 @@ The static cuts out abruptly. Click Undo above to jump back before the timeout.
 };
 
 const INTERACTIVE_COMMON_DEF = {
-  id: 'mise-react-showcase',
+  id: 'kitan-react-showcase',
   start: 'reactor',
   clock: { start: '03:15' },
   state: { alarm: false },

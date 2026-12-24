@@ -1,4 +1,4 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 
 /** 標題畫面與戰鬥：同一個遊戲裡有兩個完全不同的版面，還有跨周目的記憶。 */
 export default defineGame({

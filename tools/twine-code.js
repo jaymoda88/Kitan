@@ -1,5 +1,5 @@
 /**
- * SugarCube 的程式碼 → Mise 的。$名稱、_名稱、to、gt 這些兩邊一樣，不用動；
+ * SugarCube 的程式碼 → Kitan 的。$名稱、_名稱、to、gt 這些兩邊一樣，不用動；
  * 要換的是 State.variables、settings.x、清單的 .random() 這類 SugarCube 自己加的東西。
  */
 import { blank, skipLiteral, skipString, splitTop } from '../src/core/scan.js';
@@ -22,7 +22,7 @@ export const HELPERS = {
   upperFirst: '(text) => text.charAt(0).toUpperCase() + text.slice(1)',
 };
 
-/** 清單、文字、數字後面接的方法：(前面那個, 參數) → Mise 的寫法。 */
+/** 清單、文字、數字後面接的方法：(前面那個, 參數) → Kitan 的寫法。 */
 const METHODS = {
   random: (it, args) => (args ? null : `pick(${it})`),
   randomMany: (it, args) => `pick(${it}, ${args})`,
@@ -41,7 +41,7 @@ const METHODS = {
   ].map(([name, to = name]) => [name, (it, args, use) => `${use(to)}(${[it, args].filter(Boolean).join(', ')})`])),
 };
 
-/** 函式：(參數) → Mise 的寫法。 */
+/** 函式：(參數) → Kitan 的寫法。 */
 const CALLS = {
   random: (args) => (splitTop(args, ',').length === 1 ? `random(0, ${args})` : `random(${args})`),
   randomFloat: (args) => (splitTop(args, ',').length === 1 ? `randomFloat(0, ${args})` : `randomFloat(${args})`),
@@ -88,7 +88,7 @@ const WORD = /[A-Za-z_$][\w$]*/y;
 /** 字串裡像 SugarCube 語法的東西。 */
 export const MARKUP = /<<\/?[a-z=-]|\[\[[^\]]+\]\]|\[img\[/i;
 const BUILTIN = 'random randomFloat chance either pick pluck shuffle visited previous lastVisited visitedTags clock npc present has count removeOne clamp copy fn num setting passage tags data lookup recall lang'.split(' ');
-/** 直接叫得到的：JavaScript 自己的，和 Mise 給劇本用的。其他的都是遊戲自己加在 window 上的。 */
+/** 直接叫得到的：JavaScript 自己的，和 Kitan 給劇本用的。其他的都是遊戲自己加在 window 上的。 */
 const CALLABLE = new Set([
   ...Object.getOwnPropertyNames(globalThis), ...'if for while switch catch return typeof function new in of and or not is isnot eq neq gt gte lt lte to def ndef void delete do else await yield super window alert confirm prompt document true false null this arguments const let var class extends static get set async break continue case default throw try finally instanceof debugger localStorage sessionStorage requestAnimationFrame navigator location history Image Audio S T E H'.split(' '),
   ...BUILTIN,
@@ -136,7 +136,7 @@ export function stripCode(code) {
  */
 export function convertCode(source, use = (name) => `fn.${name}`, { globals = new Set(), module = false, known = new Set(), markup = null, every = false } = {}) {
   const again = (code) => convertCode(code, use, { globals, module, markup, every, known: new Set([...known, ...own]) });
-  const mise = (code) => (module ? code.replace(/^\(?(?=[A-Za-z]+\()/, (open) => `${open}E.H.`).replace('$_turn', 'E.S._turn') : code);
+  const kitan = (code) => (module ? code.replace(/^\(?(?=[A-Za-z]+\()/, (open) => `${open}E.H.`).replace('$_turn', 'E.S._turn') : code);
   const names = module ? MODULE_NAMES : NAMES;
   const code = stripCode(source).trim();
   const own = localsOf(code);
@@ -192,7 +192,7 @@ export function convertCode(source, use = (name) => `fn.${name}`, { globals = ne
         const args = inside(code, i + call[0].length - 1);
         const to = args && CALLS[call[1]]?.(again(args.text));
         if (!to) throw new Todo(`${call[1]}() 沒有直接對應的寫法`);
-        out += mise(to);
+        out += kitan(to);
         i = args.end;
         continue;
       }
@@ -229,7 +229,7 @@ export function convertCode(source, use = (name) => `fn.${name}`, { globals = ne
         if (args && from < before.length) {
           const to = METHODS[call[1]](before.slice(from), again(args.text), use);
           if (to) {
-            out = before.slice(0, from) + (to.startsWith('fn.') || !/^[a-z]+\(/i.test(to) || Object.hasOwn(HELPERS, /^\w+/.exec(to)[0]) ? to : mise(to));
+            out = before.slice(0, from) + (to.startsWith('fn.') || !/^[a-z]+\(/i.test(to) || Object.hasOwn(HELPERS, /^\w+/.exec(to)[0]) ? to : kitan(to));
             i = args.end;
             continue;
           }
@@ -242,7 +242,7 @@ export function convertCode(source, use = (name) => `fn.${name}`, { globals = ne
   return emptyTests(out);
 }
 
-/** SugarCube 沒設過的變數是 undefined，Mise 是 null。拿來比較的地方兩個都要認。 */
+/** SugarCube 沒設過的變數是 undefined，Kitan 是 null。拿來比較的地方兩個都要認。 */
 function emptyTests(code) {
   if (!code.includes('undefined')) return code;
   const loose = (word) => (/^(?:!==?|isnot|neq)$/.test(word) ? '!= null' : '== null');

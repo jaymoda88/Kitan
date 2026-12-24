@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
-  "name": "Mise",
-  "scopeName": "source.mise",
+  "name": "Kitan",
+  "scopeName": "source.kitan",
   "patterns": [
     {
       "include": "#comments"
@@ -35,11 +35,11 @@
     "comments": {
       "patterns": [
         {
-          "name": "comment.line.double-slash.mise",
+          "name": "comment.line.double-slash.kitan",
           "match": "^\\s*//.*$"
         },
         {
-          "name": "comment.block.mise",
+          "name": "comment.block.kitan",
           "begin": "/\\*",
           "end": "\\*/"
         }
@@ -49,13 +49,13 @@
       "match": "^(::)\\s+([^\\[\\r\\n]+?)(?:\\s*(\\[[^\\r\\n\\]]+\\]))?\\s*$",
       "captures": {
         "1": {
-          "name": "punctuation.definition.heading.mise"
+          "name": "punctuation.definition.heading.kitan"
         },
         "2": {
-          "name": "entity.name.section.passage.mise"
+          "name": "entity.name.section.passage.kitan"
         },
         "3": {
-          "name": "entity.other.attribute-name.tag.mise"
+          "name": "entity.other.attribute-name.tag.kitan"
         }
       }
     },
@@ -63,10 +63,10 @@
       "match": "^(===)\\s+(找全部|找|換成|前面加|後面加|最前面|最後面|find all|find|replace|before|after|top|bottom)\\b.*$",
       "captures": {
         "1": {
-          "name": "punctuation.definition.tag.mise"
+          "name": "punctuation.definition.tag.kitan"
         },
         "2": {
-          "name": "keyword.control.patch.mise"
+          "name": "keyword.control.patch.kitan"
         }
       }
     },
@@ -76,7 +76,7 @@
           "match": "^\\s*(@(?:/?[\\w\\p{L}]+))\\b",
           "captures": {
             "1": {
-              "name": "keyword.control.directive.mise"
+              "name": "keyword.control.directive.kitan"
             }
           }
         },
@@ -84,7 +84,7 @@
           "match": "->\\s*(@(?:back|return)|[^\\s\\]]+)",
           "captures": {
             "1": {
-              "name": "entity.name.function.target.mise"
+              "name": "entity.name.function.target.kitan"
             }
           }
         }
@@ -94,16 +94,16 @@
       "match": "^\\s*([+*])\\s+(.+?)(?:\\s*(->)\\s*([^\\r\\n]+))?$",
       "captures": {
         "1": {
-          "name": "punctuation.definition.list.choice.mise"
+          "name": "punctuation.definition.list.choice.kitan"
         },
         "2": {
-          "name": "string.unquoted.choice.mise"
+          "name": "string.unquoted.choice.kitan"
         },
         "3": {
-          "name": "keyword.operator.arrow.mise"
+          "name": "keyword.operator.arrow.kitan"
         },
         "4": {
-          "name": "entity.name.function.target.mise"
+          "name": "entity.name.function.target.kitan"
         }
       }
     },
@@ -111,16 +111,16 @@
       "match": "^\\s*(\\[)([^\\]\\s]+)(?:\\s+([^\\]]+))?(\\])",
       "captures": {
         "1": {
-          "name": "punctuation.definition.bracket.mise"
+          "name": "punctuation.definition.bracket.kitan"
         },
         "2": {
-          "name": "entity.name.type.speaker.mise"
+          "name": "entity.name.type.speaker.kitan"
         },
         "3": {
-          "name": "constant.language.mood.mise"
+          "name": "constant.language.mood.kitan"
         },
         "4": {
-          "name": "punctuation.definition.bracket.mise"
+          "name": "punctuation.definition.bracket.kitan"
         }
       }
     },
@@ -128,35 +128,35 @@
       "match": "(\\[\\[)([^\\]|>]+?)(?:(->|\\||<-|\\?\\?)([^\\]]+))?(\\]\\])",
       "captures": {
         "1": {
-          "name": "punctuation.definition.link.mise"
+          "name": "punctuation.definition.link.kitan"
         },
         "2": {
-          "name": "string.other.link.mise"
+          "name": "string.other.link.kitan"
         },
         "3": {
-          "name": "keyword.operator.link.mise"
+          "name": "keyword.operator.link.kitan"
         },
         "4": {
-          "name": "entity.name.function.target.mise"
+          "name": "entity.name.function.target.kitan"
         },
         "5": {
-          "name": "punctuation.definition.link.mise"
+          "name": "punctuation.definition.link.kitan"
         }
       }
     },
     "inline": {
       "patterns": [
         {
-          "match": "(\\{)(/?(?:if|elseif|else|for|reveal|slot|fx|live|mise|html|#|\\+|input|check|radio|select|cycle|number|range|textarea)\\b[^}]*)(\\})",
+          "match": "(\\{)(/?(?:if|elseif|else|for|reveal|slot|fx|live|kitan|mise|html|#|\\+|input|check|radio|select|cycle|number|range|textarea)\\b[^}]*)(\\})",
           "captures": {
             "1": {
-              "name": "punctuation.section.embedded.mise"
+              "name": "punctuation.section.embedded.kitan"
             },
             "2": {
-              "name": "keyword.other.inline.mise"
+              "name": "keyword.other.inline.kitan"
             },
             "3": {
-              "name": "punctuation.section.embedded.mise"
+              "name": "punctuation.section.embedded.kitan"
             }
           }
         },
@@ -164,13 +164,13 @@
           "match": "(\\{)([$_][\\w\\p{L}.\\[\\]'\"]+)(\\})",
           "captures": {
             "1": {
-              "name": "punctuation.section.embedded.mise"
+              "name": "punctuation.section.embedded.kitan"
             },
             "2": {
-              "name": "variable.other.mise"
+              "name": "variable.other.kitan"
             },
             "3": {
-              "name": "punctuation.section.embedded.mise"
+              "name": "punctuation.section.embedded.kitan"
             }
           }
         }
@@ -178,7 +178,7 @@
     },
     "variables": {
       "match": "([$_][\\w\\p{L}]+)",
-      "name": "variable.other.mise"
+      "name": "variable.other.kitan"
     }
   }
 }

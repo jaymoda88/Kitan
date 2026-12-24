@@ -1,8 +1,8 @@
 /** 0.0.9：畫面靜止就不重畫、後來才加的樣式也進得了骨架、讀檔後按得到「回上一步」。用 health/ 小遊戲跑。 */
 {
   const { wait, $, $$, same, yes, pick, fresh } = globalThis.checkTools;
-  const check = (name, run) => globalThis.addCheck(name, run, { game: 'mise-health-checks' });
-  const E = () => Mise.engine;
+  const check = (name, run) => globalThis.addCheck(name, run, { game: 'kitan-health-checks' });
+  const E = () => Kitan.engine;
   const set = async (change) => {
     E().act(() => Object.assign(E().S, change));
     await wait();
@@ -96,11 +96,11 @@
     await fresh();
     await pick('拿');
     await pick('拿');
-    await Mise.saves.write('slot-1');
+    await Kitan.saves.write('slot-1');
     const text = () => $('.m-log').textContent.replace(/\s+/g, '');
     same(text(), '錢0拿拿');
     await pick('走');
-    await Mise.saves.read('slot-1');
+    await Kitan.saves.read('slot-1');
     await wait();
     same(text(), '錢0拿拿', '讀檔後：');
     same([E().S.錢, E().canBack, E().history().length], [2, true, 3]);
@@ -108,5 +108,40 @@
     await wait();
     same([E().S.錢, text()], [1, '錢0拿']);
     same($$('.m-choice').length, 2);
+  });
+
+  check('34 以前叫 Mise 時的存檔自動帶過來，只帶一次，舊的不刪', async () => {
+    const [id, Saves] = ['改名檢查', Kitan.saves.constructor];
+    const drop = (name) => new Promise((done) => Object.assign(indexedDB.deleteDatabase(name), { onsuccess: done, onerror: done, onblocked: done }));
+    const clear = async () => {
+      localStorage.removeItem(`kitan:moved:${id}`);
+      for (const name of ['mise', 'kitan']) await drop(`${name}:${id}`);
+    };
+    const old = () => new Promise((done, fail) => {
+      const request = indexedDB.open(`mise:${id}`, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('kv');
+      request.onsuccess = () => done(request.result);
+      request.onerror = () => fail(request.error);
+    });
+    const shelf = () => new Saves({ config: { id } }).ready;
+    await clear();
+    // 沒有舊的：不能憑空建一個出來
+    same([(await shelf()).kind, await (await shelf()).keys()], ['indexeddb', []]);
+    yes(!(await indexedDB.databases()).some(({ name }) => name === `mise:${id}`), '建了一個空的舊存檔庫');
+    localStorage.removeItem(`kitan:moved:${id}`);
+    const db = await old();
+    await new Promise((done) => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put({ turn: 7 }, 'slot-1');
+      tx.oncomplete = done;
+    });
+    const now = await shelf();
+    same([await now.keys(), await now.get('slot-1')], [['slot-1'], { turn: 7 }], '帶過來：');
+    same(await new Promise((done) => (db.transaction('kv').objectStore('kv').count().onsuccess = (event) => done(event.target.result))), 1, '舊的還在：');
+    await now.delete('slot-1');
+    same(await (await shelf()).keys(), [], '刪光之後不會跑回來：');
+    db.close();
+    same([Mise.engine === Kitan.engine, Mise.saves === Kitan.saves], [true, true]);
+    await clear();
   });
 }

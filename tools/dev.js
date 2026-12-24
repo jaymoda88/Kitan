@@ -6,7 +6,7 @@ import { mapPage } from './map.js';
 import { ENGINE, bundle, mimeOf, readStory, storyFiles, toHtml } from './project.js';
 
 /** 只改到樣式就直接換掉，玩到哪、視窗開著、捲到哪都不動；其他的重新整理。 */
-const RELOAD = `<script>{const live=new EventSource('/__mise');live.addEventListener('change',()=>location.reload());live.addEventListener('style',async()=>{const own=document.querySelector('style[data-mise]');if(own)own.textContent=await(await fetch('/__mise.css')).text()})}</script>`;
+const RELOAD = `<script>{const live=new EventSource('/__kitan');live.addEventListener('change',()=>location.reload());live.addEventListener('style',async()=>{const own=document.querySelector('style[data-kitan]');if(own)own.textContent=await(await fetch('/__kitan.css')).text()})}</script>`;
 /** 是不是用本機的名字連進來的。 */
 export const isLocal = (host = '') => /^(?:(?:[\w-]+\.)*localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
 const page = (message) =>
@@ -79,7 +79,7 @@ export async function serve(project, port, { start } = {}) {
     } catch {
       return void response.writeHead(400).end(); // 網址裡有寫壞的 %
     }
-    if (url === '/__mise') {
+    if (url === '/__kitan') {
       response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
       response.write(':ok\n\n');
       clients.add(response);
@@ -90,7 +90,7 @@ export async function serve(project, port, { start } = {}) {
       response.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' });
       response.end(body);
     };
-    if (url === '/__mise.css') {
+    if (url === '/__kitan.css') {
       send('text/css', css);
       return;
     }

@@ -1,8 +1,8 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 
 /** An all-English game: any Chinese left on screen is an interface string that was never translated. */
 export default defineGame({
-  id: 'mise-en-checks',
+  id: 'kitan-en-checks',
   version: 1,
   title: 'Harbor',
   start: 'Dock',

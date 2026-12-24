@@ -50,7 +50,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   }
   const inData = scriptsInData({ passages: story.passages, sources: story.sources, data, files: dataFiles, texts });
   errors.push(...inData.errors);
-  /** .mise 的段落，加上資料檔裡當劇本印的文字。 */
+  /** .kitan 的段落，加上資料檔裡當劇本印的文字。 */
   const all = [...story.passages, ...inData.passages];
   for (const { file, name, line } of story.bare) remark(bareText(`${file}:${line}  `, name));
   if (story.errors.length || wrong.length || wrongWords.length || inData.errors.length) return { errors: sorted([...new Set(errors)]), notes, stats: null };
@@ -62,7 +62,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
     for (const p of all) for (const { target, line, kind } of p.links) if (!(kind === 'tip' ? every : names).has(target) && !isExternal(target) && kind !== 'dialog') errors.push(`${p.file}:${line}  連到不存在的段落「${target}」。`);
     return { errors: sorted([...new Set(errors)]), notes, stats: null };
   };
-  if (!story.passages.length) return { errors: ['還沒有任何段落。在 story/ 放一個 .mise 檔，第一行寫 :: 段落名稱。', ...errors], notes, stats: null };
+  if (!story.passages.length) return { errors: ['還沒有任何段落。在 story/ 放一個 .kitan 檔，第一行寫 :: 段落名稱。', ...errors], notes, stats: null };
 
   const fromVendor = await vendorNames(project);
   const fakes = new Set();
@@ -81,7 +81,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
       return linksOnly();
     }
     if (fakes.size) remark(`game.js 一開始就用到瀏覽器的 ${[...fakes].join('、')}。這裡沒有瀏覽器，用假的代替，跟它有關的要自己開來看。`);
-    const places = new Places(code, existsSync(path.join(project.root, 'mise.json')) ? await readFile(path.join(project.root, 'mise.json'), 'utf8') : '');
+    const places = new Places(code, existsSync(path.join(project.root, project.place)) ? await readFile(path.join(project.root, project.place), 'utf8') : '', project.place);
 
     const sources = await Promise.all((await storyFiles(project)).map(async ({ file, full }) => ({ file, text: await readFile(full, 'utf8') })));
     const live = sources.map(({ file, text }) => compileNow(text, file));
@@ -279,7 +279,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
         }
         const counted = units.filter((unit) => unit.kind !== '值');
         const empty = counted.filter((unit) => table.look(unit.text) === undefined);
-        if (empty.length) remark(`${where}  還有 ${empty.length} 句沒翻（共 ${counted.length} 句），會顯示原文。例如「${brief(empty[0].text)}」（${empty[0].where}）。執行 mise lang ${code} 會補進表裡。`);
+        if (empty.length) remark(`${where}  還有 ${empty.length} 句沒翻（共 ${counted.length} 句），會顯示原文。例如「${brief(empty[0].text)}」（${empty[0].where}）。執行 kitan lang ${code} 會補進表裡。`);
         const stale = await staleIn(project, langFiles[code]);
         if (stale) remark(`${where}  ${stale} 句的原文改過，譯文還是舊的。看完把備註欄清掉就不會再提醒。`);
       }
@@ -360,7 +360,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
       // E.S[`k${n}`] 這種組出來的名稱
       const built = [...running.matchAll(/S\[`([^`]*\$\{[^`]*)`\]/g)].map(([, text]) => shapeOf(text.replaceAll('${', '{')));
       const inCode = (name) => built.some((shape) => shape.test(name)) || new RegExp(`(?<![\\p{ID_Continue}$])${name.replace(/\$/g, '\\$&')}(?![\\p{ID_Continue}$])`, 'u').test(running);
-      // 引擎開場時只看 .mise 猜起始值，資料檔裡的劇本要印出來才編譯
+      // 引擎開場時只看 .kitan 猜起始值，資料檔裡的劇本要印出來才編譯
       for (const [name, writes] of written) {
         const early = writes.every(({ p }) => p.data) && !E.store.has(name) && !inCode(name) && writes.find((write) => /[-+*/%]=|\+\+|--/.test(write.code));
         if (early) errors.push(`${at(early.p, early.line)}「${name}」只有資料檔裡的劇本寫過，一開始還沒有值，加減會變成 NaN。請在 [初始] 段落或 game.js 的 state 寫一個起始值。`);
@@ -629,7 +629,7 @@ async function staleIn({ root }, files) {
   return count;
 }
 
-/** 遊戲裡全部要翻的字，給 mise lang 用。 */
+/** 遊戲裡全部要翻的字，給 kitan lang 用。 */
 export async function collectText(project, target) {
   const story = await readStory(project);
   if (story.errors.length) throw Object.assign(new Error(story.errors.join('\n')), { friendly: true });

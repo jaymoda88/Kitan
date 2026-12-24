@@ -43,16 +43,16 @@ test('台詞會帶出 NPC 的名字', () => {
 });
 
 for (const [name, source, pattern] of [
-  ['條件誤用 =', ':: a\n@if $n = 1\n@end', /s\.mise:2 .*要比較請用 ==/],
-  ['括號沒關', ':: a\n\n文字 {$n', /s\.mise:3 .*沒有對應的 }/],
-  ['語法錯誤', ':: a\n{$n +}', /s\.mise:2 .*看不懂/],
-  ['缺 @end', ':: a\n@if $n\n文字', /s\.mise:2 .*沒有對應的 @end/],
-  ['多出來的 @end', ':: a\n@end', /s\.mise:2 .*多出來的 @end/],
-  ['行內沒關', ':: a\n{if 1}x', /s\.mise:2 .*沒有對應的 {\/if}/],
-  ['選項裡的選項', ':: a\n+ 外\n  + 內', /s\.mise:3 .*不能再放選項/],
-  ['@need 沒寫原因', ':: a\n+ 外\n  @need $n', /s\.mise:3 .*@need/],
+  ['條件誤用 =', ':: a\n@if $n = 1\n@end', /s\.kitan:2 .*要比較請用 ==/],
+  ['括號沒關', ':: a\n\n文字 {$n', /s\.kitan:3 .*沒有對應的 }/],
+  ['語法錯誤', ':: a\n{$n +}', /s\.kitan:2 .*看不懂/],
+  ['缺 @end', ':: a\n@if $n\n文字', /s\.kitan:2 .*沒有對應的 @end/],
+  ['多出來的 @end', ':: a\n@end', /s\.kitan:2 .*多出來的 @end/],
+  ['行內沒關', ':: a\n{if 1}x', /s\.kitan:2 .*沒有對應的 {\/if}/],
+  ['選項裡的選項', ':: a\n+ 外\n  + 內', /s\.kitan:3 .*不能再放選項/],
+  ['@need 沒寫原因', ':: a\n+ 外\n  @need $n', /s\.kitan:3 .*@need/],
 ]) {
-  test(`編譯錯誤指到行號：${name}`, () => assert.throws(() => compile(source, 's.mise'), pattern));
+  test(`編譯錯誤指到行號：${name}`, () => assert.throws(() => compile(source, 's.kitan'), pattern));
 }
 
 test('條件裡的 =>、<=、字串裡的 = 不會誤判', () => {

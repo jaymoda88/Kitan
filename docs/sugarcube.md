@@ -2,7 +2,7 @@
 
 以下是讀 SugarCube 2.38.0-alpha.10（commit `ba17b12`）原始碼的結果，不是照文件或印象寫的。
 
-| | SugarCube | Mise |
+| | SugarCube | Kitan |
 |---|---|---|
 | 翻頁 | 把全部變數深拷貝兩次，預設留 40 份 | 只記這一步改了哪些欄位 |
 | 內文 | 每次顯示都重新解析原始文字，運算式每次 `eval` | 打包時編譯好，執行時就是 JavaScript |
@@ -17,44 +17,44 @@
 | 存檔內容 | 讀檔會 `eval` 還原程式碼，別人給的存檔能執行程式 | 只有資料，內文讀進來會先清洗 |
 | 多種語言 | 介面文字能換，故事要自己想辦法，通常是每種語言各做一份 | 劇本一份，每種語言一張對照表，玩到一半能換，存檔通用 |
 | 模組 | 沒有內建，靠社群的 ModLoader | 內建。能只改一段裡的一小部分，能排順序，衝突會寫出來 |
-| 寫錯變數名 | 變成 `undefined` 繼續跑 | `mise check` 指出是哪一行，並提示最接近的名字 |
+| 寫錯變數名 | 變成 `undefined` 繼續跑 | `kitan check` 指出是哪一行，並提示最接近的名字 |
 | 按鈕 | `<<link>>` `<<button>>` 只管執行，錢夠不夠要自己判斷 | 寫上代價和條件，不夠時自動鎖住並說明原因 |
 | 換掉畫面上的字 | `<<replace>>` 改的是網頁，存檔後就沒了 | `@replace` 改的是文字紀錄，讀檔和重新整理後都在 |
 | 限時選擇 | 開著存檔視窗時照樣倒數 | 開視窗、切分頁時暫停 |
 | 一步執行到一半出錯 | 改到一半的狀態會留著 | 整步還原 |
-| 找錯 | 靠自己玩，除錯列能跳到任一步 | `mise check` 自動亂走劇情；除錯面板能跳到任一步，還有段落地圖 |
+| 找錯 | 靠自己玩，除錯列能跳到任一步 | `kitan check` 自動亂走劇情；除錯面板能跳到任一步，還有段落地圖 |
 
 ## SugarCube 還是比較好的地方
 
-- 教學、範例和現成的 macro 多得多，Mise 只有這裡的文件。
-- 可以用 Twine 的圖形介面排段落，Mise 只有文字檔。
+- 教學、範例和現成的 macro 多得多，Kitan 只有這裡的文件。
+- 可以用 Twine 的圖形介面排段落，Kitan 只有文字檔。
 - 很多玩家和模組作者已經熟悉它的格式。
-- 可以直接寫 `$金錢` 印出數值，Mise 一定要寫 `{$金錢}`。中文沒有空白，`$金錢不夠` 分不出名字到哪裡結束。
-- 匯出成檔案的存檔也帶著之前的步驟。Mise 只有存在瀏覽器裡的格子帶，匯出的檔案和存檔碼只有當下。
-- 介面翻譯有六種語言在維護，Mise 附五種。
+- 可以直接寫 `$金錢` 印出數值，Kitan 一定要寫 `{$金錢}`。中文沒有空白，`$金錢不夠` 分不出名字到哪裡結束。
+- 匯出成檔案的存檔也帶著之前的步驟。Kitan 只有存在瀏覽器裡的格子帶，匯出的檔案和存檔碼只有當下。
+- 介面翻譯有六種語言在維護，Kitan 附五種。
 
 ## 把現有的遊戲搬過來
 
 ```bash
-mise import 舊遊戲.html 新遊戲 --report
+kitan import 舊遊戲.html 新遊戲 --report
 ```
 
 只看能轉多少，不寫檔。滿意了再拿掉 `--report`，就會多一個 `新遊戲/` 資料夾。來源可以是 Twine 匯出的 HTML、一個 `.twee`，或放著 `.twee` 的資料夾。原本的檔案不會動到，裡面的 JavaScript 也不會執行。
 
 | 原本的 | 變成 |
 |---|---|
-| 段落、連結、內建的 macro、`<<widget>>` | `story/*.mise` |
-| `StoryInit`、`StoryCaption`、頁首頁尾 | `story/特殊段落.mise` |
-| 遊戲用 `Macro.add` 自己加的 macro | 呼叫的地方照樣轉好，另外留一個空元件在 `story/要自己寫的元件.mise`。寫好那一個，用到它的地方就全部生效 |
+| 段落、連結、內建的 macro、`<<widget>>` | `story/*.kitan` |
+| `StoryInit`、`StoryCaption`、頁首頁尾 | `story/特殊段落.kitan` |
+| 遊戲用 `Macro.add` 自己加的 macro | 呼叫的地方照樣轉好，另外留一個空元件在 `story/要自己寫的元件.kitan`。寫好那一個，用到它的地方就全部生效 |
 | `setup.名稱`、`window.名稱` 的函式和資料 | 只讀寫變數的搬到 `setup.js`，劇本裡用 `fn.名稱` |
-| 其他 JavaScript | `要改寫的程式.js`。Mise 不會載入，看著它改寫 |
+| 其他 JavaScript | `要改寫的程式.js`。Kitan 不會載入，看著它改寫 |
 | 圖片、聲音 | `assets/`。寫死的檔名會複製過去；路徑是算出來的，請自己把整個資料夾放進去 |
 | 樣式表 | `style.css`。`#passages` 這類 SugarCube 的名稱要自己換 |
 | `Setting.add…` | `game.js` 的 `settings` |
 
 轉不了的留在原地，寫成 `/* 要自己轉：原文 */`。每一處在哪個檔、第幾行、為什麼，都在 `import-report.txt`。
 
-轉完用 `mise check` 檢查，再用 `mise dev` 玩玩看。照舊的寫法繼續寫也行，`mise check` 會指出行號和 Mise 的寫法。
+轉完用 `kitan check` 檢查，再用 `kitan dev` 玩玩看。照舊的寫法繼續寫也行，`kitan check` 會指出行號和 Kitan 的寫法。
 
 ### 能轉多少
 
@@ -83,7 +83,7 @@ SugarCube 官方文件裡 101 段含 macro 的程式碼：
 
 ## 寫法對照
 
-| SugarCube | Mise |
+| SugarCube | Kitan |
 |---|---|
 | `$gold`、`<<print $gold>>` | `{$gold}` |
 | `<<set $gold to 5>>` | `@set $gold to 5` |
@@ -129,7 +129,7 @@ SugarCube 官方文件裡 101 段含 macro 的程式碼：
 | `settings.難度` | `setting('難度')` |
 | `l10nStrings` | [`strings`](game.md#介面文字) |
 | `memorize('破關', true)`、`recall('破關', false)`、`forget('破關')` | `@remember 破關 = true`、`recall('破關', false)`、`@forget 破關` |
-| `$.wiki(文字)`、`<<= 文字>>` 裡的語法 | `{mise: 文字}`，程式裡是 `o.mise(文字)` |
+| `$.wiki(文字)`、`<<= 文字>>` 裡的語法 | `{kitan: 文字}`，程式裡是 `o.kitan(文字)` |
 | `Config.saves.isAllowed`、`saves.descriptions` | `game.js` 的 [`saves`](game.md#存檔)：`allow`、`note` |
 | `Save.browser.continue()` | `{#continue}`，或版面的 `data-action="continue"` |
 | `Engine.forward()`、`Engine.go(-3)` | `E.forward()`、`E.jump(-3)` |
@@ -137,17 +137,17 @@ SugarCube 官方文件裡 101 段含 macro 的程式碼：
 
 ## 逐項計分
 
-SugarCube 的功能拆成 665 項，每一項 Mise 做到沒有，記在 [`parity.json`](parity.json)。印出來看：
+SugarCube 的功能拆成 665 項，每一項 Kitan 做到沒有，記在 [`parity.json`](parity.json)。印出來看：
 
 ```bash
 npm run parity
 ```
 
-0.1.0 完整做到 451 項，佔 69%；連同「部分」是 85%。這一版達成 0.1.0 門檻，補齊發布與開發工具鏈（`--itch`、`mise mod`、VS Code 擴充、自動播放／快轉已讀）以及五語系線上 Showcase／Playground，沒有新增 SugarCube 既有的對標項目。0.0.7 寫的 455 項有幾項算得太寬，重看之後降下來了。要自己再寫一段程式才有的、或做得到但有限制的，算「部分」。差最多的是給程式呼叫的 API。比例不算 14 項「不需要」的。
+0.1.0 完整做到 451 項，佔 69%；連同「部分」是 85%。這一版達成 0.1.0 門檻，補齊發布與開發工具鏈（`--itch`、`kitan mod`、VS Code 擴充、自動播放／快轉已讀）以及五語系線上 Showcase／Playground，沒有新增 SugarCube 既有的對標項目。0.0.7 寫的 455 項有幾項算得太寬，重看之後降下來了。要自己再寫一段程式才有的、或做得到但有限制的，算「部分」。差最多的是給程式呼叫的 API。比例不算 14 項「不需要」的。
 
 標「有」的每一項，還有 macro 的每一個「部分」，都附了測試的名稱，測試不在了就會失敗，不能自己說了算。項目怎麼來的，見[盤點](research/B-SugarCube全功能盤點.md)。
 
-## Mise 目前的限制
+## Kitan 目前的限制
 
 - 讀檔、重新整理網頁後，預設最多往回退 10 步，`saves.history` 可以改。改過 `version` 或狀態欄位有增減的舊存檔、別人給的存檔，都不能往回退。
 - 匯入別人的存檔後，用程式接起來的文字不會當成劇本。放在 `data/` 的不受影響。

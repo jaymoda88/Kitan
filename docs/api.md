@@ -4,13 +4,13 @@
 
 | 名字 | 是什麼 | 哪裡拿得到 |
 |---|---|---|
-| `E` | 引擎 | 幾乎每個函式的最後一個參數；網頁主控台是 `Mise.engine` |
+| `E` | 引擎 | 幾乎每個函式的最後一個參數；網頁主控台是 `Kitan.engine` |
 | `S` | 狀態，劇本裡的 `$名稱` 就是 `S.名稱` | 同上，`E.S` |
 | `H` | 骰子之類的工具，`E.H` | `actions`、面板 |
 | `o` | 這一步的輸出，用來印字、換段落 | 指令、事件、`E.act` |
 | `api` | 面板專用的工具 | `mount(el, api)` |
-| `Mise.saves` | 存檔 | 網頁裡任何地方，開機後才有 |
-| `Mise.settings` | 玩家的設定 | 同上；面板裡是 `settings` |
+| `Kitan.saves` | 存檔 | 網頁裡任何地方，開機後才有 |
+| `Kitan.settings` | 玩家的設定 | 同上；面板裡是 `settings` |
 
 ## 狀態
 
@@ -77,14 +77,14 @@
 | `E.title` | 遊戲的名字 |
 | `E.config` | 整體設定，例如 `E.config.flow` |
 | `E.deltas` | 這一步裡每個數值變了多少 |
-| `E.dev` | 是不是 `mise dev` |
+| `E.dev` | 是不是 `kitan dev` |
 
 `E.actions` `E.npcs` `E.scenes` `E.actors` `E.directives` `E.blocks` `E.tags` `E.widgets`（劇本裡做的元件）`E.boards`（標 `[面板]` 的段落）`E.edges`（標 `[頁首]` `[頁尾]` 的）`E.dialogs` `E.panels` `E.mounts` `E.sceneFx` `E.textFx` `E.assets` `E.layouts` `E.probes` `E.migrations` 和 `E.passages` 一樣，都是 JavaScript 的 `Map`：用 `.get()` `.has()` `.set()` `.delete()`，要篩選就寫 `[...E.passages.values()].filter((p) => p.tags.includes('夜'))`。
 
 遊戲進行中加段落：
 
 ```js
-import { compileNow } from 'mise-engine/core';
+import { compileNow } from 'kitan/core';
 for (const passage of compileNow(':: 新房間\n剛剛才蓋好。')) E.passages.set(passage.name, passage);
 ```
 
@@ -94,7 +94,7 @@ for (const passage of compileNow(':: 新房間\n剛剛才蓋好。')) E.passages
 |---|---|
 | `E.on('time', (資料, E) => { … })` | 監聽事件，回傳取消用的函式。有哪些事件見 [game.js](game.md#事件) |
 | `E.emit('名稱', 資料)` | 發一個自己的事件 |
-| `E.warn('說明')` | 給作者看的提醒，出現在開發面板和 `mise check`。全部的在 `E.warnings` |
+| `E.warn('說明')` | 給作者看的提醒，出現在開發面板和 `kitan check`。全部的在 `E.warnings` |
 | `E.fault(錯誤, '在哪裡')` | 回報不影響進度的錯誤，玩家會看到通知 |
 
 ### `E.memory`：跨周目記憶
@@ -153,7 +153,7 @@ const { time, duration } = E.audio.info('海浪');
 | `o.say('顏', '微笑', () => o.w('你來了。'))` | 印出台詞 |
 | `o.call('scene', ['廚房'])` | 執行另一個指令。具名的寫在第三個：`o.call('bgm', ['雨.mp3'], { volume: 0.5 })` |
 | `o.tag('圖示', ['鑰匙'], { size: 24 })` | 印出外掛的句中標記，或劇本元件 |
-| `o.mise(文字)` | 把一段文字當劇本印出來，選項也會出現。不要給玩家打的字 |
+| `o.kitan(文字)` | 把一段文字當劇本印出來，選項也會出現。不要給玩家打的字 |
 | `o.remember('破關', true)` `o.forget('破關')` | 跨周目記憶。`o.forget()` 是全部忘掉 |
 | `o.passage` | 目前的段落，有 `name` 和 `tags` |
 
@@ -212,7 +212,7 @@ directives: {
 
 ## 存檔
 
-`Mise.saves`。格子的名字是 `slot-1`、`slot-2`……（手動）和 `auto-0`、`auto-1`……（自動）。
+`Kitan.saves`。格子的名字是 `slot-1`、`slot-2`……（手動）和 `auto-0`、`auto-1`……（自動）。
 
 | 寫法 | 作用 |
 |---|---|
@@ -238,7 +238,7 @@ directives: {
 常用的組合：
 
 ```js
-const list = await Mise.saves.list();
+const list = await Kitan.saves.list();
 const 有沒有 = list.some((save) => save.slot === 'slot-1');
 const 自動有幾份 = list.filter((save) => save.slot.startsWith('auto')).length;
 ```
@@ -259,7 +259,7 @@ const 自動有幾份 = list.filter((save) => save.slot.startsWith('auto')).leng
 
 自己的設定寫在 [`game.js`](game.md#玩家的設定)，會出現在設定視窗。沒宣告的名稱也能存，只是玩家看不到。改了會發出 `settings` 事件。
 
-## 從 `mise-engine` 匯入
+## 從 `kitan` 匯入
 
 | 名稱 | 作用 |
 |---|---|
@@ -267,9 +267,9 @@ const 自動有幾份 = list.filter((save) => save.slot.startsWith('auto')).leng
 | `make('div', 'class', '文字')` | 建一個 HTML 元素 |
 | `escapeHtml(字)` | 把 `<` `>` 之類的跳脫 |
 | `stat({ min: 0 })` | 標記成有規則的數值。寫在 `stats` 裡的不用自己加 |
-| `boot(定義, { target })` | 開機。不給 `target` 就放進 `id="mise"` 的元素，沒有就放進 `<body>`。打包工具會自動呼叫，要嵌進別的網頁才會用到 |
+| `boot(定義, { target })` | 開機。不給 `target` 就放進 `id="kitan"` 的元素，沒有就放進 `<body>`。打包工具會自動呼叫，要嵌進別的網頁才會用到 |
 | `Engine` `Saves` | 引擎本體，寫測試時可以不開網頁直接用 |
 
-玩家裝的模組檔不能 `import`，改用 `Mise.mod()`、`Mise.make()`、`Mise.escapeHtml()`、`Mise.stat()`。
+玩家裝的模組檔不能 `import`，改用 `Kitan.mod()`、`Kitan.make()`、`Kitan.escapeHtml()`、`Kitan.stat()`。
 
-瀏覽器的主控台裡，`Mise.engine` 是引擎，`Mise.saves`、`Mise.settings`、`Mise.mods` 是存檔、設定、模組。`await Mise.source('廚房')` 印出那一段的劇本原文。
+瀏覽器的主控台裡，`Kitan.engine` 是引擎，`Kitan.saves`、`Kitan.settings`、`Kitan.mods` 是存檔、設定、模組。`await Kitan.source('廚房')` 印出那一段的劇本原文。

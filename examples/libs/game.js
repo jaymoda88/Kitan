@@ -1,4 +1,4 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 import 'animate.css'; // 純 CSS 套件：打包時自動放進 vendor 圖層
 import { blocks } from './widgets/blocks.js';
 import { notes } from './widgets/notes.js';

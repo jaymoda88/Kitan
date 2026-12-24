@@ -17,7 +17,7 @@
 layout: { preset: '視覺小說' },
 ```
 
-沒有 `game.js` 就寫在 `mise.json`：`"layout": { "preset": "視覺小說" }`。開新遊戲時可以直接選：`mise new 我的遊戲 --ui 視覺小說`。
+沒有 `game.js` 就寫在 `kitan.json`：`"layout": { "preset": "視覺小說" }`。開新遊戲時可以直接選：`kitan new 我的遊戲 --ui 視覺小說`。
 
 | preset | 樣子 | 手機上 |
 |---|---|---|
@@ -53,8 +53,8 @@ layout: {
 | `'名牌.html'` | `layouts/名牌.html`，寫法跟整頁的版面一樣 |
 | `'<b data-bind="@title"></b>'` | 直接寫 HTML |
 
-- 文字和選項在 `中`；`視覺小說` 的在 `下`，立繪在 `中`；`手機` 的選項在 `下`。換掉那一塊時，要自己把 `log` 和 `choices` 放回來，漏了 `mise check` 會說。
-- 換掉 `左` 之後，標 `[面板:左]` 的段落也要列進去才看得到。漏了 `mise check` 會說。
+- 文字和選項在 `中`；`視覺小說` 的在 `下`，立繪在 `中`；`手機` 的選項在 `下`。換掉那一塊時，要自己把 `log` 和 `choices` 放回來，漏了 `kitan check` 會說。
+- 換掉 `左` 之後，標 `[面板:左]` 的段落也要列進去才看得到。漏了 `kitan check` 會說。
 - 空的那一塊會自己收起來，把位置讓給別塊。
 - 每個 preset 的六塊名稱都一樣，所以換 preset 時，換掉的那幾塊還在。
 
@@ -76,7 +76,7 @@ layout: {
 ## 複製成自己的
 
 ```bash
-mise layout 側欄
+kitan layout 側欄
 ```
 
 骨架寫進 `layouts/default.html`，樣式接在 `style.css` 後面，之後跟引擎無關，想怎麼改都行。換過的那幾塊會一起帶過去。不寫名稱就是複製目前用的那個。
@@ -126,7 +126,7 @@ mise layout 側欄
 - 版面沒放到的面板就不會顯示，但還活著，換回來時一切照舊。`region` 是 `overlay` 的面板不受版面影響，永遠蓋在最上面。
 - 版面裡不能放 `<script>`。要用程式的東西做成[面板](game.md#面板)。
 
-`mise check` 會檢查名字有沒有寫錯，也會提醒你漏放了選項區。
+`kitan check` 會檢查名字有沒有寫錯，也會提醒你漏放了選項區。
 
 有 `layouts/default.html` 時，`game.js` 選的 preset 就不會用到。
 
@@ -207,7 +207,7 @@ Fontsource 的中文字型切成一百多片，打包時只放劇本用得到的
 
 自己的字型檔放 `assets/`，在 `style.css` 寫 `@font-face`，`src: url('assets/字.woff2')`。
 
-- 不要 Inter，在 `mise.json` 寫 `"fonts": false`。
+- 不要 Inter，在 `kitan.json` 寫 `"fonts": false`。
 - 玩家自己打的字、之後裝的模組，可能用到沒放進去的字，那些會改用電腦上的字型。要全部放進去就寫 `"fonts": "all"`。
 
 直排在放文字的那一塊寫 `writing-mode: vertical-rl; overflow: auto hidden;`，捲動、滾輪、換段都會跟著轉方向。
@@ -249,7 +249,7 @@ groups: {
 ```
 
 - 每一項有 `id`、`label`（純文字）、`html`（含格式）、`hint`、`costs`、`locked`（不能選的原因，可以選是空字串）、`key`（數字鍵，沒有是 `null`）。
-- 選項變了元件不會重掛，動畫接得上。數字鍵、回上一步、`mise check` 都照常。
+- 選項變了元件不會重掛，動畫接得上。數字鍵、回上一步、`kitan check` 都照常。
 - 元件出錯時會改用一般的選項，玩家不會卡住。
 
 ## 跟著劇情變
@@ -329,7 +329,7 @@ on: {
 
 版面的骨架（你寫在 `layouts/` 裡的標籤）和面板的內容是分開的兩層：
 
-- 選擇器不能從骨架跨進面板。`.直式 .m-choice` 沒有作用，要寫 `[data-layout="直式"] .m-choice` 或直接寫 `.m-choice`。`mise check` 會指出是哪一行。
+- 選擇器不能從骨架跨進面板。`.直式 .m-choice` 沒有作用，要寫 `[data-layout="直式"] .m-choice` 或直接寫 `.m-choice`。`kitan check` 會指出是哪一行。
 - `[data-panel="log"]` 會同時選到骨架裡的外框和面板自己。只想改外框，替它加個 class。
 
 骨架在 Shadow DOM 裡，所以 `document.querySelector('.m-left')` 找不到。面板還是照常找得到。

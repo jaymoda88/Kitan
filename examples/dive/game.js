@@ -1,5 +1,5 @@
-import { defineGame } from 'mise-engine';
-import { react } from 'mise-engine/react';
+import { defineGame } from 'kitan';
+import { react } from 'kitan/react';
 import { animate, stagger } from 'animejs';
 import '@fontsource-variable/noto-serif-tc';
 import '@fontsource-variable/noto-sans-tc';

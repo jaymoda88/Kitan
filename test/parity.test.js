@@ -64,7 +64,7 @@ test('對標 點圖片換段落，順便改變數', () => {
   assert.equal(shown(E), '<p>true</p>');
 });
 
-/** SugarCube 官方文件裡，七個輸入 macro 的範例做的事，用 Mise 的寫法再做一遍。 */
+/** SugarCube 官方文件裡，七個輸入 macro 的範例做的事，用 Kitan 的寫法再做一遍。 */
 test('對標 七個輸入 macro 的範例：預設值、自動聚焦、按 Enter 換段落、選項來自清單和物件', () => {
   const story = `:: a
 派 {input $派 藍莓} {input $名 "" enter=b autofocus}
@@ -114,10 +114,10 @@ test('對標 @for 裡的選項記得當下的值', () => {
   assert.match(shown(E), /拿到乙/);
 });
 
-test('對標 <<print>>：平常跳脫；值裡有標記的用 {mise:}，有 HTML 的用 {html:}', () => {
+test('對標 <<print>>：平常跳脫；值裡有標記的用 {kitan:}，有 HTML 的用 {html:}', () => {
   const state = { 字: '**粗** [[去->b]] <i>x</i>' };
   assert.equal(show('{$字}', { state }), '<p>**粗** [[去-&gt;b]] &lt;i&gt;x&lt;/i&gt;</p>');
-  assert.match(show('{mise: $字}', { state }), /<strong>粗<\/strong> <button[^>]*data-goto="b"[^>]*>去<\/button> <i>x<\/i>/);
+  assert.match(show('{kitan: $字}', { state }), /<strong>粗<\/strong> <button[^>]*data-goto="b"[^>]*>去<\/button> <i>x<\/i>/);
   assert.match(show('{html: $字}', { state }), /<i>x<\/i>/);
 });
 
@@ -318,7 +318,7 @@ test('對標 事件的順序；setup 在開場前；E.on 能取消；能發自�
 
 // ---- 存檔、設定、聲音 ------------------------------------------------------
 
-test('對標 Mise.saves：寫、讀、刪、自動、列出、數一數、找最新的、匯出匯入', async () => {
+test('對標 Kitan.saves：寫、讀、刪、自動、列出、數一數、找最新的、匯出匯入', async () => {
   const E = boot(':: a\n一', { state: { 數: 1 } });
   const saves = new Saves(E, { slots: 3, autos: 2, backend: memoryBackend() });
   assert.deepEqual([saves.slots, saves.autos], [3, 2]);
@@ -390,15 +390,15 @@ test('對標 背景音樂等到玩家第一次點擊才播，不會被瀏覽器�
 // ---- 打包 ------------------------------------------------------------------
 
 test('對標 打包：圖片、字型、聲音、樣式表、script 全部放進一個 HTML', async (t) => {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-parity-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-parity-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   // 二進位內容，打包工具才會照一般檔案的方式轉
   const bytes = (text) => Buffer.from([0xff, 0xfe, 0x00, ...Buffer.from(text), 0xff, 0x80, 0x00]);
   const files = {
-    'mise.json': '{ "title": "測試", "lang": "ja" }',
-    'game.js': "import { defineGame } from 'mise-engine';\nimport { 招呼 } from './工具.js';\nexport default defineGame({ id: 't', helpers: { 招呼 } });",
+    'kitan.json': '{ "title": "測試", "lang": "ja" }',
+    'game.js': "import { defineGame } from 'kitan';\nimport { 招呼 } from './工具.js';\nexport default defineGame({ id: 't', helpers: { 招呼 } });",
     '工具.js': "export const 招呼 = () => '從別的檔案來的';",
-    'story/a.mise': ':: a\n![](圖.png)\n![](https://example.com/遠.png)\n@bgm 雨.mp3',
+    'story/a.kitan': ':: a\n![](圖.png)\n![](https://example.com/遠.png)\n@bgm 雨.mp3',
     'style.css': "@import './先.css';\n@import './後.css';\n@font-face { font-family: 字; src: url('./字.woff2'); }\n.底 { background: url('./底.png'); }",
     '先.css': '.順序 { color: red; }',
     '後.css': '.順序 { color: blue; }',
@@ -416,6 +416,6 @@ test('對標 打包：圖片、字型、聲音、樣式表、script 全部放進
   assert.ok(html.includes(data('image/png', 'BG')), '樣式表裡的圖');
   for (const part of ['<html lang="ja">', '從別的檔案來的', 'window.舊套件 = 1;', 'https://example.com/遠.png']) assert.ok(html.includes(part), part);
   assert.equal([...html.matchAll(/\.順序\{color:([^}]+)\}/g)].at(-1)[1], '#00f', '後面的樣式表蓋過前面的');
-  assert.ok(html.indexOf('@layer base,vendor,guard,mise') < html.indexOf('.順序'), '引擎的樣式在作者的前面');
+  assert.ok(html.indexOf('@layer base,vendor,guard,kitan') < html.indexOf('.順序'), '引擎的樣式在作者的前面');
   assert.doesNotMatch(html, /<(?:script|link)\b[^>]*\s(?:src|href)=/, '不能再去抓別的檔案');
 });

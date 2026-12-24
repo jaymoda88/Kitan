@@ -1,4 +1,4 @@
-# Mise
+# Kitan 綺譚
 
 **English** | [繁體中文](docs/i18n/README.zh-TW.md) | [简体中文](docs/i18n/README.zh-CN.md) | [日本語](docs/i18n/README.ja.md) | [한국어](docs/i18n/README.ko.md) | [Français](docs/i18n/README.fr.md) | [Español](docs/i18n/README.es.md) | [Italiano](docs/i18n/README.it.md) | [Deutsch](docs/i18n/README.de.md) | [Português (BR)](docs/i18n/README.pt-BR.md)
 
@@ -6,12 +6,12 @@ A text-first HTML game engine with built-in scene animations, stat rules, layere
 
 > **Live 5-Language UI/UX Showcase & Zero-Setup Playground**: <https://jaymoda88.github.io/Mise/?lang=en>
 
-- Scripts are authored in plain-text `.mise` files and compiled into JavaScript at build time. A single `.mise` file is enough to play, with no variable pre-declaration required.
+- Scripts are authored in plain-text `.kitan` files and compiled into JavaScript at build time. A single `.kitan` file is enough to play, with no variable pre-declaration required.
 - Buttons, inputs, timers, and custom components live right in your script—no JavaScript needed.
 - Character portraits support composable layers, expressions/variants, tinting, masks, frame-by-frame animation, and blinking.
 - Multi-character stage (`@show` / `@hide` / speaker highlighting) and clickable scene hotspots (`@click`) work out of the box.
 - NPCs follow daily schedules on their own—moving between rooms, performing actions, and idling.
-- Declare stats once and Mise handles the left sidebar, clamping (`min`/`max`), choice cost checks, and saving automatically.
+- Declare stats once and Kitan handles the left sidebar, clamping (`min`/`max`), choice cost checks, and saving automatically.
 - Sidebars, menus, inventories, headers, footers, modals, and tooltips can all be scripted without JavaScript.
 - Includes six built-in layouts (`Minimal`, `Three-Column`, `Sidebar`, `Visual Novel`, `Mobile`, `Book Page`), each supporting partial slot overrides, ejection into custom HTML, or completely custom full-page layouts.
 - Fonts, type scale, colors, border radii, and animation speeds are exposed as CSS variables; choices support custom HTML templates and vertical writing mode, and layouts can be hot-swapped mid-playthrough.
@@ -19,12 +19,12 @@ A text-first HTML game engine with built-in scene animations, stat rules, layere
 - Player settings require just one line of config. Built-in UI localization supports English, Traditional Chinese, Simplified Chinese, Japanese, and Korean, with every string customizable.
 - One script can ship with multiple translation CSV tables—players switch languages mid-game with shared saves.
 - Built-in mod system: players drop in `.zip` mods, and multiple mods patching different parts of the same passage all apply cleanly.
-- Images, video, SVG, and tables sit directly in `.mise` passages and persist cleanly across saves and loads.
-- Items and events can be authored in CSV, YAML, or JSON, and strings inside data files can execute as Mise scripts.
+- Images, video, SVG, and tables sit directly in `.kitan` passages and persist cleanly across saves and loads.
+- Items and events can be authored in CSV, YAML, or JSON, and strings inside data files can execute as Kitan scripts.
 - Background music, ambient loops, and playlists support crossfades and resume cleanly after loading a save.
 - Cross-run memory (`@remember`), continue game, save codes, and full bundle export/import are built in.
 - Embed any JS or CSS library (e.g., React, WebGL, PixiJS, Chart.js) inside persistent panels that are never destroyed on page turns.
-- Package an entire game into a single double-click-playable HTML file or an itch.io-ready `.zip` (`mise build --itch`).
+- Package an entire game into a single double-click-playable HTML file or an itch.io-ready `.zip` (`kitan build --itch`).
 - Migrate existing SugarCube 2 games automatically, with an import report pinpointing filenames, line numbers, and anything needing manual conversion.
 
 ## Getting Started
@@ -71,34 +71,34 @@ node tools/cli.js new ../my-game
 node tools/cli.js dev ../my-game
 ```
 
-`mise new` generates a playable starter with a title screen, menu, and inventory sidebar—all written in `.mise`. Start from a specific template with `--from 聊天` (`商店`, `戰鬥`, `小說`), or choose a layout preset with `--ui 視覺小說`. Saving edits live-reloads the browser while preserving your play state; CSS-only edits hot-swap without even reloading.
+`kitan new` generates a playable starter with a title screen, menu, and inventory sidebar—all written in `.kitan`. Start from a specific template with `--from 聊天` (`商店`, `戰鬥`, `小說`), or choose a layout preset with `--ui 視覺小說`. Saving edits live-reloads the browser while preserving your play state; CSS-only edits hot-swap without even reloading.
 
 | Command | Purpose |
 |---|---|
-| `mise dev` | Dev server. Press `` ` `` for the debug drawer, open `/map` for the passage graph, or pass `--start <passage>` |
-| `mise import old.html new-game` | [Convert a SugarCube game into a Mise project](docs/sugarcube.md#把現有的遊戲搬過來) |
-| `mise check` | Static checks (broken links, typos in variables, missing assets, invalid `game.js`/data) plus 60 automated random playthroughs. [What it catches](docs/game.md#mise-check-會抓什麼) |
-| `mise layout <preset>` | Eject a built-in layout preset into `layouts/` for full HTML customization |
-| `mise lang en` | Generate/update `lang/en.csv` from translatable lines in your script |
-| `mise build` | Build into `dist/` (single-file HTML when assets <= 12 MB, or split folder); pass `--itch` for an upload-ready `.zip` |
-| `mise mod` | `mise mod check <mod> [game]` validates & dry-runs `[patch]` blocks; `mise mod pack <dir>` builds a `.zip` mod |
+| `kitan dev` | Dev server. Press `` ` `` for the debug drawer, open `/map` for the passage graph, or pass `--start <passage>` |
+| `kitan import old.html new-game` | [Convert a SugarCube game into a Kitan project](docs/sugarcube.md#把現有的遊戲搬過來) |
+| `kitan check` | Static checks (broken links, typos in variables, missing assets, invalid `game.js`/data) plus 60 automated random playthroughs. [What it catches](docs/game.md#kitan-check-會抓什麼) |
+| `kitan layout <preset>` | Eject a built-in layout preset into `layouts/` for full HTML customization |
+| `kitan lang en` | Generate/update `lang/en.csv` from translatable lines in your script |
+| `kitan build` | Build into `dist/` (single-file HTML when assets <= 12 MB, or split folder); pass `--itch` for an upload-ready `.zip` |
+| `kitan mod` | `kitan mod check <mod> [game]` validates & dry-runs `[patch]` blocks; `kitan mod pack <dir>` builds a `.zip` mod |
 
-Without a global install, substitute `mise` with `node tools/cli.js`.
+Without a global install, substitute `kitan` with `node tools/cli.js`.
 
 ## Project Layout
 
 ```
 my-game/
-  story/*.mise     Passages (.md also supported). Only this folder is required
+  story/*.kitan    Passages (.md also supported). Only this folder is required
   data/            Tables for items/enemies/events: csv, yaml, json
   game.js          Stats, portraits, stage actors, NPCs, scenes, player settings
   layouts/*.html   Custom page skeletons (omit to use built-in presets)
   assets/          Images, video, audio
-  lang/*.csv       Translation tables generated via mise lang
+  lang/*.csv       Translation tables generated via kitan lang
   vendor/          Drop-in classic .js / .css libraries
   style.css        Custom CSS (guaranteed higher cascade priority than engine defaults)
   shell.html       Custom HTML shell and loading screen
-  mise.json        Title, id, default language, icon: { "title": "My Game", "id": "my-game", "lang": "en" }
+  kitan.json       Title, id, default language, icon: { "title": "My Game", "id": "my-game", "lang": "en" }
 ```
 
 ```
@@ -120,7 +120,7 @@ my-game/
 
 ## Debugging
 
-While running `mise dev`, press `` ` `` to open the debug drawer:
+While running `kitan dev`, press `` ` `` to open the debug drawer:
 
 - Inspect, pin, search, and edit any state variable live.
 - Browse every turn taken, jump backward or forward to any step, and inspect per-step diffs.
@@ -132,15 +132,15 @@ Visit <http://localhost:4173/map> for the passage graph highlighting unreachable
 
 > Detailed reference manuals below are currently maintained in Traditional Chinese:
 
-- [Script Syntax (`story.mise`)](docs/story.md)
+- [Script Syntax (`story.kitan`)](docs/story.md)
 - [Common Recipes](docs/recipes.md): live-updating shops, timed choices, transcript log, CG gallery & ending tracker
 - [Layouts & Styling](docs/layout.md)
 - [`game.js`: Stats, Portraits, NPCs, Scenes, Panels](docs/game.md)
 - [API Reference (Panels & Plugins)](docs/api.md)
 - [Plugins, Mods & Third-Party Libraries](docs/plugins.md)
-- [Mise vs. SugarCube 2](docs/sugarcube.md)
+- [Kitan vs. SugarCube 2](docs/sugarcube.md)
 - [Roadmap (0.0.2 → 0.1.0)](docs/roadmap.md)
-- [VS Code Extension](editors/vscode/README.md) (`.mise` syntax highlighting, passage outline, go-to-definition, and `mise check` diagnostics)
+- [VS Code Extension](editors/vscode/README.md) (`.kitan` syntax highlighting, passage outline, go-to-definition, and `kitan check` diagnostics)
 - [Live 5-Language UI/UX Showcase & Playground](https://jaymoda88.github.io/Mise/?lang=en) (build locally with `npm run showcase:build` → `showcase/dist/index.html`)
 
 ## Testing
@@ -164,4 +164,4 @@ npm run parity
 
 ## License
 
-Mise is released under the [MIT License](LICENSE). The React Bits components in `examples/dive/ui/react-bits` and `showcase/kit` are by David Haz and stay under their own [MIT + Commons Clause license](showcase/kit/LICENSE.md): you may use them in a game or site, but not resell or redistribute the components themselves.
+Kitan is released under the [MIT License](LICENSE). The React Bits components in `examples/dive/ui/react-bits` and `showcase/kit` are by David Haz and stay under their own [MIT + Commons Clause license](showcase/kit/LICENSE.md): you may use them in a game or site, but not resell or redistribute the components themselves.

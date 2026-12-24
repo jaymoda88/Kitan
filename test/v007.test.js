@@ -193,7 +193,7 @@ test('22 模組能加音軌、拿掉音軌', () => {
 const made = [];
 after(() => Promise.all(made.map((dir) => rm(dir, { recursive: true, force: true }))));
 async function checking(files) {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-007-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-007-'));
   made.push(root);
   for (const [file, text] of Object.entries({ 'assets/甲.mp3': 'x', 'assets/乙.mp3': 'x', ...files })) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
@@ -202,19 +202,19 @@ async function checking(files) {
   return check(await openProject(root), { runs: 6, steps: 30 });
 }
 
-test('22 mise check：打錯的聲音、群組、清單、目標段落、game.js 裡的檔案都指得出來', async () => {
+test('22 kitan check：打錯的聲音、群組、清單、目標段落、game.js 裡的檔案都指得出來', async () => {
   const story = ':: 起\n@audio 甲.mpe play\n@audio :環竟 stop\n@playlist 旅館 play\n@bgm 丙.mp3\n@audio 甲.mp3 play goto=沒有\n@audio {"甲" + ".mp3"} play\n+ 等';
-  const { errors } = await checking({ 'story/a.mise': story, 'game.js': 'export default { id: "t", audio: { tracks: { 海: "海.mp3" }, groups: { 環境: ["海", "山"] }, lists: { 旅店: ["甲.mp3", "丁.mp3"] } } };' });
-  for (const want of [/a\.mise:2 .*甲\.mp3/, /a\.mise:3 .*:環境/, /a\.mise:4 .*旅店/, /a\.mise:5 .*丙\.mp3/, /a\.mise:6 .*沒有/, /tracks「海」/, /groups「環境」.*山/, /lists「旅店」.*丁\.mp3/]) assert.ok(errors.some((one) => want.test(one)), `${want}\n${errors.join('\n')}`);
-  assert.ok(!errors.some((one) => /a\.mise:7/.test(one)));
+  const { errors } = await checking({ 'story/a.kitan': story, 'game.js': 'export default { id: "t", audio: { tracks: { 海: "海.mp3" }, groups: { 環境: ["海", "山"] }, lists: { 旅店: ["甲.mp3", "丁.mp3"] } } };' });
+  for (const want of [/a\.kitan:2 .*甲\.mp3/, /a\.kitan:3 .*:環境/, /a\.kitan:4 .*旅店/, /a\.kitan:5 .*丙\.mp3/, /a\.kitan:6 .*沒有/, /tracks「海」/, /groups「環境」.*山/, /lists「旅店」.*丁\.mp3/]) assert.ok(errors.some((one) => want.test(one)), `${want}\n${errors.join('\n')}`);
+  assert.ok(!errors.some((one) => /a\.kitan:7/.test(one)));
 });
 
-test('22 mise check：只靠「播完換段落」往下走的也走得到', async () => {
-  const { errors, stats } = await checking({ 'story/a.mise': ':: 起\n@audio 甲.mp3 play goto=二\n聽。\n\n:: 二\n@playlist 臨時 甲.mp3 乙.mp3 play goto=三\n@playlist 臨時 skip\n聽。\n\n:: 三 [結局]\n完' });
+test('22 kitan check：只靠「播完換段落」往下走的也走得到', async () => {
+  const { errors, stats } = await checking({ 'story/a.kitan': ':: 起\n@audio 甲.mp3 play goto=二\n聽。\n\n:: 二\n@playlist 臨時 甲.mp3 乙.mp3 play goto=三\n@playlist 臨時 skip\n聽。\n\n:: 三 [結局]\n完' });
   assert.deepEqual([errors, stats.visited], [[], 3]);
 });
 
-test('22 舊寫法的提示直接給出 Mise 的寫法', () => {
+test('22 舊寫法的提示直接給出 Kitan 的寫法', () => {
   const [one, two, three] = ['<<audio "sea" volume 0.5 loop play>>', '<<audio "sea" fadeoverto 5 0.2>>', '<<masteraudio stop>>'].map((text) => legacy(text)[0].text);
   assert.match(one, /@audio sea volume=0\.5 loop play$/);
   assert.match(two, /@audio sea volume=0\.2 fade=5s$/);
@@ -236,13 +236,13 @@ test('groups 標 quiet：沒印字的選項不留下紀錄，有印字的照留'
   assert.deepEqual(labels(), ['敲一下', '等']);
 });
 
-const withReact = "import { react } from 'mise-engine/react';\nimport { 元件 } from './元件.jsx';\nexport default { id: 't', mounts: { 元件: react(元件) } };\n";
+const withReact = "import { react } from 'kitan/react';\nimport { 元件 } from './元件.jsx';\nexport default { id: 't', mounts: { 元件: react(元件) } };\n";
 
 test('React：遊戲沒裝 react 時，說得出要裝什麼；沒用到的遊戲不會帶到', async () => {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-007-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-007-'));
   made.push(root);
   await mkdir(path.join(root, 'story'));
-  await writeFile(path.join(root, 'story/a.mise'), ':: 起\n@mount 元件\n');
+  await writeFile(path.join(root, 'story/a.kitan'), ':: 起\n@mount 元件\n');
   await writeFile(path.join(root, 'game.js'), "export default { id: 't', mounts: { 元件() {} } };");
   const { js } = await bundle(await openProject(root));
   assert.ok(!js.includes('react.dev'), '沒用到 React 的遊戲不該帶到它');

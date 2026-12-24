@@ -1,4 +1,4 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 
 /** 手機聊天：整頁換成一支手機，訊息用計時器一則一則冒出來。 */
 export default defineGame({

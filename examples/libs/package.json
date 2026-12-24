@@ -1,7 +1,7 @@
 {
-  "name": "mise-example-libs",
+  "name": "kitan-example-libs",
   "version": "1.0.0",
-  "description": "套件展示間：第三方 JS／CSS 怎麼放進 Mise 遊戲",
+  "description": "套件展示間：第三方 JS／CSS 怎麼放進 Kitan 遊戲",
   "private": true,
   "type": "module",
   "dependencies": {

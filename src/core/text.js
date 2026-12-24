@@ -48,7 +48,7 @@ export const said = (message) => Object.assign(new Error(message), { said: true 
 export function tell(error, t) {
   const message = error?.message ?? String(error);
   if (error?.said || packOf(t.lang) === null || packOf(t.lang) === 'zh-Hans' || !/\p{Script=Han}/u.test(message)) return message;
-  console.error('[Mise]', error);
+  console.error('[Kitan]', error);
   if (error.file && error.line) return t('{檔案} 第 {n} 行有錯。', { 檔案: error.file, n: error.line });
   return t('詳細的原因寫在瀏覽器的主控台。');
 }

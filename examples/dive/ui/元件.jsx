@@ -1,9 +1,9 @@
 /**
  * 「下潛」用到的 React 元件。動畫來自 react-bits/，這裡只決定它們在遊戲裡是什麼、顏色跟著哪一套畫面。
- * 劇本和選項照舊寫在 story/，這些元件只是換了長相，所以回上一步、存檔、mise check 都不用另外處理。
+ * 劇本和選項照舊寫在 story/，這些元件只是換了長相，所以回上一步、存檔、kitan check 都不用另外處理。
  */
 import { useEffect, useRef, useState } from 'react';
-import { useApi, useGame } from 'mise-engine/react';
+import { useApi, useGame } from 'kitan/react';
 import BranchedMenu from './react-bits/BranchedMenu.jsx';
 import DecryptedText from './react-bits/DecryptedText.jsx';
 import HoldButton from './react-bits/HoldButton.jsx';

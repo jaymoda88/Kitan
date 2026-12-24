@@ -1,4 +1,4 @@
-import { make } from 'mise-engine';
+import { make } from 'kitan';
 
 /** 右側的自訂面板：換穿著。每次換都算一步，所以能回上一步，也會進存檔。 */
 export function wardrobe(el, { E, S, effect }) {

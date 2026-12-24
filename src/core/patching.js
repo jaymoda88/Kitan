@@ -56,7 +56,7 @@ export function readPatch({ lines, file, line: top }) {
   return steps;
 }
 
-/** Mise.mod({ patch: { 段落: [...] } }) 的寫法 → 同樣的東西。 */
+/** Kitan.mod({ patch: { 段落: [...] } }) 的寫法 → 同樣的東西。 */
 export function stepsOf(list) {
   return [list].flat().map((one) => {
     const { all = false } = one;

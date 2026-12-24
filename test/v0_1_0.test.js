@@ -33,13 +33,13 @@ test('tools/zip.js 與 core/zip.js 雙向互通：中文檔名、空檔、二進
   );
 });
 
-test('mise build --itch 產出 index.html 與可用於 itch.io 的 .zip（含單檔與分檔模式）', async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'mise-itch-'));
+test('kitan build --itch 產出 index.html 與可用於 itch.io 的 .zip（含單檔與分檔模式）', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'kitan-itch-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await mkdir(path.join(dir, 'story'), { recursive: true });
   await mkdir(path.join(dir, 'assets'), { recursive: true });
-  await writeFile(path.join(dir, 'mise.json'), '{"id":"itch-test","title":"海港測試","fonts":false}');
-  await writeFile(path.join(dir, 'story/a.mise'), ':: 起\n![圖](pic.svg)\n');
+  await writeFile(path.join(dir, 'kitan.json'), '{"id":"itch-test","title":"海港測試","fonts":false}');
+  await writeFile(path.join(dir, 'story/a.kitan'), ':: 起\n![圖](pic.svg)\n');
   await writeFile(path.join(dir, 'assets/pic.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
 
   execFileSync(process.execPath, [CLI, 'build', dir, '--itch'], { encoding: 'utf8' });
@@ -66,14 +66,14 @@ test('matchesGameVersion：支援單一數字、比較運算與複合範圍', ()
   assert.equal(matchesGameVersion('bad-spec', 1), false);
 });
 
-test('mise mod check 與 pack：能驗證現成模組、抓錯、並檢查 gameVersion', async (t) => {
+test('kitan mod check 與 pack：能驗證現成模組、抓錯、並檢查 gameVersion', async (t) => {
   const sampleMod = path.join(ROOT, 'examples/mods/多一個結局');
   const sampleGame = path.join(ROOT, 'examples/letter');
   const ok = await checkMod(sampleMod, sampleGame);
   assert.deepEqual(ok.errors, []);
   assert.ok(ok.patches >= 1);
 
-  const tmp = await mkdtemp(path.join(tmpdir(), 'mise-mod-'));
+  const tmp = await mkdtemp(path.join(tmpdir(), 'kitan-mod-'));
   t.after(() => rm(tmp, { recursive: true, force: true }));
   const packed = path.join(tmp, 'ending.zip');
   await packMod(sampleMod, packed);
@@ -85,7 +85,7 @@ test('mise mod check 與 pack：能驗證現成模組、抓錯、並檢查 gameV
   const badMod = path.join(tmp, 'bad-mod');
   await mkdir(badMod, { recursive: true });
   await writeFile(path.join(badMod, 'mod.json'), JSON.stringify({ name: '壞模組', gameVersion: '>=99' }));
-  await writeFile(path.join(badMod, 'patch.mise'), ':: 信 [修補]\n=== 找\n根本沒有這句話\n=== 換成\n改好了\n');
+  await writeFile(path.join(badMod, 'patch.kitan'), ':: 信 [修補]\n=== 找\n根本沒有這句話\n=== 換成\n改好了\n');
   const bad = await checkMod(badMod, sampleGame);
   assert.ok(bad.errors.some((e) => /找不到/.test(e)));
   assert.ok(bad.notes.some((n) => /99/.test(n)));
@@ -104,7 +104,7 @@ test('docs/recipes.md 的 CG 畫廊與結局收集範例能編譯並跨周目記
   assert.ok(section, 'docs/recipes.md 缺少 CG 畫廊與結局收集');
   const snippet = /^```\n([\s\S]*?)\n```/m.exec(section)[1];
   const storyText = `:: 入口\n+ 看畫廊 -> 畫廊\n+ 去結局 -> 結局一\n\n${snippet}`;
-  const story = compileNow(storyText, 'cg.mise');
+  const story = compileNow(storyText, 'cg.kitan');
 
   let saved = '{}';
   const storage = { get: () => saved, set: (v) => { saved = v; } };
@@ -132,10 +132,10 @@ test('docs/recipes.md 的 CG 畫廊與結局收集範例能編譯並跨周目記
 test('editors/vscode 的設定與 TextMate 語法 JSON 格式正確', () => {
   const pkg = JSON.parse(readFileSync(path.join(ROOT, 'editors/vscode/package.json'), 'utf8'));
   const langCfg = JSON.parse(readFileSync(path.join(ROOT, 'editors/vscode/language-configuration.json'), 'utf8'));
-  const grammar = JSON.parse(readFileSync(path.join(ROOT, 'editors/vscode/syntaxes/mise.tmLanguage.json'), 'utf8'));
-  assert.equal(pkg.contributes.languages[0].extensions[0], '.mise');
+  const grammar = JSON.parse(readFileSync(path.join(ROOT, 'editors/vscode/syntaxes/kitan.tmLanguage.json'), 'utf8'));
+  assert.equal(pkg.contributes.languages[0].extensions[0], '.kitan');
   assert.equal(langCfg.comments.lineComment, '//');
-  assert.equal(grammar.scopeName, 'source.mise');
+  assert.equal(grammar.scopeName, 'source.kitan');
   assert.ok(Object.keys(grammar.repository).length >= 7);
 });
 
@@ -193,13 +193,13 @@ test('Showcase 五語系 Playground 範本與 React HUD 劇本全部編譯並可
     assert.deepEqual(Object.keys(templates), ['stage', 'shop', 'suspense']);
     for (const key of ['stage', 'shop', 'suspense']) {
       const tpl = templates[key];
-      const story = compileNow(tpl.story, `${lang}-${key}.mise`);
+      const story = compileNow(tpl.story, `${lang}-${key}.kitan`);
       const E = new Engine({ ...tpl.config, id: `sc-${lang}-${key}`, story });
       E.start(1);
       assert.ok(E.menu().length > 0, `${lang}/${key} 應至少有一個可用選項`);
     }
     const interactive = INTERACTIVE_BY_LANG[lang];
-    const hudStory = compileNow(interactive.story, `hud-${lang}.mise`);
+    const hudStory = compileNow(interactive.story, `hud-${lang}.kitan`);
     const HE = new Engine({ ...interactive.def, story: hudStory });
     HE.start(1);
     assert.ok(HE.menu().length > 0, `${lang} HUD 應至少有一個可用選項`);

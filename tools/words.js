@@ -1,5 +1,5 @@
 /**
- * mise lang：把遊戲裡給玩家看的字全部抽出來，寫成一張表（lang/en.csv），填上譯文就是另一種語言。
+ * kitan lang：把遊戲裡給玩家看的字全部抽出來，寫成一張表（lang/en.csv），填上譯文就是另一種語言。
  * 再跑一次會補上新的句子，填過的都留著；原文改過的那幾句會標出來。
  */
 
@@ -53,7 +53,7 @@ export function isWordy(text) {
   let rest = text;
   for (const hole of holesIn(text)) {
     rest = rest.replace(`{${hole}}`, ' ');
-    if (!/^(?:if|elseif|else\s+if|slot|fx|live|mise|#|\+|\/|input|textarea|number|range|check|radio|select|cycle)\b|^[#+/]/.test(hole) && stringsIn(hole).some((one) => /\p{L}/u.test(one))) return true;
+    if (!/^(?:if|elseif|else\s+if|slot|fx|live|kitan|mise|#|\+|\/|input|textarea|number|range|check|radio|select|cycle)\b|^[#+/]/.test(hole) && stringsIn(hole).some((one) => /\p{L}/u.test(one))) return true;
     if (/^(?:reveal|(?:input|textarea|number|range|check|radio)\b.*\s(?:label|placeholder)=)/.test(hole)) return true;
   }
   return /\p{L}/u.test(rest.replace(/<[^>]*>/g, ' ').replace(/&\w+;/g, ' '));

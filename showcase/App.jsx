@@ -20,7 +20,7 @@ import SplitFlapText from './kit/SplitFlapText/SplitFlapText.jsx';
 import SpotlightCard from './kit/SpotlightCard/SpotlightCard.jsx';
 import { INTERACTIVE_BY_LANG, PLAYGROUND_TEMPLATES_BY_LANG, STAGE_ASSETS } from './templates.js';
 
-const LANG_STORAGE_KEY = 'mise:showcase:lang';
+const LANG_STORAGE_KEY = 'kitan:showcase:lang';
 const REPO_URL = 'https://github.com/jaymoda88/Mise';
 const ENGINE_PACKS = {
   'zh-Hant': {},
@@ -56,24 +56,24 @@ function escapeStyle(css) {
 }
 
 function buildPlayableHtml({ story, css, preset, config, assets, lang }) {
-  const runtimeJs = globalThis.__MISE_RUNTIME_JS__ ?? '';
-  const runtimeCss = globalThis.__MISE_RUNTIME_CSS__ ?? '';
+  const runtimeJs = globalThis.__KITAN_RUNTIME_JS__ ?? '';
+  const runtimeCss = globalThis.__KITAN_RUNTIME_CSS__ ?? '';
   const def = { ...config, lang, layout: { preset }, saves: { resume: false } };
   return `<!doctype html>
 <html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${String(config.title ?? 'Mise Playground').replace(/[<&>]/g, '')}</title>
-<style data-mise>${escapeStyle(`${runtimeCss}\n${css}`)}</style>
+<title>${String(config.title ?? 'Kitan Playground').replace(/[<&>]/g, '')}</title>
+<style data-kitan>${escapeStyle(`${runtimeCss}\n${css}`)}</style>
 </head>
 <body>
-<div id="mise"></div>
+<div id="kitan"></div>
 <script>${escapeScript(runtimeJs)}</script>
 <script>
 (function(){
-  var rt = globalThis.MiseRuntime;
-  var story = rt.compileNow(${JSON.stringify(story)}, 'playground.mise');
+  var rt = globalThis.KitanRuntime;
+  var story = rt.compileNow(${JSON.stringify(story)}, 'playground.kitan');
   var def = ${toJsLiteral(def)};
   var assets = ${JSON.stringify(assets)};
   rt.boot(def, { story: story, assets: assets, lang: ${JSON.stringify(lang)}, packs: rt.packs || {} });
@@ -120,7 +120,7 @@ export default function App() {
     document.title = copy.pageTitle;
   }, [lang, copy.pageTitle]);
 
-  // ---- 1. Live Mise Playground ----
+  // ---- 1. Live Kitan Playground ----
   const [tplKey, setTplKey] = useState('stage');
   const [isEdited, setIsEdited] = useState(false);
   const [storyText, setStoryText] = useState(() => templates.stage.story);
@@ -160,7 +160,7 @@ export default function App() {
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
-        compileNow(storyText, 'playground.mise');
+        compileNow(storyText, 'playground.kitan');
         setCompileError('');
         const tpl = templates[tplKey];
         const html = buildPlayableHtml({
@@ -185,16 +185,16 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `mise-${tplKey}-${lang}.html`;
+    a.download = `kitan-${tplKey}-${lang}.html`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  // ---- 2. React 套件 × Mise 雙向狀態同步示範 ----
+  // ---- 2. React 套件 × Kitan 雙向狀態同步示範 ----
   const interactive = INTERACTIVE_BY_LANG[lang] ?? INTERACTIVE_BY_LANG.en;
   const engine = useMemo(() => {
     const E = new Engine(
-      { ...interactive.def, story: compileNow(interactive.story, `hud-${lang}.mise`) },
+      { ...interactive.def, story: compileNow(interactive.story, `hud-${lang}.kitan`) },
       { words: ENGINE_PACKS[lang] ?? {}, lang },
     );
     E.start(1);
@@ -220,7 +220,7 @@ export default function App() {
         <header className="sc-nav">
           <div className="sc-nav-inner">
             <div className="sc-brand">
-              <span>Mise Engine</span>
+              <span>Kitan <span lang="ja">綺譚</span></span>
               <span className="sc-badge">v0.1.0</span>
             </div>
             <div className="sc-nav-right">
@@ -355,7 +355,7 @@ export default function App() {
               <div className="sc-tabs">
                 <div className="sc-pill-group">
                   <button type="button" className={`sc-pill${tab === 'story' ? ' is-active' : ''}`} onClick={() => setTab('story')}>
-                    story.mise
+                    story.kitan
                   </button>
                   <button type="button" className={`sc-pill${tab === 'css' ? ' is-active' : ''}`} onClick={() => setTab('css')}>
                     style.css
@@ -386,7 +386,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* React x Mise Bidirectional State */}
+        {/* React x Kitan Bidirectional State */}
         <section id="react-hud" className="sc-section">
           <div className="sc-section-head">
             <div>
@@ -520,7 +520,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* Why Mise over SugarCube 2 */}
+        {/* Why Kitan over SugarCube 2 */}
         <section id="compare" className="sc-section">
           <div className="sc-section-head">
             <div>

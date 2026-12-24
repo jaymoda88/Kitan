@@ -7,7 +7,7 @@
 @layout default
 @remember 來過 = true
 {$錢} 元。{data.店.魚[0]}
-{mise: data.商品[0].內文}
+{kitan: data.商品[0].內文}
 {live: $錢}
 + 打 -> 戰場
 + 看 -> 說明
@@ -19,6 +19,6 @@
   @set $戰 = false
 
 :: 說明
-{mise: $說明}
+{kitan: $說明}
 {fn.說明}
 + 回 -> 街上

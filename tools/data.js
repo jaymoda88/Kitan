@@ -5,8 +5,12 @@
  *   .json       照原樣
  *   .txt .md    整份是一段文字
  */
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+
+/** 專案的設定檔叫什麼。以前叫 mise.json，只有舊的就用舊的。 */
+export const configName = (root) => (!existsSync(path.join(root, 'kitan.json')) && existsSync(path.join(root, 'mise.json')) ? 'mise.json' : 'kitan.json');
 
 export class DataError extends Error {
   constructor(message, line = 1) {

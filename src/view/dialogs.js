@@ -153,11 +153,11 @@ export async function savesList(body, { E, notify, signal, effect }, { saves, re
     for (const save of autos) auto.append(row(save.slot, t('自動')));
 
     const files = make('div', 'm-row');
-    const file = button(t('匯出成檔案'), () => attempt(() => download(saves.export(), `${E.title || 'mise'}-${E.S._turn}.save.json`)));
+    const file = button(t('匯出成檔案'), () => attempt(() => download(saves.export(), `${E.title || 'kitan'}-${E.S._turn}.save.json`)));
     lock(file, blocked);
     files.append(
       file,
-      button(t('全部匯出'), () => attempt(async () => download(await saves.exportAll(), `${E.title || 'mise'}.saves.json`))),
+      button(t('全部匯出'), () => attempt(async () => download(await saves.exportAll(), `${E.title || 'kitan'}.saves.json`))),
       button(t('從檔案匯入'), () =>
         pick('.json,application/json', async ([file]) => {
           const text = await file.text();
@@ -247,7 +247,7 @@ export async function modsList(body, { E, notify, signal }, { mods, reload }) {
     if (held) (modList.querySelector('input') ?? add.querySelector('button')).focus({ preventScroll: true });
   };
   const install = (directory) =>
-    pick(directory ? '' : '.zip,.js,.mise,.md,.css', async (files) => {
+    pick(directory ? '' : '.zip,.js,.kitan,.mise,.md,.css', async (files) => {
       try {
         notify(t('已安裝 {名}', { 名: await mods.install(files) }));
         changed();

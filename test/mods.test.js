@@ -31,7 +31,7 @@ const mod = (id, story, more = {}) => {
   return { id, name: id, pieces: all.filter((one) => !one.tags.includes('修補')), patches, parts: [], assets: {}, ...more };
 };
 const t = translator();
-const blend = (mods, { story = KITCHEN, files = [['a.mise', story]], ...more } = {}) => mix({ story: compileNow(story, 'a.mise'), files, mods, t, ...more });
+const blend = (mods, { story = KITCHEN, files = [['a.kitan', story]], ...more } = {}) => mix({ story: compileNow(story, 'a.kitan'), files, mods, t, ...more });
 const play = (mixed, more = {}, definition = {}) => {
   const E = new Engine({ id: 't', ...definition }, { plugins: [{ story: mixed.story }], mods: mixed.mods, ...more });
   E.start(1);
@@ -105,8 +105,8 @@ test('修補的各種寫法', () => {
   assert.equal(applyStep('甲\n', step('bottom', null, '乙')), '甲\n乙');
   assert.deepEqual(stepsOf({ before: '甲', insert: '乙' }), [{ how: 'before', find: '甲', all: false, text: '乙' }]);
   assert.throws(() => stepsOf([{ find: '甲' }]), /patch 的寫法/);
-  const bad = (body) => () => readPatch(split(`:: a [修補]\n${body}`, 'm.mise')[0]);
-  assert.throws(bad('=== 找\n甲'), /m\.mise:2 {2}=== 找 後面要接/);
+  const bad = (body) => () => readPatch(split(`:: a [修補]\n${body}`, 'm.kitan')[0]);
+  assert.throws(bad('=== 找\n甲'), /m\.kitan:2 {2}=== 找 後面要接/);
   assert.throws(bad('=== 換成\n甲'), /前面要先寫 === 找/);
   assert.throws(bad('=== 刪\n甲'), /看不懂「=== 刪」/);
   assert.throws(bad('直接寫字'), /要先寫 === 找/);
@@ -194,7 +194,7 @@ test('名字、數值、版面、設定、當劇本印的文字、介面都換',
     clock: { phases: [['00:00', '半夜']] },
   };
   const list = [['旅店', 'The Inn'], ['顏姨', 'Aunt Yan'], ['體力', 'Stamina'], ['累', 'tired'], ['大廳', 'Hall'], ['門開了。', 'The door opens.'], ['進去', 'Go in'], ['寫日記', 'Write'], ['半夜', 'midnight']];
-  const [mixed, more] = speak(list, { story: ':: 甲\n[顏] 嗯\n{clock.phase}\n@mise data.事件' });
+  const [mixed, more] = speak(list, { story: ':: 甲\n[顏] 嗯\n{clock.phase}\n@kitan data.事件' });
   const E = play(mixed, more, definition);
   assert.deepEqual([E.title, E.npcs.get('顏').name, E.schema.體力.label, E.tier('體力'), E.scenes.get('廳').name], ['The Inn', 'Aunt Yan', 'Stamina', 'tired', 'Hall']);
   assert.match(text(E), /Aunt Yan 嗯 midnight The door opens\./);
@@ -264,9 +264,9 @@ test('抽字：看得到的都抽，只有圖片和數值的不抽', () => {
   const not = ['<img src="圖.png">', '{$名字}', '{$a} / {$b}', "{if $a == '晴'}{$b}{/if}", '{+ 開門}', '……', '{slot 處}{/slot}'];
   assert.deepEqual([wordy.filter((one) => !isWordy(one)), not.filter(isWordy)], [[], []]);
   const story = ":: 甲\n[顏 笑] 坐吧。\n@look 微笑\n@set $天氣 = '晴天'\n+ 走\n  @hint 很遠\n  @need $a :: 走不動\n  好累。\n{select $職 廚師 水手}";
-  const found = collect({ sources: [['a.mise', story]], E: new Engine({ id: 't', state: { a: 1 }, npcs: { 顏: { name: '顏姨' } }, story }) });
+  const found = collect({ sources: [['a.kitan', story]], E: new Engine({ id: 't', state: { a: 1 }, npcs: { 顏: { name: '顏姨' } }, story }) });
   assert.deepEqual(found.map((one) => `${one.kind} ${one.text}`), ['台詞 坐吧。', '選項 走', '選項 很遠', '選項 走不動', '內文 好累。', '值 廚師', '值 水手', '值 晴天', '名字 顏姨']);
-  assert.equal(found[0].where, 'a.mise:2 顏姨');
+  assert.equal(found[0].where, 'a.kitan:2 顏姨');
 });
 
 test('再抽一次：填過的留著，原文改過的先放舊譯文並標出來，拿掉的留在最後面', () => {

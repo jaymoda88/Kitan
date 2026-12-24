@@ -1,5 +1,5 @@
 import { Application, Container, Graphics } from 'pixi.js';
-import { make } from 'mise-engine';
+import { make } from 'kitan';
 
 const [W, H] = [160, 96]; // 用低解析度畫，再由 CSS 放大成像素風
 const COLORS = ['#f2b04a', '#e8694f', '#7fd1c0', '#d98fd0'];

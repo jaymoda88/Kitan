@@ -7,6 +7,7 @@
  *   繞回這次已經走過的段落也會停，才不會無止盡地轉圈。
  */
 
+import { recall } from '../core/oldname.js';
 import { focused, isTyping } from './prose.js';
 
 /** 按住 Ctrl 多久才算要快轉。Ctrl+C 這種組合鍵不算。 */
@@ -15,10 +16,10 @@ const goesOn = (item) => !item.locked && item.to !== '@back' && Boolean(item.to 
 
 export function autoSystem(app, api) {
   const { E, S, on, signal, cleanup } = api;
-  const key = `mise:read:${E.config.id ?? 'game'}`;
+  const key = `kitan:read:${E.config.id ?? 'game'}`;
   const read = new Set();
   try {
-    for (const name of JSON.parse(localStorage.getItem(key) ?? '[]')) read.add(name);
+    for (const name of JSON.parse(recall(localStorage, key) ?? '[]')) read.add(name);
   } catch {
     // 無痕模式或停用儲存空間：只在這次遊玩期間記住
   }

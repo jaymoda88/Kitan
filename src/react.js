@@ -1,7 +1,7 @@
 /**
  * 把 React 元件接進遊戲。引擎本身不帶 React：用到這個檔案的遊戲，自己在資料夾裡 npm install react react-dom。
  *
- *   import { react, useGame } from 'mise-engine/react';
+ *   import { react, useGame } from 'kitan/react';
  *   mounts: { 聲納: react(聲納) }        // 劇本裡 @mount 聲納 範圍=3，元件就收到 { 範圍: 3, api }
  *
  * 面板、視窗、文字特效、controls、groups 的 mount 也都能這樣寫。

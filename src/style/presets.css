@@ -1,9 +1,9 @@
 /*
  * UI preset 的長相。骨架在 core/presets.js：每個 preset 都是同樣的六塊（背景、上、左、中、右、下）。
- * 每一段只寫自己的 preset，mise layout 會把那一段整份複製給作者。
+ * 每一段只寫自己的 preset，kitan layout 會把那一段整份複製給作者。
  * 尺寸都是變數，後面的數字是沒設定時用的：--m-left --m-right --m-width --m-box --m-portrait
  */
-@layer mise {
+@layer kitan {
   .m-preset { position: relative; isolation: isolate; }
   .m-put { display: contents; }
   /* 放進背景的東西鋪滿。變數會傳進面板裡；場景底下那句話只留給報讀軟體 */

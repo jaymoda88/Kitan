@@ -1,5 +1,5 @@
 /**
- * Mise 的型別。編輯器靠這個檔在 game.js 裡提示有哪些欄位。
+ * Kitan 的型別。編輯器靠這個檔在 game.js 裡提示有哪些欄位。
  * test/docs.test.js 會拿它跟程式比對：程式多了欄位、這裡沒寫，測試就會失敗。
  */
 
@@ -455,7 +455,7 @@ export interface Definition {
   controls?: Record<string, (el: HTMLElement, api: Api & { props: ControlProps }) => any>;
   /** 一開始的顏色，內建 light；不寫就是深色 */
   theme?: string;
-  /** 劇本是用哪種語言寫的，介面也用它：zh-Hant、zh-Hans、en、ja、ko。平常寫在 mise.json */
+  /** 劇本是用哪種語言寫的，介面也用它：zh-Hant、zh-Hans、en、ja、ko。平常寫在 kitan.json */
   lang?: string;
   /** 換掉介面上的字。左邊寫畫面上看到的那一句 */
   strings?: Record<string, string | ((values: Record<string, any>) => string)>;
@@ -516,7 +516,7 @@ export interface Definition {
   on?: Listeners;
   /** 引擎準備好、還沒開場時執行一次 */
   setup?(E: Engine): void;
-  /** 選單以外的操作，給 mise check 亂走時用。pick(n) 會給 0 到 n-1 */
+  /** 選單以外的操作，給 kitan check 亂走時用。pick(n) 會給 0 到 n-1 */
   probes?: Record<string, ((E: Engine, pick: (count: number) => number) => void) | false>;
   plugins?: (Definition | ((E: Engine) => Definition))[];
   /** 用文字直接加段落。平常放 story/ 就好 */
@@ -640,7 +640,7 @@ export interface Output {
   /** 印出 {#名稱}：外掛的句中標記，或劇本元件 */
   tag(name: string, args?: any[], named?: Record<string, any>): void;
   /** 把一段文字當成劇本印出來。不要給玩家打的字 */
-  mise(text: any): void;
+  kitan(text: any): void;
   /** 記住一件事，下一輪也記得 */
   remember(name: string, value: any): void;
   /** 忘掉；不給名稱是全部 */
@@ -903,7 +903,7 @@ export interface SaveInfo {
 }
 export type Save = Omit<SaveInfo, 'slot'> & { state: Record<string, any> };
 
-/** 在瀏覽器裡是 Mise.saves。格子的名字是 slot-1、slot-2…… 和 auto-0、auto-1…… */
+/** 在瀏覽器裡是 Kitan.saves。格子的名字是 slot-1、slot-2…… 和 auto-0、auto-1…… */
 export class Saves {
   constructor(engine: Engine, options?: { slots?: number; autos?: number; allow?: ((S: State, E: Engine) => boolean | string) | null; note?: ((S: State, E: Engine) => any) | null; history?: number; backend?: any });
   readonly slots: number;
@@ -978,7 +978,7 @@ export interface ModDefinition extends Omit<Definition, 'version'> {
   langs?: Record<string, Record<string, string>>;
 }
 
-/** 玩家裝的模組檔（.js）裡，Mise 是這個。 */
+/** 玩家裝的模組檔（.js）裡，Kitan 是這個。 */
 export interface ModKit {
   /** 把一份定義加進遊戲，寫法和外掛一樣，多幾個模組才有的欄位 */
   mod(definition: ModDefinition | ((E: Engine) => Definition)): void;
@@ -989,7 +989,7 @@ export interface ModKit {
 
 declare global {
   /** 給主控台和 vendor/ 的傳統 script 用的入口。開機後才有。 */
-  var Mise: {
+  var Kitan: {
     engine: Engine;
     saves: Saves;
     settings: Settings;
@@ -998,4 +998,6 @@ declare global {
     /** 劇本原文；不給名稱是全部，沒有附就是 null */
     source(passage?: string): Promise<string | null>;
   };
+  /** @deprecated 0.1.0 以前的舊名字，跟 Kitan 是同一個東西 */
+  var Mise: typeof Kitan;
 }

@@ -2,7 +2,7 @@
 {
   const { wait, $, $$, same, yes, pick, go, fresh } = globalThis.checkTools;
   const check = globalThis.addCheck;
-  const S = () => Mise.engine.S;
+  const S = () => Kitan.engine.S;
   const open = async (name) => {
     await fresh();
     await go(name);
@@ -16,7 +16,7 @@
   };
   const field = (path) => $$('.m-log [data-input]').find((node) => JSON.parse(node.dataset.input).to.slice(1).join('.') === path);
   const reopen = async () => {
-    Mise.saves.import(Mise.saves.export()); // 不信任的匯入，會先清洗
+    Kitan.saves.import(Kitan.saves.export()); // 不信任的匯入，會先清洗
     await wait();
   };
 
@@ -54,7 +54,7 @@
     await wait();
     same([S().錢, [...S().包包]], [0, ['菜', '魚']]);
     same(shop().map((node) => node.querySelector('button').disabled), [true, true, true]);
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same(S().錢, 8);
   });
@@ -110,7 +110,7 @@
     void cook;
     await pick('確定');
     await type(field('名字'), '改了');
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same([S().名字, field('名字').value], ['阿福', '阿福'], '回上一步：');
   });
@@ -210,7 +210,7 @@
     same([$('[data-slot="門口"]').textContent, Boolean($('#刀')), $$('.m-revealed').length], ['有人應聲。', true, 1], '匯入後：');
     await pick('拆門');
     same($$('[data-slot="門口"]').length, 0);
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same($('[data-slot="門口"]').textContent, '有人應聲。', '回上一步：');
   });
@@ -223,10 +223,10 @@
     yes($('.m-log').textContent.includes(String(S().秒)), '畫面沒有跟著變');
     await wait(330);
     same([S()._passage, S()._timers.length], ['遲到', 0]);
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same(S()._passage, '等人');
-    Mise.engine.back();
+    Kitan.engine.back();
     await wait();
     same(S()._passage, '影音');
   });
@@ -260,12 +260,12 @@
     document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     await wait();
     same([one.classList.contains('is-done'), two.classList.contains('is-done'), last()], [true, true, '1']);
-    const before = Mise.settings.get('motion');
-    Mise.settings.set('motion', 'off');
+    const before = Kitan.settings.get('motion');
+    Kitan.settings.set('motion', 'off');
     await open('打字');
     await wait(60);
     same(getComputedStyle($$('.fx-type')[1].querySelectorAll('span[aria-hidden]')[3]).opacity, '1', '關閉動態：');
-    Mise.settings.set('motion', before);
+    Kitan.settings.set('motion', before);
   });
 
   check('26 輸入框按 Enter：選項鎖著就走不了，還會說原因；可以按就等於按它', async () => {
@@ -304,13 +304,13 @@
 
   check('26 接回進度之後，馬上就可以回上一步', async () => {
     await open('報到');
-    const kept = Mise.saves.keep();
+    const kept = Kitan.saves.keep();
     const back = $$('.m-tools button').find((node) => node.textContent === '回上一步');
     await fresh();
-    Mise.engine.store.forget();
+    Kitan.engine.store.forget();
     await wait();
     same(back.disabled, true);
-    Mise.saves.resume(kept);
+    Kitan.saves.resume(kept);
     await wait();
     same(back.disabled, false);
   });

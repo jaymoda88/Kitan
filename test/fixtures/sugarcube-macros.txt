@@ -1,4 +1,4 @@
-SugarCube 官方文件 docs/core/macros.md 裡所有含 macro 的程式碼，用來量 mise import 轉得多好。
+SugarCube 官方文件 docs/core/macros.md 裡所有含 macro 的程式碼，用來量 kitan import 轉得多好。
 這些範例的授權：
 
 Copyright (c) 2013-2025, Thomas Michael Edwards <thomasmedwards@gmail.com>.

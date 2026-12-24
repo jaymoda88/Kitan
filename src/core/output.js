@@ -70,7 +70,7 @@ export class Output {
     this.dialogs = [];
     /** 剛印的字要寫進哪一個視窗；null 是主要的文字區。 */
     this.stage = null;
-    /** 正在跑哪一個自訂指令：{ key, n }。它用 o.mise() 印的文字靠這個記位置。 */
+    /** 正在跑哪一個自訂指令：{ key, n }。它用 o.kitan() 印的文字靠這個記位置。 */
     this.spot = null;
     /** 資料裡的文字是誰印的，報錯時用。 */
     this.host = '';
@@ -190,7 +190,7 @@ export class Output {
     this.html = html + fresh;
   }
 
-  /** 跑一個自訂指令。它上次用 o.mise() 印的先忘掉，再按一次才不會多出一份選項。 */
+  /** 跑一個自訂指令。它上次用 o.kitan() 印的先忘掉，再按一次才不會多出一份選項。 */
   #at(key, run) {
     const { spot } = this;
     this.spot = key ? { key, n: 0 } : null;
@@ -200,10 +200,10 @@ export class Output {
   }
 
   /**
-   * 把一段文字當成劇本印出來：資料表裡的說明、隨機事件。寫法跟 .mise 段落的內容一樣。
+   * 把一段文字當成劇本印出來：資料表裡的說明、隨機事件。寫法跟 .kitan 段落的內容一樣。
    * inline 表示放在句子裡。key 由編譯器給；自己寫的指令不用給。
    */
-  mise(text, key = null, given = {}, inline = false) {
+  kitan(text, key = null, given = {}, inline = false) {
     if (text === undefined || text === null) return this.v(text);
     const { E, spot, host } = this;
     const here = this.where();
@@ -216,10 +216,15 @@ export class Output {
       this.insert(piece, key, given);
       this.line = line;
     };
-    if (inline) this.#inside(run, () => '這段文字裡有整塊的東西，放在句子裡會把段落切斷。請讓 {mise: …} 自己站一行。');
+    if (inline) this.#inside(run, () => '這段文字裡有整塊的東西，放在句子裡會把段落切斷。請讓 {kitan: …} 自己站一行。');
     else run();
     this.spot = spot;
     this.host = host;
+  }
+
+  /** 舊名字。以前寫的外掛和模組還在叫它。 */
+  mise(...args) {
+    return this.kitan(...args);
   }
 
   /** {fx 名稱 設定=值}：沒有設定的由編譯器直接寫好。 */

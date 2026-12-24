@@ -9,7 +9,7 @@ import { compile } from '../src/core/lang.js';
 import { bareNames, legacy } from '../src/core/legacy.js';
 import { packOf } from '../src/core/text.js';
 import { WORD_FILES, readWords } from '../src/core/words.js';
-import { decode, parseData, parseJson, readDataFiles } from './data.js';
+import { configName, decode, parseData, parseJson, readDataFiles } from './data.js';
 
 export const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -36,6 +36,9 @@ async function walk(dir, base = dir) {
   return found.sort();
 }
 
+/** 劇本的副檔名。.mise 是舊名字，照樣讀。 */
+const SCRIPT = /\.(?:kitan|mise)$/;
+
 const friendly = (text) => Object.assign(new Error(text), { friendly: true });
 
 export async function openProject(dir) {
@@ -43,30 +46,31 @@ export async function openProject(dir) {
   if (!existsSync(path.join(root, 'game.js')) && !(await storyFiles({ root })).length) {
     const { strays } = await import('./lint.js');
     const [stray] = await strays(root);
-    throw friendly(`${root} 裡沒有劇本。${stray ? `有一個「${stray.name}」，是不是要叫「${stray.want}」？` : '放一個 .mise 檔進去就能玩，或用 mise new 開一個新遊戲。'}`);
+    throw friendly(`${root} 裡沒有劇本。${stray ? `有一個「${stray.name}」，是不是要叫「${stray.want}」？` : '放一個 .kitan 檔進去就能玩，或用 kitan new 開一個新遊戲。'}`);
   }
-  const configFile = path.join(root, 'mise.json');
+  const place = configName(root);
+  const configFile = path.join(root, place);
   let config = {};
   if (existsSync(configFile)) {
     try {
-      config = parseData('mise.json', await readFile(configFile, 'utf8'));
+      config = parseData(place, await readFile(configFile, 'utf8'));
     } catch (error) {
-      throw friendly(`mise.json:${error.line}  ${error.message}`);
+      throw friendly(`${place}:${error.line}  ${error.message}`);
     }
-    if (config === null || typeof config !== 'object' || Array.isArray(config)) throw friendly('mise.json:1  整份要用大括號包起來，例如 { "title": "我的遊戲" }。');
+    if (config === null || typeof config !== 'object' || Array.isArray(config)) throw friendly(`${place}:1  整份要用大括號包起來，例如 { "title": "我的遊戲" }。`);
   }
-  return { root, config, title: config.title ?? path.basename(root) };
+  return { root, config, place, title: config.title ?? path.basename(root) };
 }
 
 /** story/ 底下的 .md：有 :: 段落的才是劇本，README.md 之類的筆記不算。 */
 async function isStory(full) {
-  return full.endsWith('.mise') || (full.endsWith('.md') && /^::\s*\S/m.test(await readFile(full, 'utf8')));
+  return SCRIPT.test(full) || (full.endsWith('.md') && /^::\s*\S/m.test(await readFile(full, 'utf8')));
 }
 
-/** 劇本檔：story/ 底下的 .mise 和 .md，加上直接放在專案最外層的 .mise。file 是報錯時顯示的名字。 */
+/** 劇本檔：story/ 底下的 .kitan 和 .md，加上直接放在專案最外層的 .kitan。file 是報錯時顯示的名字。 */
 export async function storyFiles({ root }) {
   const names = existsSync(root) ? await readdir(root, { withFileTypes: true }) : [];
-  const outer = names.filter((entry) => entry.isFile() && entry.name.endsWith('.mise') && !entry.name.startsWith('.')).map(({ name }) => name).sort();
+  const outer = names.filter((entry) => entry.isFile() && SCRIPT.test(entry.name) && !entry.name.startsWith('.')).map(({ name }) => name).sort();
   const all = await walk(path.join(root, 'story'));
   const yes = await Promise.all(all.map((file) => isStory(path.join(root, 'story', file))));
   const inner = all.filter((_, i) => yes[i]);
@@ -76,7 +80,7 @@ export async function storyFiles({ root }) {
   ];
 }
 
-/** game.js 沒寫 id、title 時，用 mise.json 的。 */
+/** game.js 沒寫 id、title 時，用 kitan.json 的。 */
 const fallback = ({ config }) => Object.fromEntries(['id', 'title', 'layout', 'choice'].filter((key) => config[key]).map((key) => [key, config[key]]));
 
 /** 沒有 game.js 時用的定義。 */
@@ -90,7 +94,7 @@ export async function readStory(project, cache = null) {
   const files = await storyFiles(project);
   const used = new Set(files.map(({ full }) => full));
   const skipped = (await walk(path.join(project.root, 'story'))).filter((file) => !used.has(path.join(project.root, 'story', file)));
-  const notes = skipped.length ? [`story/ 裡只讀 .mise，和有 :: 段落的 .md，這些沒有讀進來：${skipped.join('、')}`] : [];
+  const notes = skipped.length ? [`story/ 裡只讀 .kitan，和有 :: 段落的 .md，這些沒有讀進來：${skipped.join('、')}`] : [];
   const errors = [];
   const sources = [];
   const compiled = [];
@@ -219,37 +223,37 @@ const DATA_FILES = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '
 function plugin(project, { story, apart = false, layouts = {}, data = {}, langs = {}, inline, dev, start = null, entry }) {
   const { root } = project;
   return {
-    name: 'mise',
+    name: 'kitan',
     setup(b) {
-      b.onResolve({ filter: /^mise:/ }, ({ path: id }) => ({ path: id, namespace: 'mise' }));
-      b.onResolve({ filter: /^mise-engine(\/.*)?$/ }, ({ path: id }) => ({ path: path.join(ENGINE, 'src', { 'mise-engine': 'index.js', 'mise-engine/react': 'react.js' }[id] ?? 'core/index.js') }));
+      b.onResolve({ filter: /^kitan:/ }, ({ path: id }) => ({ path: id, namespace: 'kitan' }));
+      b.onResolve({ filter: /^(?:kitan|mise-engine)(?:\/.*)?$/ }, ({ path: id }) => ({ path: path.join(ENGINE, 'src', { '': 'index.js', '/react': 'react.js' }[id.replace(/^(?:kitan|mise-engine)/, '')] ?? 'core/index.js') }));
       // 引擎不帶 React：接頭用遊戲自己裝的那一份，才不會有兩份 React 打架
       b.onResolve({ filter: /^react(?:-dom)?(?:\/|$)/ }, async ({ path: id, importer, kind, pluginData }) => {
         if (pluginData === 'inner' || importer !== path.join(ENGINE, 'src/react.js')) return undefined;
         const found = await b.resolve(id, { kind, resolveDir: root, pluginData: 'inner' });
-        return found.errors.length ? { errors: [{ text: '用 mise-engine/react 之前，要先在遊戲的資料夾裡執行 npm install react react-dom。' }] } : { path: found.path, sideEffects: found.sideEffects };
+        return found.errors.length ? { errors: [{ text: '用 kitan/react 之前，要先在遊戲的資料夾裡執行 npm install react react-dom。' }] } : { path: found.path, sideEffects: found.sideEffects };
       });
-      b.onLoad({ filter: /^mise:entry$/, namespace: 'mise' }, async () => {
+      b.onLoad({ filter: /^kitan:entry$/, namespace: 'kitan' }, async () => {
         const css = (await walk(path.join(root, 'vendor'))).filter((file) => file.endsWith('.css'));
         const lines = [
-          `import ${JSON.stringify(path.join(ENGINE, 'src/style/mise.css'))};`,
+          `import ${JSON.stringify(path.join(ENGINE, 'src/style/kitan.css'))};`,
           `import ${JSON.stringify(path.join(ENGINE, 'src/style/presets.css'))};`,
           project.config.fonts === false ? '' : `import ${JSON.stringify(path.join(ENGINE, 'src/style/fonts.css'))};`,
-          ...css.map((file) => `import ${JSON.stringify(`mise:layer:${path.join(root, 'vendor', file)}`)};`),
-          `import game from ${JSON.stringify(existsSync(path.join(root, 'game.js')) ? path.join(root, 'game.js') : 'mise:game')};`,
+          ...css.map((file) => `import ${JSON.stringify(`kitan:layer:${path.join(root, 'vendor', file)}`)};`),
+          `import game from ${JSON.stringify(existsSync(path.join(root, 'game.js')) ? path.join(root, 'game.js') : 'kitan:game')};`,
           existsSync(path.join(root, 'style.css')) ? `import ${JSON.stringify(path.join(root, 'style.css'))};` : '',
-          "import story from 'mise:story'; import assets from 'mise:assets'; import layouts from 'mise:layouts'; import data from 'mise:data'; import { source, langs, packs } from 'mise:words';",
-          "import { boot } from 'mise-engine';",
+          "import story from 'kitan:story'; import assets from 'kitan:assets'; import layouts from 'kitan:layouts'; import data from 'kitan:data'; import { source, langs, packs } from 'kitan:words';",
+          "import { boot } from 'kitan';",
           `boot({ ...${JSON.stringify(fallback(project))}, ...game }, ${`{ story, assets, layouts, data, source, langs, packs, dev: ${dev}${project.config.lang ? `, lang: ${JSON.stringify(project.config.lang)}` : ''}${start ? `, start: ${JSON.stringify(start)}` : ''} }`});`,
         ];
         return { contents: entry ?? lines.join('\n'), resolveDir: root };
       });
-      b.onLoad({ filter: /^mise:game$/, namespace: 'mise' }, () => ({ contents: `export default ${JSON.stringify(plainGame(project))}` }));
-      b.onLoad({ filter: /^mise:story$/, namespace: 'mise' }, () => ({ contents: apart ? 'export default globalThis.__miseStory;' : story.code }));
-      b.onLoad({ filter: /^mise:layouts$/, namespace: 'mise' }, () => ({ contents: `export default ${JSON.stringify(layouts)}` }));
-      b.onLoad({ filter: /^mise:data$/, namespace: 'mise' }, () => ({ contents: JSON.stringify(data), loader: 'json' }));
-      // 劇本原文和翻譯壓縮著放。mise.json 寫 "mods": false 又沒有翻譯的話，就不附原文
-      b.onLoad({ filter: /^mise:words$/, namespace: 'mise' }, () => {
+      b.onLoad({ filter: /^kitan:game$/, namespace: 'kitan' }, () => ({ contents: `export default ${JSON.stringify(plainGame(project))}` }));
+      b.onLoad({ filter: /^kitan:story$/, namespace: 'kitan' }, () => ({ contents: apart ? 'export default globalThis.__kitanStory;' : story.code }));
+      b.onLoad({ filter: /^kitan:layouts$/, namespace: 'kitan' }, () => ({ contents: `export default ${JSON.stringify(layouts)}` }));
+      b.onLoad({ filter: /^kitan:data$/, namespace: 'kitan' }, () => ({ contents: JSON.stringify(data), loader: 'json' }));
+      // 劇本原文和翻譯壓縮著放。kitan.json 寫 "mods": false 又沒有翻譯的話，就不附原文
+      b.onLoad({ filter: /^kitan:words$/, namespace: 'kitan' }, () => {
         const source = project.config.mods === false && !Object.keys(langs).length ? null : packed(story.sources);
         const packs = new Set([project.config.lang ?? 'zh-Hant', ...Object.keys(langs)].map(packOf).filter((code) => code && !['en', 'zh-Hans'].includes(code)));
         const lines = [...packs].map((code) => `import { ${code} } from ${JSON.stringify(path.join(ENGINE, `src/strings/${code}.js`))};`);
@@ -265,7 +269,7 @@ function plugin(project, { story, apart = false, layouts = {}, data = {}, langs 
         }
       });
       b.onLoad({ filter: MEDIA_FILES }, async ({ path: file }) => ({ contents: `export default ${JSON.stringify(`data:${mimeOf(file)};base64,${(await readFile(file)).toString('base64')}`)}` }));
-      b.onLoad({ filter: /^mise:assets$/, namespace: 'mise' }, async () => ({ contents: await assetModule(project, inline) }));
+      b.onLoad({ filter: /^kitan:assets$/, namespace: 'kitan' }, async () => ({ contents: await assetModule(project, inline) }));
 
       // 中文字型切成一百多片，每一片寫著管哪些字。只留劇本用得到的那幾片。
       let used = null;
@@ -279,13 +283,13 @@ function plugin(project, { story, apart = false, layouts = {}, data = {}, langs 
       // node_modules 裡的 CSS 換成 @import … layer(vendor)，連它自己 import 的檔案也一起包進去。
       // 'swiper/css' 這種寫法看不出是 CSS，所以套件名稱一律先問清楚實際是哪個檔案。
       b.onResolve({ filter: /\.css$|^[^./]/ }, async (args) => {
-        if (args.pluginData === 'inner' || args.kind === 'entry-point' || args.kind === 'import-rule' || args.kind === 'url-token' || args.namespace === 'mise') return undefined;
+        if (args.pluginData === 'inner' || args.kind === 'entry-point' || args.kind === 'import-rule' || args.kind === 'url-token' || args.namespace === 'kitan') return undefined;
         const found = await b.resolve(args.path, { kind: args.kind, resolveDir: args.resolveDir, importer: args.importer, namespace: args.namespace, pluginData: 'inner' });
         if (found.errors.length || !found.path.endsWith('.css') || !found.path.includes(`${path.sep}node_modules${path.sep}`)) return undefined;
-        return { path: `mise:layer:${found.path}`, namespace: 'mise' };
+        return { path: `kitan:layer:${found.path}`, namespace: 'kitan' };
       });
-      b.onLoad({ filter: /^mise:layer:/, namespace: 'mise' }, ({ path: id }) => {
-        const file = id.slice('mise:layer:'.length);
+      b.onLoad({ filter: /^kitan:layer:/, namespace: 'kitan' }, ({ path: id }) => {
+        const file = id.slice('kitan:layer:'.length);
         return { contents: `@import ${JSON.stringify(file)} layer(vendor);`, loader: 'css', resolveDir: path.dirname(file) };
       });
     },
@@ -294,7 +298,7 @@ function plugin(project, { story, apart = false, layouts = {}, data = {}, langs 
 
 /** 遊戲和介面會出現的字。玩家自己打的字、之後裝的模組不在裡面，那些會用電腦上的字型。 */
 async function usedLetters({ root, config }, more, langs = []) {
-  const files = (await walk(root)).filter((file) => /\.(?:mise|md|jsx?|tsx?|json|html|css|csv|tsv|ya?ml|txt)$/i.test(file) && !/(?:^|\/)(?:node_modules|dist)\//.test(file));
+  const files = (await walk(root)).filter((file) => /\.(?:kitan|mise|md|jsx?|tsx?|json|html|css|csv|tsv|ya?ml|txt)$/i.test(file) && !/(?:^|\/)(?:node_modules|dist)\//.test(file));
   const texts = await Promise.all(files.map((file) => readFile(path.join(root, file), 'utf8')));
   const own = JSON.stringify(await Promise.all([config.lang ?? 'zh-Hant', ...langs].map(async (code) => {
     const pack = Object.values(await import(`../src/strings/${packOf(code) ?? 'en'}.js`))[0];
@@ -321,26 +325,26 @@ export function pickFaces(css, letters) {
 const textLoaders = Object.fromEntries(TEXT_FILES.map((ext) => [ext, 'text']));
 
 /**
- * mise.json 的 plugins：esbuild 的外掛，讓遊戲能 import .scss、.vue 之類的檔案。
+ * kitan.json 的 plugins：esbuild 的外掛，讓遊戲能 import .scss、.vue 之類的檔案。
  * 每一項是套件名稱或檔案路徑；要給設定就寫成 ["名稱", { 設定 }]。
  */
-async function ownPlugins({ root, config }) {
+async function ownPlugins({ root, config, place }) {
   const list = config.plugins ?? [];
-  if (!Array.isArray(list)) throw friendly('mise.json 的 plugins 要寫成清單，例如 "plugins": ["esbuild-sass-plugin"]。');
-  const from = createRequire(path.join(root, 'mise.json'));
+  if (!Array.isArray(list)) throw friendly(`${place} 的 plugins 要寫成清單，例如 "plugins": ["esbuild-sass-plugin"]。`);
+  const from = createRequire(path.join(root, place));
   return Promise.all(list.map(async (item) => {
     const [name, options] = [item].flat();
     let file;
     try {
       file = from.resolve(name);
     } catch {
-      throw friendly(`mise.json 的 plugins：找不到「${name}」。${/^\.{0,2}\//.test(name) ? '路徑從遊戲的資料夾算起。' : '是不是還沒在遊戲的資料夾裡 npm install？'}`);
+      throw friendly(`${place} 的 plugins：找不到「${name}」。${/^\.{0,2}\//.test(name) ? '路徑從遊戲的資料夾算起。' : '是不是還沒在遊戲的資料夾裡 npm install？'}`);
     }
     const module = await import(pathToFileURL(file).href);
     const own = module.default?.default ?? module.default;
     const make = [own, ...Object.values(module)].find((one) => typeof one === 'function' || typeof one?.setup === 'function');
     const made = typeof make === 'function' ? make(options) : make;
-    if (typeof made?.setup !== 'function') throw friendly(`mise.json 的 plugins：「${name}」不是 esbuild 的外掛。`);
+    if (typeof made?.setup !== 'function') throw friendly(`${place} 的 plugins：「${name}」不是 esbuild 的外掛。`);
     return made;
   }));
 }
@@ -363,7 +367,7 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
   if (story.errors.length || wrong.length || wrongWords.length) throw friendly([...story.errors, ...wrong, ...wrongWords].join('\n'));
   const { layouts, notes } = await readLayouts(project);
   const result = await build({
-    entryPoints: ['mise:entry'],
+    entryPoints: ['kitan:entry'],
     bundle: true,
     write: false,
     outdir: path.join(project.root, 'dist'),
@@ -388,7 +392,7 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
   const vendor = await Promise.all(classic.map(async (file) => ({ file, code: await readFile(path.join(project.root, 'vendor', file), 'utf8') })));
   // 樣式寫錯時 esbuild 只提醒，畫面卻會少一塊
   const warnings = result.warnings.filter(({ location }) => location && !/^(?:\.\.|node_modules)\//.test(within(project, location.file)) && /\.s?css$/.test(location.file)).map(({ text, location }) => `${within(project, location.file)}:${location.line}  ${text}`);
-  return { js: pick('.js'), css: pick('.css'), story: dev ? story.code.replace('export default ', 'globalThis.__miseStory=') : null, vendor, warnings, notes: [...story.notes, ...about, ...aboutWords, ...notes], ...(await readShell(project, inline)) };
+  return { js: pick('.js'), css: pick('.css'), story: dev ? story.code.replace('export default ', 'globalThis.__kitanStory=') : null, vendor, warnings, notes: [...story.notes, ...about, ...aboutWords, ...notes], ...(await readShell(project, inline)) };
 }
 
 /** 內嵌腳本時，字串裡的 </script 與 <!-- 會讓瀏覽器提早結束標籤。 */
@@ -396,9 +400,9 @@ export const safeScript = (code) => code.replace(/<\/(script)/gi, '<\\/$1').repl
 const safeStyle = (code) => code.replace(/<\/(style)/gi, '<\\/$1');
 const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-/** 外殼要用的：自己寫的 shell.html，還有 mise.json 的 icon、description。 */
+/** 外殼要用的：自己寫的 shell.html，還有 kitan.json 的 icon、description。 */
 async function readShell(project, inline) {
-  const { root, config } = project;
+  const { root, config, place } = project;
   const file = path.join(root, 'shell.html');
   const url = async (name) => {
     const full = path.join(root, 'assets', name);
@@ -406,12 +410,12 @@ async function readShell(project, inline) {
     return inline ? `data:${mimeOf(name)};base64,${(await readFile(full)).toString('base64')}` : `assets/${name.split('/').map(encodeURIComponent).join('/')}`;
   };
   const icon = config.icon ? await url(config.icon.replace(/^assets\//, '')) : null;
-  if (config.icon && !icon) throw friendly(`mise.json 的 icon：assets/ 裡沒有「${config.icon}」。`);
+  if (config.icon && !icon) throw friendly(`${place} 的 icon：assets/ 裡沒有「${config.icon}」。`);
   if (!existsSync(file)) return { icon, shell: null };
   let shell = await readFile(file, 'utf8');
   const lineOf = (at) => shell.slice(0, at).split('\n').length;
   for (const tag of ['</head>', '</body>']) if (!shell.toLowerCase().includes(tag)) throw friendly(`shell.html:1  裡面沒有 ${tag}。它要是一個完整的網頁。`);
-  if (!/\sid\s*=\s*["']?mise["'\s>]/.test(shell)) throw friendly('shell.html:1  裡面要有 <div id="mise"></div>，遊戲會放在那裡。裡面可以先放載入時的畫面。');
+  if (!/\sid\s*=\s*["']?(?:kitan|mise)["'\s>]/.test(shell)) throw friendly('shell.html:1  裡面要有 <div id="kitan"></div>，遊戲會放在那裡。裡面可以先放載入時的畫面。');
   // 指到 assets/ 的檔案：打包成單一檔案時要一起塞進去
   for (const [whole, before, name] of shell.matchAll(/(\s(?:href|src|poster)\s*=\s*["'])assets\/([^"'?#]+)/g)) {
     const found = await url(decodeURIComponent(name));
@@ -436,7 +440,7 @@ export function toHtml(project, { js, css, vendor, story = null, shell = null, i
       icon && !/<link[^>]+rel=["']?[^"'>]*icon/i.test(shell) ? `<link rel="icon" href="${icon}">` : '',
       description && !/<meta[^>]+name=["']?description/i.test(shell) ? `<meta name="description" content="${escape(description)}">` : '',
       /<meta[^>]+charset/i.test(shell) ? '' : '<meta charset="utf-8">',
-      `<style data-mise>${safeStyle(css)}</style>`,
+      `<style data-kitan>${safeStyle(css)}</style>`,
     ].filter(Boolean).join('\n');
     const filled = shell.replaceAll('{{title}}', () => escape(project.title));
     return before(before(filled, '</body>', `${scripts}\n<script>${safeScript(js)}</script>${extra}`), '</head>', head);
@@ -447,7 +451,7 @@ export function toHtml(project, { js, css, vendor, story = null, shell = null, i
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(project.title)}</title>${icon ? `\n<link rel="icon" href="${icon}">` : ''}${description ? `\n<meta name="description" content="${escape(description)}">` : ''}
-<style data-mise>${safeStyle(css)}</style>
+<style data-kitan>${safeStyle(css)}</style>
 </head>
 <body>
 ${scripts}

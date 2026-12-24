@@ -1,16 +1,16 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 import 說明 from './說明.md';
 import 著色 from './色.glsl';
 
 /** 0.0.6「檔案、存檔、記憶」的檢查用小遊戲。檢查寫在 ../checks-files.js。 */
 export default defineGame({
-  id: 'mise-file-checks',
+  id: 'kitan-file-checks',
   version: 1,
   start: '標題',
   state: { 錢: 10, 戰: false, 包: [], 說明: '一般的字' },
   helpers: { 說明, 著色 },
   async preload(E) {
-    const bar = () => ({ 進度: document.querySelector('#mise progress')?.value, 字: document.querySelector('[data-percent]')?.textContent });
+    const bar = () => ({ 進度: document.querySelector('#kitan progress')?.value, 字: document.querySelector('[data-percent]')?.textContent });
     globalThis.loading = { 封面: Boolean(document.querySelector('#封面')?.src.startsWith('data:')), 開始: bar() };
     new MutationObserver(() => (globalThis.loading.最後 = bar())).observe(document.querySelector('[data-percent]'), { childList: true });
     void E;

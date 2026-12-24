@@ -345,11 +345,11 @@ test('交易：在回合裡呼叫 E.back() 後出錯，不能退兩步', () => {
 
 test('錯誤位置：@include 進來的選項出錯，要指到它自己的檔案', () => {
   const errors = [];
-  const story = [compileNow(':: 廳\n@include 出口', 'A.mise'), compileNow('\n\n\n\n:: 出口\n+ 走\n  @js null.x', 'B.mise')];
+  const story = [compileNow(':: 廳\n@include 出口', 'A.kitan'), compileNow('\n\n\n\n:: 出口\n+ 走\n  @js null.x', 'B.kitan')];
   const E = new Engine({ id: 't', story, on: { error: (r) => errors.push(r.where) } });
   E.start(1);
   pick(E, '走');
-  assert.deepEqual(errors, ['B.mise:7（出口）']);
+  assert.deepEqual(errors, ['B.kitan:7（出口）']);
 });
 
 // ===========================================================================
@@ -829,7 +829,7 @@ for (const [name, source, line] of [
   ['即時區塊放在 @for 裡', ':: a\n@for _x of 2\n  {live: _x}\n@end', 3],
   ['第一段之前有內容', '// 註解\n字\n:: a', 2],
 ]) {
-  test(`編譯器：錯誤指到正確行號——${name}`, () => assert.throws(() => compile(source, '章.mise'), (e) => e.name === 'CompileError' && e.message.startsWith(`章.mise:${line} `)));
+  test(`編譯器：錯誤指到正確行號——${name}`, () => assert.throws(() => compile(source, '章.kitan'), (e) => e.name === 'CompileError' && e.message.startsWith(`章.kitan:${line} `)));
 }
 
 for (const [name, source, line, why] of [
@@ -838,14 +838,14 @@ for (const [name, source, line, why] of [
   ['嚴格模式不允許的 08', ':: a\n字\n@if clock.h == 08\n@end', 3, 'lang.js syntax() 用寬鬆模式檢查，實際以嚴格模式執行'],
 ]) {
   test(`編譯器：錯誤要帶檔名與行號——${name}`, () => {
-    assert.throws(() => compileNow(source, '章.mise'), (e) => e.message.startsWith(`章.mise:${line} `));
+    assert.throws(() => compileNow(source, '章.kitan'), (e) => e.message.startsWith(`章.kitan:${line} `));
   });
 }
 
 test('編譯器：@else if 不能默默當成 @else', () => {
-  const error = caught(() => compile(':: a\n@if false\n甲\n@else if false\n乙\n@end', '章.mise'));
+  const error = caught(() => compile(':: a\n@if false\n甲\n@else if false\n乙\n@end', '章.kitan'));
   if (!error) assert.equal(text(boot(':: a\n@if false\n甲\n@else if false\n乙\n@end')), '');
-  else assert.match(error.message, /^章\.mise:4 /);
+  else assert.match(error.message, /^章\.kitan:4 /);
 });
 
 for (const [name, label] of [['撇號', "Don't go"], ['右括號', ':) 笑一個'], ['沒成對的引號', '3" 的釘子']]) {
@@ -898,15 +898,15 @@ test('編譯器：選項用 tab、內容用四個空白時，不能默默當成�
 });
 
 // ===========================================================================
-// mise check
+// kitan check
 // ===========================================================================
 
 const checking = async (game, story, options = { runs: 8, steps: 30 }) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'mise-stress-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'kitan-stress-'));
   try {
     await mkdir(path.join(dir, 'story'));
     await writeFile(path.join(dir, 'game.js'), `export default ${game}`);
-    await writeFile(path.join(dir, 'story', 'a.mise'), story);
+    await writeFile(path.join(dir, 'story', 'a.kitan'), story);
     return await check(await openProject(dir), options);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -914,10 +914,10 @@ const checking = async (game, story, options = { runs: 8, steps: 30 }) => {
 };
 
 test('check：同檔重複段落、沒宣告的狀態、斷掉的連結都指到行號', async () => {
-  assert.match((await checking('{ id: "x" }', ':: a [結局]\n1\n:: a\n2')).errors.join(), /a\.mise:3 .*重複.*a\.mise:1/);
+  assert.match((await checking('{ id: "x" }', ':: a [結局]\n1\n:: a\n2')).errors.join(), /a\.kitan:3 .*重複.*a\.kitan:1/);
   const { errors } = await checking('{ id: "x", state: { 體力: 1 } }', ':: a\n字\n{$體利}\n-> 沒有');
-  assert.match(errors.join('\n'), /a\.mise:3 .*體利/);
-  assert.match(errors.join('\n'), /a\.mise:4 .*沒有/);
+  assert.match(errors.join('\n'), /a\.kitan:3 .*體利/);
+  assert.match(errors.join('\n'), /a\.kitan:4 .*沒有/);
 });
 
 test('check：選項全鎖住的死路要報出來', async () => {
@@ -925,11 +925,11 @@ test('check：選項全鎖住的死路要報出來', async () => {
 });
 
 test('check：內文連結 [[…]] 通往的段落也要走過', async () => {
-  assert.match((await checking('{ id: "x" }', ':: a\n[[去->b]]\n:: b [結局]\n@js null.x')).errors.join(), /a\.mise:4/);
+  assert.match((await checking('{ id: "x" }', ':: a\n[[去->b]]\n:: b [結局]\n@js null.x')).errors.join(), /a\.kitan:4/);
 });
 
 test('check：@include 進來的即時區塊也要檢查', async () => {
-  assert.match((await checking('{ id: "x", state: { n: null } }', ':: a [結局]\n@include b\n:: b\n{live: $n.x}')).errors.join(), /^a\.mise:4（b）/);
+  assert.match((await checking('{ id: "x", state: { n: null } }', ':: a [結局]\n@include b\n:: b\n{live: $n.x}')).errors.join(), /^a\.kitan:4（b）/);
 });
 
 test('check：重新開始之前走過的段落要算走過', async () => {
@@ -1066,7 +1066,7 @@ test('編譯器：屬性裡的 > 和表達式不會提早結束標籤', () => {
 
 test('編譯器：合起來才錯的宣告，在巢狀區塊裡也指得到行', () => {
   const source = ':: a\n@js const t = 1\n@if true\n  @js const t = 2\n  @js const t = 3\n@end';
-  assert.throws(() => compile(source, '章.mise'), (e) => e.message.startsWith('章.mise:5 '));
+  assert.throws(() => compile(source, '章.kitan'), (e) => e.message.startsWith('章.kitan:5 '));
 });
 
 test('錯誤位置：actions 出錯時說得出是哪個行動', () => {

@@ -2,12 +2,12 @@
 {
   const { wait, $, $$, same, yes, pick, fresh } = globalThis.checkTools;
   const check = (name, run) => globalThis.addCheck(name, async () => {
-    Mise.engine.settings.set('motion', 'full');
+    Kitan.engine.settings.set('motion', 'full');
     await fresh();
     await wait(350); // 上一項留在台上的人走完
-    await run(Mise.engine);
-    same(Mise.engine.warnings, [], '警告：');
-  }, { game: 'mise-stage-checks' });
+    await run(Kitan.engine);
+    same(Kitan.engine.warnings, [], '警告：');
+  }, { game: 'kitan-stage-checks' });
   const box = (node) => node.getBoundingClientRect();
   const middle = (node) => (box(node).left + box(node).right) / 2;
   const person = (id) => $(`.m-person[data-who="${id}"]:not(.is-leaving)`);

@@ -1,5 +1,5 @@
 /**
- * mise check：每種常見的錯，都要說得出是哪個檔、哪一行；正常的寫法不能誤報。
+ * kitan check：每種常見的錯，都要說得出是哪個檔、哪一行；正常的寫法不能誤報。
  * 一列一個案例：[名稱, 檔案, 預期]。檔案裡的 «» 標出錯在哪一行，跑之前會拿掉。
  * 預期是正規式時，還要對得上訊息；'乾淨' 是不能有錯誤也不能有提醒，'沒錯' 是可以提醒。
  */
@@ -13,14 +13,14 @@ import { openProject } from '../tools/project.js';
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const END = '\n+ 走 -> 末\n\n:: 末 [結局]\n完。\n';
-const game = (body) => `import { defineGame } from 'mise-engine';\nexport default defineGame({\n  id: 't',\n${body}\n});\n`;
+const game = (body) => `import { defineGame } from 'kitan';\nexport default defineGame({\n  id: 't',\n${body}\n});\n`;
 /** 一段劇本，後面接好結局。 */
-const story = (text, more = {}) => ({ 'story/a.mise': text + END, ...more });
+const story = (text, more = {}) => ({ 'story/a.kitan': text + END, ...more });
 const NPC = { 'game.js': game("  scenes: { 廚房: { layers: [], spots: { 灶前: { x: 1, y: 1 } } } },\n  npcs: { 顏: { name: '顏姨', acts: { 攪鍋: {} } } },") };
 const event = (text) => ({ 'data/事件.yaml': `- 名: 甲\n  內文: |\n    你好。\n${text}` });
 
 async function run(t, files) {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-check-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-check-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   let at = null;
   for (let [file, content] of Object.entries(files)) {
@@ -41,32 +41,32 @@ async function run(t, files) {
 
 const groups = {
   '檔案放錯地方、名稱打錯、內容不對': [
-    ['stroy/', { 'stroy/a.mise': ':: a [結局]\n嗨' }, /是不是要叫「story」/],
+    ['stroy/', { 'stroy/a.kitan': ':: a [結局]\n嗨' }, /是不是要叫「story」/],
     ['layout/', story(':: a\n嗨', { 'layout/default.html': '<p>' }), /layout\/ {2}沒有讀進來。是不是要叫「layouts」/],
     ['styles.css', story(':: a\n嗨', { 'styles.css': 'p{}' }), /styles\.css {2}沒有讀進來/],
-    ['劇本放進 vendor/', story(':: a\n嗨', { 'vendor/b.mise': ':: b' }), /vendor\/b\.mise {2}沒有讀進來/],
+    ['劇本放進 vendor/', story(':: a\n嗨', { 'vendor/b.kitan': ':: b' }), /vendor\/b\.kitan {2}沒有讀進來/],
     ['.htm', story(':: a\n嗨', { 'layouts/b.htm': '<p>' }), /layouts\/b\.htm {2}.*\.html/],
-    ['空的劇本', { 'story/a.mise': '' }, /還沒有任何段落/],
-    ['Big5 的劇本', { ...story(':: a\n嗨\n+ 去 -> b'), 'story/b.mise': Buffer.concat([Buffer.from(':: b\n'), Buffer.from([0xa4, 0xa4, 0xa4, 0xe5]), Buffer.from('\n+ 回 -> a')]) }, /b\.mise:2 {2}.*UTF-8/],
+    ['空的劇本', { 'story/a.kitan': '' }, /還沒有任何段落/],
+    ['Big5 的劇本', { ...story(':: a\n嗨\n+ 去 -> b'), 'story/b.kitan': Buffer.concat([Buffer.from(':: b\n'), Buffer.from([0xa4, 0xa4, 0xa4, 0xe5]), Buffer.from('\n+ 回 -> a')]) }, /b\.kitan:2 {2}.*UTF-8/],
     ['圖是空的', story(':: a\n![x](圖.png)', { 'assets/圖.png': '' }), /assets\/圖\.png {2}是空的/],
     ['內容不是圖', story(':: a\n![x](圖.png)', { 'assets/圖.png': '文字' }), /assets\/圖\.png {2}.*內容卻不是圖/],
     ['.psd', story(':: a\n«»![x](圖.psd)', { 'assets/圖.psd': '8BPS' }), /畫不出來/],
     ['@bgm 指到圖', story(':: a\n«»@bgm 圖.png', { 'assets/圖.png': PNG }), /放得出來的聲音/],
     ['vendor 的語法', story(':: a\n嗨', { 'vendor/a.js': '«»var a = {;' }), /./],
-    ['shell.html', story(':: a\n嗨', { 'shell.html': '«»<!doctype html><html><head></head><body></body></html>' }), /id="mise"/],
+    ['shell.html', story(':: a\n嗨', { 'shell.html': '«»<!doctype html><html><head></head><body></body></html>' }), /id="kitan"/],
   ],
-  'mise.json': [
-    ['欄位打錯', story(':: a\n嗨', { 'mise.json': '{\n«»  "titel": "x"\n}' }), /「title」/],
-    ['語言代號', story(':: a\n嗨', { 'mise.json': '{\n«»  "lang": "english"\n}' }), /不是語言代號/],
-    ['preset', story(':: a\n嗨', { 'mise.json': '{\n«»  "layout": { "preset": "視覺小説" }\n}' }), /「視覺小說」/],
-    ['icon', story(':: a\n嗨', { 'mise.json': '{\n«»  "icon": "圖示.png"\n}' }), /圖示\.png/],
-    ['外掛沒裝', story(':: a\n嗨', { 'mise.json': '{\n«»  "plugins": ["esbuild-sass-plugin"]\n}' }), /npm install/],
-    ['整份是 null', story(':: a\n嗨', { 'mise.json': '«»null' }), /大括號/],
-    ['多一個逗號', story(':: a\n嗨', { 'mise.json': '{\n«»  "title": "x",\n}' }), /逗號/],
+  'kitan.json': [
+    ['欄位打錯', story(':: a\n嗨', { 'kitan.json': '{\n«»  "titel": "x"\n}' }), /「title」/],
+    ['語言代號', story(':: a\n嗨', { 'kitan.json': '{\n«»  "lang": "english"\n}' }), /不是語言代號/],
+    ['preset', story(':: a\n嗨', { 'kitan.json': '{\n«»  "layout": { "preset": "視覺小説" }\n}' }), /「視覺小說」/],
+    ['icon', story(':: a\n嗨', { 'kitan.json': '{\n«»  "icon": "圖示.png"\n}' }), /圖示\.png/],
+    ['外掛沒裝', story(':: a\n嗨', { 'kitan.json': '{\n«»  "plugins": ["esbuild-sass-plugin"]\n}' }), /npm install/],
+    ['整份是 null', story(':: a\n嗨', { 'kitan.json': '«»null' }), /大括號/],
+    ['多一個逗號', story(':: a\n嗨', { 'kitan.json': '{\n«»  "title": "x",\n}' }), /逗號/],
   ],
   'game.js 壞掉算錯誤，不是提醒': [
-    ['語法', story(':: a\n嗨', { 'game.js': "import { defineGame } from 'mise-engine';\nexport default defineGame({\n  id: 't'\n«»  title: 'x',\n});" }), /./],
-    ['執行就出錯', story(':: a\n嗨', { 'game.js': "import { defineGame } from 'mise-engine';\n«»const x = foo.bar;\nexport default defineGame({ id: 't' });" }), /foo is not defined/],
+    ['語法', story(':: a\n嗨', { 'game.js': "import { defineGame } from 'kitan';\nexport default defineGame({\n  id: 't'\n«»  title: 'x',\n});" }), /./],
+    ['執行就出錯', story(':: a\n嗨', { 'game.js': "import { defineGame } from 'kitan';\n«»const x = foo.bar;\nexport default defineGame({ id: 't' });" }), /foo is not defined/],
     ['別的檔案裡出錯', story(':: a\n嗨', { 'game.js': "import './b.js';\nexport default {};", 'b.js': '\n«»null.x;' }), /null/],
     ['import 不到', story(':: a\n嗨', { 'game.js': "«»import './npc.js';\nexport default {};" }), /npc\.js/],
     ['忘了 export default', story(':: a\n嗨', { 'game.js': 'const a = 1;' }), /game\.js:1 {2}沒有匯出遊戲/],
@@ -94,27 +94,27 @@ const groups = {
     ['計算出來的段落', story(':: a\n@set $下 = "未"\n嗨\n«»[[去->{$下}]]'), /「末」/],
   ],
   '資料檔裡的劇本': [
-    ['變數', story(':: a\n@set $體力 = 5\n{$體力}{mise: data.事件[0].內文}', event('«»    {if $體刀 > 3}有{/if}\n')), /「體力」/],
-    ['連結', story(':: a\n{mise: data.事件[0].內文}', event('«»    + 跑 -> 未\n')), /「末」/],
-    ['指令', story(':: a\n{mise: data.事件[0].內文}', event('«»    @secne 廚房\n')), /@scene/],
-    ['沒走到的那一筆', story(':: a\n{mise: data.事件[0].內文}', event('- 名: 乙\n  內文: |\n«»    ![x](沒.png)\n')), /沒\.png/],
-    ['一開始沒有值', story(':: a\n{mise: data.事件[0].內文}', event('    + 收\n«»      @set $錢 += 5\n')), /起始值/],
+    ['變數', story(':: a\n@set $體力 = 5\n{$體力}{kitan: data.事件[0].內文}', event('«»    {if $體刀 > 3}有{/if}\n')), /「體力」/],
+    ['連結', story(':: a\n{kitan: data.事件[0].內文}', event('«»    + 跑 -> 未\n')), /「末」/],
+    ['指令', story(':: a\n{kitan: data.事件[0].內文}', event('«»    @secne 廚房\n')), /@scene/],
+    ['沒走到的那一筆', story(':: a\n{kitan: data.事件[0].內文}', event('- 名: 乙\n  內文: |\n«»    ![x](沒.png)\n')), /沒\.png/],
+    ['一開始沒有值', story(':: a\n{kitan: data.事件[0].內文}', event('    + 收\n«»      @set $錢 += 5\n')), /起始值/],
   ],
   '資料檔': [
     ['JSON 重複的鍵', story(':: a\n{data.a.b}', { 'data/a.json': '{\n  "b": 1,\n«»  "b": 2\n}' }), /寫了兩次/],
     ['JSON 多一個逗號', story(':: a\n{data.a[0]}', { 'data/a.json': '[\n«»  1,\n]' }), /逗號/],
   ],
   '看起來像指令、其實會印出來的字': [
-    ['：： 段落', { 'story/a.mise': ':: a\n嗨\n+ 走 -> 末\n\n«»：： 末\n完' }, /半形/],
-    ['一個冒號', { 'story/a.mise': ':: a\n嗨\n+ 走 -> 末\n\n«»: 末 [結局]\n完' }, /兩個冒號/],
+    ['：： 段落', { 'story/a.kitan': ':: a\n嗨\n+ 走 -> 末\n\n«»：： 末\n完' }, /半形/],
+    ['一個冒號', { 'story/a.kitan': ':: a\n嗨\n+ 走 -> 末\n\n«»: 末 [結局]\n完' }, /兩個冒號/],
     ['＠set', story(':: a\n«»＠set $a = 1'), /半形/],
     ['＋', story(':: a\n«»＋ 跑 -> 末'), /半形/],
     ['+ 沒空格', story(':: a\n«»+跑 -> 末'), /空一格/],
     ['=>', story(':: a\n«»+ 跑 => 末'), /->/],
     ['→', story(':: a\n«»+ 跑 → 末'), /->/],
-    ['【結局】', { 'story/a.mise': ':: a\n嗨\n+ 走 -> 末\n\n«»:: 末 【結局】\n完' }, /\[結局\]/],
+    ['【結局】', { 'story/a.kitan': ':: a\n嗨\n+ 走 -> 末\n\n«»:: 末 【結局】\n完' }, /\[結局\]/],
     ['圖少了右括號', story(':: a\n«»![窗](窗.png', { 'assets/窗.png': PNG }), /右括號/],
-    ['[面版:左]', story(':: a\n嗨', { 'story/b.mise': '«»:: 欄 [面版:左]\n狀態' }), /\[面板:左\]/],
+    ['[面版:左]', story(':: a\n嗨', { 'story/b.kitan': '«»:: 欄 [面版:左]\n狀態' }), /\[面板:左\]/],
     ['全形引號', story(':: a\n«»@set $a = “好”'), /半形/],
   ],
   '名稱': [
@@ -140,16 +140,16 @@ const groups = {
     ['弄丟變數', story(':: a\n@set $錢 = 1\n有 {$錢} 元', { 'lang/en.csv': '原文,譯文\n«»有 {$錢} 元,Some money' }), /少了 \{\$錢\}/],
     ['JSON 壞掉', story(':: a\n嗨', { 'lang/en.json': '{\n«»  "嗨": "Hi",\n}' }), /逗號/],
     ['檔名', story(':: a\n嗨', { 'lang/english.csv': '原文,譯文\n嗨,Hi' }), /lang\/english\.csv {2}.*不是語言代號/],
-    ['@live 裡執行才出的錯，也有行號', story(':: a\n@set $物 = null\n@live\n字\n\n«»{$物.甲}\n@end'), /^a\.mise:6/],
+    ['@live 裡執行才出的錯，也有行號', story(':: a\n@set $物 = null\n@live\n字\n\n«»{$物.甲}\n@end'), /^a\.kitan:6/],
   ],
   '正常的寫法不能誤報': [
-    ['旗標和記憶只寫在資料檔', story(":: a\n@set $錢 = 0\n{$錢}{if recall('撿過')}過了{/if}\n{mise: data.事件[0].內文}", event('    + 收\n      @set $錢 += 5\n      @remember 撿過 = true\n')), '乾淨'],
+    ['旗標和記憶只寫在資料檔', story(":: a\n@set $錢 = 0\n{$錢}{if recall('撿過')}過了{/if}\n{kitan: data.事件[0].內文}", event('    + 收\n      @set $錢 += 5\n      @remember 撿過 = true\n')), '乾淨'],
     ['只有版面上的按鈕連過去、{clock} 直接印', story(':: a\n現在 {clock}\n+ 走 -> 末\n:: 紀錄 [選單]\n{#log}', { 'layouts/default.html': '<main><button data-goto="@dialog 紀錄">紀錄</button><div data-panel="log"></div><div data-panel="choices"></div></main>' }), '乾淨'],
-    ['{slot} 寫在資料檔', story(':: a\n{mise: data.a[0].文}\n+ 敲\n  @replace 門 有人。', { 'data/a.yaml': '- 文: "{slot 門}關著{/slot}"' }), '乾淨'],
+    ['{slot} 寫在資料檔', story(':: a\n{kitan: data.a[0].文}\n+ 敲\n  @replace 門 有人。', { 'data/a.yaml': '- 文: "{slot 門}關著{/slot}"' }), '乾淨'],
     ['參數叫 data', story(':: a\n@set $單 = [{ 價: 3 }]\n{$單.map((data) => data.價).join()}'), '乾淨'],
     ["空字串 ''", story(":: a\n@set $甲 = '', $乙 = ''\n{$甲}{$乙}嗨"), '乾淨'],
     ['組出來的名稱', story(':: a\n{$k1}', { 'game.js': game('  on: { start(_, E) { for (const n of [1, 2]) E.S[`k${n}`] = n; } },') }), '乾淨'],
-    ['vendor 寫狀態', story(':: a\n{$天氣}', { 'vendor/w.js': 'setTimeout(() => { Mise.engine.S.天氣 = "雨"; });' }), '沒錯'],
+    ['vendor 寫狀態', story(':: a\n{$天氣}', { 'vendor/w.js': 'setTimeout(() => { Kitan.engine.S.天氣 = "雨"; });' }), '沒錯'],
     ['game.js 用到 window', story(':: a\n嗨', { 'game.js': `const wide = window.innerWidth > 900;\n${game("  title: wide ? '寬' : '窄',")}` }), '沒錯'],
     ['一行正常的星號和冒號', story(':: a\n5 * 3 = 15\n時間：下午\n**粗**和 \\*\\*\n+1 分\n箭頭 → 往右'), '乾淨'],
   ],
@@ -181,7 +181,7 @@ test('用到了瀏覽器的東西，劇本裡的錯還是查得到', async (t) =
 });
 
 test('走不到的段落：分得出「沒有路」和「沒碰到」', async (t) => {
-  const { notes } = await run(t, story(':: a\n@set $n = 0\n嗨{$n}\n@if $n > 99\n+ 進去 -> 密室\n@end', { 'story/b.mise': ':: 密室 [結局]\n一\n\n:: 孤島 [結局]\n二' }));
-  assert.match(notes.join('\n'), /沒有任何地方連過去：孤島（b\.mise:4）/);
+  const { notes } = await run(t, story(':: a\n@set $n = 0\n嗨{$n}\n@if $n > 99\n+ 進去 -> 密室\n@end', { 'story/b.kitan': ':: 密室 [結局]\n一\n\n:: 孤島 [結局]\n二' }));
+  assert.match(notes.join('\n'), /沒有任何地方連過去：孤島（b\.kitan:4）/);
   assert.match(notes.join('\n'), /都沒走到：密室。/);
 });

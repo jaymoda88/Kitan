@@ -24,15 +24,15 @@ const savesOf = (E) => new Saves(E, { backend: memoryBackend(), autos: 3 });
 
 /** 臨時做一個專案資料夾，用完就刪。 */
 async function project(t, files) {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-v003-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-v003-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const [file, content] of Object.entries({ 'mise.json': '{"title":"t"}', ...files })) {
+  for (const [file, content] of Object.entries({ 'kitan.json': '{"title":"t"}', ...files })) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
     await writeFile(path.join(root, file), content);
   }
   return openProject(root);
 }
-const game = (body = '') => `import { defineGame } from 'mise-engine';\nexport default defineGame({ id: 't', ${body} });`;
+const game = (body = '') => `import { defineGame } from 'kitan';\nexport default defineGame({ id: 't', ${body} });`;
 
 // ===========================================================================
 // 3. 跑錯順序
@@ -99,8 +99,8 @@ test('3 @else if 和 {else if} 跟 elseif 一樣', () => {
   assert.throws(() => compile(':: a\n{if 1}甲{else if}乙{/if}'), /\{elseif\} 後面要有條件/);
 });
 
-test('3 story/ 裡不是 .mise 的檔案會提醒', async (t) => {
-  const p = await project(t, { 'game.js': game(), 'story/a.mise': ':: a [結局]\n好。', 'story/第二章.txt': ':: b\n漏掉。', 'story/舊/c.twee': ':: c' });
+test('3 story/ 裡不是 .kitan 的檔案會提醒', async (t) => {
+  const p = await project(t, { 'game.js': game(), 'story/a.kitan': ':: a [結局]\n好。', 'story/第二章.txt': ':: b\n漏掉。', 'story/舊/c.twee': ':: c' });
   assert.match((await readStory(p)).notes.join(), /第二章\.txt、舊\/c\.twee/);
   const { errors, notes } = await check(p, { runs: 1, steps: 1 });
   assert.deepEqual(errors, []);
@@ -108,7 +108,7 @@ test('3 story/ 裡不是 .mise 的檔案會提醒', async (t) => {
 });
 
 test('3 檢查工具：被 enter 改道的段落不算走到', async (t) => {
-  const p = await project(t, { 'game.js': game("on: { enter({ passage, o }) { if (passage.name === '乙') o.goto('丙'); } }"), 'story/a.mise': ':: 甲\n+ 走 -> 乙\n:: 乙\n乙。\n:: 丙 [結局]\n丙。' });
+  const p = await project(t, { 'game.js': game("on: { enter({ passage, o }) { if (passage.name === '乙') o.goto('丙'); } }"), 'story/a.kitan': ':: 甲\n+ 走 -> 乙\n:: 乙\n乙。\n:: 丙 [結局]\n丙。' });
   const { notes } = await check(p, { runs: 2, steps: 3 });
   assert.match(notes.join(), /沒走到：乙/);
 });
@@ -214,10 +214,10 @@ test('2 E.asset：短路徑、多寫 assets/、編碼過的中文都認得，外
 
 test('2 檢查工具：內文的檔名打錯會指出行號，有變數的走到了也會說', async (t) => {
   const files = { 'assets/衣/雨衣.png': Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'assets/夜.mp4': 'x' };
-  const wrong = await project(t, { ...files, 'game.js': game(), 'story/a.mise': ':: a [結局]\n一\n\n<video src="業.mp4"></video>\n![圖](衣/雨衣.png)' });
-  assert.deepEqual((await check(wrong, { runs: 1, steps: 1 })).errors, ['a.mise:4  找不到素材「業.mp4」。是不是要用「夜.mp4」？']);
-  const dynamic = await project(t, { ...files, 'game.js': game("state: { 穿: '雨衣' }"), 'story/a.mise': ':: a\n+ 換 -> b\n  @set $穿 = "雪衣"\n:: b [結局]\n好。\n\n<img src="衣/{$穿}.png">' });
-  assert.match((await check(dynamic, { runs: 1, steps: 3 })).errors.join(), /^a\.mise:7 {2}找不到素材「衣\/雪衣\.png」/);
+  const wrong = await project(t, { ...files, 'game.js': game(), 'story/a.kitan': ':: a [結局]\n一\n\n<video src="業.mp4"></video>\n![圖](衣/雨衣.png)' });
+  assert.deepEqual((await check(wrong, { runs: 1, steps: 1 })).errors, ['a.kitan:4  找不到素材「業.mp4」。是不是要用「夜.mp4」？']);
+  const dynamic = await project(t, { ...files, 'game.js': game("state: { 穿: '雨衣' }"), 'story/a.kitan': ':: a\n+ 換 -> b\n  @set $穿 = "雪衣"\n:: b [結局]\n好。\n\n<img src="衣/{$穿}.png">' });
+  assert.match((await check(dynamic, { runs: 1, steps: 3 })).errors.join(), /^a\.kitan:7 {2}找不到素材「衣\/雪衣\.png」/);
 });
 
 // ===========================================================================
@@ -245,12 +245,12 @@ test('5 @layout 換版面，回上一步和讀檔會跟著回去，重新開始�
 test('5 檢查工具：版面名稱、面板、數值、按鈕、段落寫錯，都指出檔案和行號', async (t) => {
   const root = await project(t, {
     'game.js': game("stats: { 體力: { min: 0, max: 9, start: 5 } }"),
-    'story/a.mise': ':: a [結局]\n@layout 戰門\n好。',
+    'story/a.kitan': ':: a [結局]\n@layout 戰門\n好。',
     'layouts/戰鬥.html': '<div>\n<b data-bind="體利"></b>\n<i data-panel="logg"></i>\n<button data-action="save">存</button>\n<button data-goto="b">去</button>\n<p data-panel="choices"></p><p data-panel="choices"></p>\n<img src="沒有.png">\n</div>',
   });
   const { errors } = await check(root, { runs: 1, steps: 1 });
   const all = errors.join('\n');
-  assert.match(all, /a\.mise:2 {2}找不到版面「戰門」。是不是要用「戰鬥」/);
+  assert.match(all, /a\.kitan:2 {2}找不到版面「戰門」。是不是要用「戰鬥」/);
   assert.match(all, /layouts\/戰鬥\.html:2 {2}找不到狀態「體利」。是不是要用「體力」/);
   assert.match(all, /layouts\/戰鬥\.html:3 {2}找不到面板「logg」。是不是要用「log」/);
   assert.match(all, /layouts\/戰鬥\.html:4 {2}找不到按鈕功能「save」。是不是要用「saves」/);
@@ -261,17 +261,17 @@ test('5 檢查工具：版面名稱、面板、數值、按鈕、段落寫錯，
 
 test('5 檢查工具：版面漏放選項區會說；玩家真的會卡住時算錯誤', async (t) => {
   const files = { 'game.js': game(), 'layouts/劇情.html': '<main data-panel="log"></main>' };
-  const stuck = await check(await project(t, { ...files, 'story/a.mise': ':: a\n@layout 劇情\n+ 走 -> b\n:: b [結局]\n完' }), { runs: 1, steps: 3 });
+  const stuck = await check(await project(t, { ...files, 'story/a.kitan': ':: a\n@layout 劇情\n+ 走 -> b\n:: b [結局]\n完' }), { runs: 1, steps: 3 });
   assert.match(stuck.notes.join(), /版面「劇情」沒有放選項區/);
   assert.match(stuck.errors.join(), /段落「a」用的版面「劇情」沒有選項區，玩家會卡住/);
-  const fine = await check(await project(t, { ...files, 'story/a.mise': ':: a\n@layout 劇情\n[[b]]\n:: b [結局]\n完' }), { runs: 1, steps: 3 });
+  const fine = await check(await project(t, { ...files, 'story/a.kitan': ':: a\n@layout 劇情\n[[b]]\n:: b [結局]\n完' }), { runs: 1, steps: 3 });
   assert.deepEqual(fine.errors, []);
 });
 
 test('3 檢查工具：面板指到不存在的區會報錯，指到自己版面的區就沒事', async (t) => {
-  const wrong = await project(t, { 'game.js': game("panels: { 地圖: { region: '左邊', mount() {} } }"), 'story/a.mise': ':: a [結局]\n一' });
+  const wrong = await project(t, { 'game.js': game("panels: { 地圖: { region: '左邊', mount() {} } }"), 'story/a.kitan': ':: a [結局]\n一' });
   assert.match((await check(wrong, { runs: 1, steps: 1 })).errors.join(), /面板「地圖」要放在「左邊」，但沒有這一區。/);
-  const fine = await project(t, { 'game.js': game("panels: { 地圖: { region: '左邊', mount() {} } }"), 'story/a.mise': ':: a [結局]\n一', 'layouts/default.html': '<div><i data-region="左邊"></i><main data-region="center"></main></div>' });
+  const fine = await project(t, { 'game.js': game("panels: { 地圖: { region: '左邊', mount() {} } }"), 'story/a.kitan': ':: a [結局]\n一', 'layouts/default.html': '<div><i data-region="左邊"></i><main data-region="center"></main></div>' });
   assert.deepEqual((await check(fine, { runs: 1, steps: 1 })).errors, []);
 });
 
@@ -285,16 +285,16 @@ test('6 @theme 存在狀態裡；檢查工具會說樣式表沒有這個名字',
   assert.equal(E.S._theme, '紙');
   E.back();
   assert.equal(E.S._theme, null);
-  const root = await project(t, { 'game.js': game(), 'style.css': '[data-theme="紙"] { --m-bg: #fff; }', 'story/a.mise': ':: a [結局]\n@theme 紙\n@theme light\n@theme 夜\n一' });
+  const root = await project(t, { 'game.js': game(), 'style.css': '[data-theme="紙"] { --m-bg: #fff; }', 'story/a.kitan': ':: a [結局]\n@theme 紙\n@theme light\n@theme 夜\n一' });
   const { notes, errors } = await check(root, { runs: 1, steps: 1 });
   assert.deepEqual(errors, []);
-  assert.match(notes.join('\n'), /a\.mise:4 {2}style\.css 裡沒有提到配色「夜」/);
+  assert.match(notes.join('\n'), /a\.kitan:4 {2}style\.css 裡沒有提到配色「夜」/);
   assert.equal(notes.filter((text) => text.includes('沒有提到配色')).length, 1);
 });
 
 test('6 站外連結不當成段落；段落連結照樣檢查', async (t) => {
-  const root = await project(t, { 'game.js': game(), 'story/a.mise': ':: a [結局]\n[[官網->https://example.com/]] [[去->沒有]]' });
+  const root = await project(t, { 'game.js': game(), 'story/a.kitan': ':: a [結局]\n[[官網->https://example.com/]] [[去->沒有]]' });
   const { errors } = await check(root, { runs: 1, steps: 1 });
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /a\.mise:2 {2}找不到段落「沒有」/);
+  assert.match(errors[0], /a\.kitan:2 {2}找不到段落「沒有」/);
 });

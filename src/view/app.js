@@ -63,7 +63,7 @@ export function mountApp(root, { E, saves, mods, restart, reload, images = new I
   }
 
   function report({ error, where, soft }) {
-    console.error(`[Mise] ${where}`, error);
+    console.error(`[Kitan] ${where}`, error);
     // 詳細的說明是寫給作者的。玩家只看得到檔名和行號，回報時有用
     const place = /^[^\s（：]+:\d+/.exec(where)?.[0] ?? '';
     notify(soft ? t('有一塊畫面更新失敗。') : t('這一步出了問題，已經還原到按下之前。'), true, E.dev ? `${where}\n${error.message}` : place, where);

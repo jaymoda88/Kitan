@@ -1,4 +1,4 @@
-/** mise layout：把 UI preset 複製成作者自己的檔案，之後要怎麼改都行。 */
+/** kitan layout：把 UI preset 複製成作者自己的檔案，之後要怎麼改都行。 */
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';

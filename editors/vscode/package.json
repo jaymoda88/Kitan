@@ -1,9 +1,9 @@
 {
-  "name": "mise-vscode",
-  "displayName": "Mise Script",
-  "description": "Syntax highlighting, passage outline, go-to-definition, completion, and live mise check diagnostics for Mise (.mise).",
+  "name": "kitan-vscode",
+  "displayName": "Kitan Script",
+  "description": "Syntax highlighting, passage outline, go-to-definition, completion, and live kitan check diagnostics for Kitan (.kitan).",
   "version": "0.1.0",
-  "publisher": "mise-engine",
+  "publisher": "kitan",
   "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
@@ -13,18 +13,19 @@
     "Linters"
   ],
   "activationEvents": [
-    "onLanguage:mise"
+    "onLanguage:kitan"
   ],
   "main": "./extension.js",
   "contributes": {
     "languages": [
       {
-        "id": "mise",
+        "id": "kitan",
         "aliases": [
-          "Mise",
-          "mise"
+          "Kitan",
+          "kitan"
         ],
         "extensions": [
+          ".kitan",
           ".mise"
         ],
         "configuration": "./language-configuration.json"
@@ -32,15 +33,15 @@
     ],
     "grammars": [
       {
-        "language": "mise",
-        "scopeName": "source.mise",
-        "path": "./syntaxes/mise.tmLanguage.json"
+        "language": "kitan",
+        "scopeName": "source.kitan",
+        "path": "./syntaxes/kitan.tmLanguage.json"
       }
     ],
     "commands": [
       {
-        "command": "mise.check",
-        "title": "Mise: Check Project"
+        "command": "kitan.check",
+        "title": "Kitan: Check Project"
       }
     ]
   }

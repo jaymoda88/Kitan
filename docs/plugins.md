@@ -47,7 +47,7 @@ panels: {
 
 ```jsx
 // 聲納.jsx
-import { useGame } from 'mise-engine/react';
+import { useGame } from 'kitan/react';
 
 export function 聲納({ 範圍, api }) {
   const 深度 = useGame((S) => S.深度);       // 變了就重畫
@@ -57,7 +57,7 @@ export function 聲納({ 範圍, api }) {
 
 ```js
 // game.js
-import { react } from 'mise-engine/react';
+import { react } from 'kitan/react';
 import { 聲納 } from './聲納.jsx';
 
 mounts: { 聲納: react(聲納) },                // 劇本裡寫 @mount 聲納 範圍=3
@@ -125,7 +125,7 @@ export const boxes = {
 @/提示
 ```
 
-- 用 `@/名稱` 收尾，漏寫或寫錯名字時 `mise check` 會指出行號。
+- 用 `@/名稱` 收尾，漏寫或寫錯名字時 `kitan check` 會指出行號。
 - 裡面可以放任何東西，包括選項和別的區塊。
 - `content` 可以叫好幾次，也可以不叫。不叫時，裡面的選項也不會出現。
 - 名字可以用中文。`this` 是引擎，跟 `directives` 一樣。
@@ -140,11 +140,11 @@ export const boxes = {
 
 | 檔案 | 效果 |
 |---|---|
-| `.mise` `.md` | 新增段落，或蓋掉同名段落。標 `[修補]` 的[只改一小段](#只改一小段) |
+| `.kitan` `.md` | 新增段落，或蓋掉同名段落。標 `[修補]` 的[只改一小段](#只改一小段) |
 | `data/….json` | 換掉或加上[資料表](story.md#資料表)。`data/商店/魚.json` 就是 `data.商店.魚` |
 | `lang/en.csv` | [翻譯](game.md#多種語言)。可以補模組自己的句子，也可以幫遊戲加一種新語言 |
 | `.css` | 接在遊戲的樣式後面。`url(圖.png)` 先找模組自己的圖，再找遊戲的 |
-| `.js` | `Mise.mod({ … })`，內容和外掛相同，多幾個[模組專用的欄位](#用-javascript-寫) |
+| `.js` | `Kitan.mod({ … })`，內容和外掛相同，多幾個[模組專用的欄位](#用-javascript-寫) |
 | `mod.json` | 名稱、版本、[先後順序](#先後順序) |
 | 圖片、聲音 | 路徑和原本相同就直接取代，做美化包不用寫程式 |
 
@@ -176,7 +176,7 @@ export const boxes = {
 | `=== 前面加` `=== 後面加` | `=== before` `=== after` | 在那一行的前面、後面加。加在選項後面時，會跳過選項底下的內容 |
 | `=== 最前面` `=== 最後面` | `=== top` `=== bottom` | 加在整段的開頭、結尾，不用找 |
 
-- 找的是劇本原文，不是畫面上的字。在主控台打 `await Mise.source('廚房')` 可以看某一段的原文，不給名稱是全部。
+- 找的是劇本原文，不是畫面上的字。在主控台打 `await Kitan.source('廚房')` 可以看某一段的原文，不給名稱是全部。
 - 縮排不一樣也找得到，加進去的會自己對齊。
 - 換掉整段的模組先套，修補的後套，所以兩種可以一起裝。
 - 找不到、不只一個、改完編譯不過，都只略過那一處，並在模組清單裡寫出原因。
@@ -184,7 +184,7 @@ export const boxes = {
 ### 用 JavaScript 寫
 
 ```js
-Mise.mod({
+Kitan.mod({
   name: '廚房加菜', version: '1.2', after: ['介面美化'],
   patch: {
     廚房: [
@@ -227,15 +227,15 @@ Mise.mod({
 ### 檢查與打包模組
 
 ```bash
-mise mod check 我的模組.zip ../我的遊戲
-mise mod pack 我的模組/
+kitan mod check 我的模組.zip ../我的遊戲
+kitan mod pack 我的模組/
 ```
 
-- `mise mod check` 檢查 `mod.json`、劇本、修補語法、資料與翻譯檔；加上目標遊戲資料夾時，會一併乾跑 `[修補]` 並檢查 `gameVersion`。
-- `mise mod pack` 把模組資料夾壓成標準 `.zip`。
+- `kitan mod check` 檢查 `mod.json`、劇本、修補語法、資料與翻譯檔；加上目標遊戲資料夾時，會一併乾跑 `[修補]` 並檢查 `gameVersion`。
+- `kitan mod pack` 把模組資料夾壓成標準 `.zip`。
 
 ### 限制
 
 - 模組裡的 `.js` 能做網頁能做的任何事，沒有沙箱。介面上有提醒玩家只裝信得過的來源。
-- 能修補是因為打包時附了一份壓縮過的劇本原文，懂的人看得到。不想附就在 `mise.json` 寫 `"mods": false`：模組還是能裝，只是不能用 `[修補]`。有翻譯的遊戲一定會附，換語言要用。
+- 能修補是因為打包時附了一份壓縮過的劇本原文，懂的人看得到。不想附就在 `kitan.json` 寫 `"mods": false`：模組還是能裝，只是不能用 `[修補]`。有翻譯的遊戲一定會附，換語言要用。
 - SugarCube ModLoader 的模組格式不同，裝不進來，會直接說。

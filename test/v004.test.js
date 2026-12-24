@@ -22,7 +22,7 @@ const pick = (E, label) => {
   assert.ok(choice, `沒有「${label}」，只有：${labels(E).join('、')}`);
   return E.choose(choice.id);
 };
-const fails = (story, pattern) => assert.throws(() => compile(story, 't.mise'), pattern);
+const fails = (story, pattern) => assert.throws(() => compile(story, 't.kitan'), pattern);
 /** 存檔再讀回一個全新的引擎，等於關掉瀏覽器再打開。 */
 const reload = (E, story, def = {}) => {
   const other = new Engine({ id: 't', story, ...def });
@@ -34,7 +34,7 @@ const reload = (E, story, def = {}) => {
 const fields = (E) => [...text(E).matchAll(/data-input="([^"]*)"/g)].map(([, json]) => JSON.parse(json.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')));
 
 async function project(t, files) {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-v004-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-v004-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const [file, content] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
@@ -42,7 +42,7 @@ async function project(t, files) {
   }
   return openProject(root);
 }
-const game = (body = '') => `import { defineGame } from 'mise-engine';\nexport default defineGame({ id: 't', ${body} });`;
+const game = (body = '') => `import { defineGame } from 'kitan';\nexport default defineGame({ id: 't', ${body} });`;
 const quick = { runs: 6, steps: 40 };
 
 // ===========================================================================
@@ -82,7 +82,7 @@ test('8 區塊可以巢狀，可以放在 @if、@for、選項裡，內容能跳�
 });
 
 test('8 區塊配對：多的、沒收尾的、跨層的都說得清楚', () => {
-  fails(':: a\n字\n@/box', /t\.mise:3 {2}@\/box 前面沒有可以配對的 @box/);
+  fails(':: a\n字\n@/box', /t\.kitan:3 {2}@\/box 前面沒有可以配對的 @box/);
   fails(':: a\n@box x\n@if true\n@/box\n@end', /不在同一層|多出來的/);
   fails(':: a\n@box x\n<div>\n@/box', /<div>/);
   assert.throws(() => boot(':: a\n@box x\n字', BOX), /@box 是一整塊的，要用 @\/box 收尾/);
@@ -95,13 +95,13 @@ test('8 句中標記：參數、具名參數，沒裝外掛時指出是哪一個
   assert.throws(() => boot(':: a\n{#icno 鑰匙}', BOX), /找不到標記「\{#icno\}」。是不是要用「\{#icon\}」/);
 });
 
-test('8 mise check：漏寫結尾、沒人認得的區塊和標記都指出行號', async (t) => {
+test('8 kitan check：漏寫結尾、沒人認得的區塊和標記都指出行號', async (t) => {
   const plugin = "blocks: { box: (o, args, named, content) => content() }, tags: { icon: () => {} }";
-  const bad = await check(await project(t, { 'game.js': game(plugin), 'story/a.mise': ':: a [結局]\n@box 一\n字\n\n{#icom x}\n@盒 x\n字\n@/盒' }), quick);
+  const bad = await check(await project(t, { 'game.js': game(plugin), 'story/a.kitan': ':: a [結局]\n@box 一\n字\n\n{#icom x}\n@盒 x\n字\n@/盒' }), quick);
   assert.equal(bad.errors.length, 3, bad.errors.join('\n'));
-  assert.match(bad.errors[0], /^a\.mise:2 .*@box .*@\/box/);
-  assert.match(bad.errors.find((one) => one.includes('icom')), /^a\.mise:5 .*\{#icon\}/);
-  assert.match(bad.errors.find((one) => one.includes('盒')), /^a\.mise:6 .*外掛/);
+  assert.match(bad.errors[0], /^a\.kitan:2 .*@box .*@\/box/);
+  assert.match(bad.errors.find((one) => one.includes('icom')), /^a\.kitan:5 .*\{#icon\}/);
+  assert.match(bad.errors.find((one) => one.includes('盒')), /^a\.kitan:6 .*外掛/);
 });
 
 // ===========================================================================
@@ -130,7 +130,7 @@ test('14 @while、@break、@continue；停不下來時報行號', () => {
   E.start(1);
   pick(E, '走');
   assert.match(where.error.message, /@while 轉了 10000 圈還沒停/);
-  assert.match(where.where, /模組\.mise:4/);
+  assert.match(where.where, /模組\.kitan:4/);
   fails(':: a\n@break', /@break 只能寫在 @for 或 @while 裡面/);
   fails(':: a\n@for _x of [1]\n+ 選\n  @break\n@end', /@break 不能跨過 選項/);
   fails(':: a\n@while $x\n+ 選\n@end', /不能放在 @while 裡面/);
@@ -245,8 +245,8 @@ test('12 [初始]：開場前先跑，不印字、不算來過、不能跳過去
   fails(':: 準備 [初始]\n+ 選', /不能有選項/);
 });
 
-test('12 空資料夾只放一個 .mise：能檢查、能打包', async (t) => {
-  const p = await project(t, { '冒險.mise': ':: 開場\n@set $步 += 1\n第 {$步} 步。\n+ 再走 -> 開場\n+ 停 -> 尾\n:: 尾 [結局]\n完。' });
+test('12 空資料夾只放一個 .kitan：能檢查、能打包', async (t) => {
+  const p = await project(t, { '冒險.kitan': ':: 開場\n@set $步 += 1\n第 {$步} 步。\n+ 再走 -> 開場\n+ 停 -> 尾\n:: 尾 [結局]\n完。' });
   const { errors, notes, stats } = await check(p, quick);
   assert.deepEqual(errors, [], notes.join('\n'));
   assert.equal(stats.visited, 2);
@@ -255,26 +255,26 @@ test('12 空資料夾只放一個 .mise：能檢查、能打包', async (t) => {
 });
 
 test('12 完全沒有劇本的資料夾：說清楚要放什麼', async (t) => {
-  await assert.rejects(async () => project(t, { 'a.txt': 'x' }), /\.mise/);
+  await assert.rejects(async () => project(t, { 'a.txt': 'x' }), /\.kitan/);
 });
 
-test('12 mise check：打錯字指到那一行；寬鬆模式的遊戲檢查會過', async (t) => {
+test('12 kitan check：打錯字指到那一行；寬鬆模式的遊戲檢查會過', async (t) => {
   const story = ':: a [結局]\n@set $線索 to 1\n{$線索}\n\n{$線所}';
-  const bad = await check(await project(t, { 'game.js': game(), 'story/a.mise': story }), quick);
+  const bad = await check(await project(t, { 'game.js': game(), 'story/a.kitan': story }), quick);
   assert.equal(bad.errors.length, 1, bad.errors.join('\n'));
-  assert.match(bad.errors[0], /^a\.mise:5 .*線所.*線索/);
-  const ok = await check(await project(t, { 'game.js': game('strict: false'), 'story/a.mise': story.replace('線所', '線索') }), quick);
+  assert.match(bad.errors[0], /^a\.kitan:5 .*線所.*線索/);
+  const ok = await check(await project(t, { 'game.js': game('strict: false'), 'story/a.kitan': story.replace('線所', '線索') }), quick);
   assert.deepEqual(ok.errors, []);
-  const strict = await check(await project(t, { 'game.js': game('strict: true'), 'story/a.mise': story.replace('線所', '線索') }), quick);
-  assert.match(strict.errors[0], /^a\.mise:2 .*線索/);
+  const strict = await check(await project(t, { 'game.js': game('strict: true'), 'story/a.kitan': story.replace('線所', '線索') }), quick);
+  assert.match(strict.errors[0], /^a\.kitan:2 .*線索/);
 });
 
-test('12 mise check：猜不出起始值的要自己寫；game.js 裡用到的名字不算打錯', async (t) => {
-  const bad = await check(await project(t, { 'game.js': game('helpers: { 抽: () => ({}) }'), 'story/a.mise': ':: a\n{$目標}\n+ 走 -> b\n:: b [結局]\n@set $目標 = fn.抽()' }), quick);
-  assert.match(bad.errors.join('\n'), /^a\.mise:5 .*目標.*起始值/);
-  const both = await check(await project(t, { 'game.js': game(), 'story/a.mise': ':: a\n{$東西}\n+ 走 -> b\n:: b [結局]\n@set $東西 = 1\n@set $東西 = "字"' }), quick);
+test('12 kitan check：猜不出起始值的要自己寫；game.js 裡用到的名字不算打錯', async (t) => {
+  const bad = await check(await project(t, { 'game.js': game('helpers: { 抽: () => ({}) }'), 'story/a.kitan': ':: a\n{$目標}\n+ 走 -> b\n:: b [結局]\n@set $目標 = fn.抽()' }), quick);
+  assert.match(bad.errors.join('\n'), /^a\.kitan:5 .*目標.*起始值/);
+  const both = await check(await project(t, { 'game.js': game(), 'story/a.kitan': ':: a\n{$東西}\n+ 走 -> b\n:: b [結局]\n@set $東西 = 1\n@set $東西 = "字"' }), quick);
   assert.match(both.errors.join('\n'), /東西.*起始值/);
-  const ok = await check(await project(t, { 'game.js': game('setup(E) { E.S.外來 = 5; }, helpers: { 抽: () => 1 }'), 'story/a.mise': ':: a [結局]\n@set $目標 = fn.抽()\n{$目標}{$外來}' }), quick);
+  const ok = await check(await project(t, { 'game.js': game('setup(E) { E.S.外來 = 5; }, helpers: { 抽: () => 1 }'), 'story/a.kitan': ':: a [結局]\n@set $目標 = fn.抽()\n{$目標}{$外來}' }), quick);
   assert.deepEqual(ok.errors, []);
 });
 
@@ -310,7 +310,7 @@ test('13 表格：標題列、對齊、@for 接成一張、格子裡的 | 不會
 test('13 刪除線、原樣、原樣區塊', () => {
   assert.equal(show('~~刪除~~ `原樣 {$x} *不斜* <b>` 一個 ` 沒關係 ~~~~'), '<p><s>刪除</s> <code>原樣 {$x} *不斜* &lt;b&gt;</code> 一個 ` 沒關係 ~~~~</p>');
   assert.equal(show('```\n@if 不會跑\n\n  縮排 <b>{$x}\n:: 不是段落\n```\n後面'), '<pre class="m-raw"><code>@if 不會跑\n\n  縮排 &lt;b&gt;{$x}\n:: 不是段落</code></pre><p>後面</p>');
-  fails(':: a\n字\n```\n沒關', /t\.mise:3 .*沒有結尾/);
+  fails(':: a\n字\n```\n沒關', /t\.kitan:3 .*沒有結尾/);
 });
 
 test('13 註解：句子中間、跨行、HTML 註解；字中間的 /* 不算', () => {
@@ -319,7 +319,7 @@ test('13 註解：句子中間、跨行、HTML 註解；字中間的 /* 不算',
   assert.equal(show('一<!-- {$沒有} -->二\n<!-- 整行\n\n很多行 -->三'), '<p>一二<br>三</p>');
   assert.equal(show('<input type="file" accept="image/*"> 和 */ 都在'), '<p><input type="file" accept="image/*"> 和 */ 都在</p>');
   assert.equal(show('`/* 原樣 */` {"/* 字串 */"}'), '<p><code>/* 原樣 */</code> /* 字串 */</p>');
-  fails(':: a\n字\n/* 沒關', /t\.mise:3 .*註解一直沒有寫 \*\//);
+  fails(':: a\n字\n/* 沒關', /t\.kitan:3 .*註解一直沒有寫 \*\//);
 });
 
 test('13 行尾的 \\：下一行直接接上來', () => {
@@ -337,20 +337,20 @@ test('13 放在 HTML 標籤裡、選項底下、引用裡都一樣', () => {
   assert.match(flat(text(E)), /<ul class="m-list"><li>一<ul class="m-list"><li>二<\/li><\/ul><\/li><\/ul><table class="m-table">/);
 });
 
-test('13 mise check：SugarCube 的舊寫法，每一行都有提示', async (t) => {
+test('13 kitan check：SugarCube 的舊寫法，每一行都有提示', async (t) => {
   const old = [
     '<<set $gold to 5>>', '<<if $gold gte 3>>', "''粗的''", '<</if>>', '[img[a.png]]', '! 標題', '<<link "走" "a">><</link>>', '你有 $gold 元', '<<print $gold>>', '//斜的//',
     '<<textbox "$name" "福">>', '/% 舊註解 %/', '@@.red;字@@', '<<widget "x">>', '{{{原樣}}}',
   ];
-  const { errors, notes } = await check(await project(t, { 'game.js': game('state: { gold: 1 }'), 'story/a.mise': `:: a [結局]\n${old.join('\n')}` }), quick);
+  const { errors, notes } = await check(await project(t, { 'game.js': game('state: { gold: 1 }'), 'story/a.kitan': `:: a [結局]\n${old.join('\n')}` }), quick);
   const all = [...errors, ...notes].join('\n');
-  for (const [i, line] of old.entries()) assert.match(all, new RegExp(`a\\.mise:${i + 2} `), `第 ${i + 2} 行「${line}」沒有提示：\n${all}`);
+  for (const [i, line] of old.entries()) assert.match(all, new RegExp(`a\\.kitan:${i + 2} `), `第 ${i + 2} 行「${line}」沒有提示：\n${all}`);
   assert.match(all, /@set \$gold to 5/);
   assert.match(all, /\{\$gold\}/);
 });
 
-test('13 mise check：不是變數的 $ 不吵人，寫 \\$ 也不吵', async (t) => {
-  const { errors, notes } = await check(await project(t, { 'game.js': game('state: { gold: 1 }'), 'story/a.mise': ':: a [結局]\n$100 和 \\$gold 和 US$，`$gold`，{$gold}' }), quick);
+test('13 kitan check：不是變數的 $ 不吵人，寫 \\$ 也不吵', async (t) => {
+  const { errors, notes } = await check(await project(t, { 'game.js': game('state: { gold: 1 }'), 'story/a.kitan': ':: a [結局]\n$100 和 \\$gold 和 US$，`$gold`，{$gold}' }), quick);
   assert.deepEqual([...errors, ...notes], []);
 });
 
@@ -401,7 +401,7 @@ test('10 @id 取名、同名的依序對上、名字對不上時報錯', () => {
   assert.ok(E.menu().every((item) => item.placed));
   E.choose(E.menu()[1].id);
   assert.match(text(E), /二/);
-  fails(':: a\n{+ 刀子}\n+ 刀', /t\.mise:2 .*找不到同一段裡叫「刀子」的選項。這一段有：刀。/);
+  fails(':: a\n{+ 刀子}\n+ 刀', /t\.kitan:2 .*找不到同一段裡叫「刀子」的選項。這一段有：刀。/);
   fails(':: a\n{+ 買}\n@for _x of [1]\n+ 買\n@end', /寫在迴圈外面/);
 });
 
@@ -511,8 +511,8 @@ test('11 填了才能按：選項的條件跟著輸入框變', () => {
   assert.equal(E.menu()[0].locked, null);
 });
 
-test('11 mise check 亂走時會隨機填值', async (t) => {
-  const { errors, notes, stats } = await check(await project(t, { 'game.js': game(), 'story/a.mise': ':: a\n{check $甲} {number $乙 0 3} {input $丙} {select $丁 一 二}\n<select bind="$戊"><option>子</option><option value="丑">x</option></select>\n+ 去\n  @need $甲 and $乙 is 3 and $丙 and $丁 is "二" and $戊 is "丑" :: 沒填\n  -> b\n+ 等\n:: b [結局]\n到了' }), { runs: 30, steps: 200 });
+test('11 kitan check 亂走時會隨機填值', async (t) => {
+  const { errors, notes, stats } = await check(await project(t, { 'game.js': game(), 'story/a.kitan': ':: a\n{check $甲} {number $乙 0 3} {input $丙} {select $丁 一 二}\n<select bind="$戊"><option>子</option><option value="丑">x</option></select>\n+ 去\n  @need $甲 and $乙 is 3 and $丙 and $丁 is "二" and $戊 is "丑" :: 沒填\n  -> b\n+ 等\n:: b [結局]\n到了' }), { runs: 30, steps: 200 });
   assert.deepEqual(errors, [], notes.join('\n'));
   assert.equal(stats.visited, 2);
 });
@@ -573,11 +573,11 @@ test('9 少給參數、用錯地方時指出行號', async (t) => {
   E.on('error', (report) => (where = report.where));
   E.start(1);
   assert.match(where, /:4（a）/);
-  const bad = await check(await project(t, { 'game.js': game(), 'story/a.mise': ':: a [結局]\n@卡\n\n@卡 魚 重=1\n\n[[去->卡]]\n:: 卡 [元件]\n@args _名\n{_名}' }), quick);
+  const bad = await check(await project(t, { 'game.js': game(), 'story/a.kitan': ':: a [結局]\n@卡\n\n@卡 魚 重=1\n\n[[去->卡]]\n:: 卡 [元件]\n@args _名\n{_名}' }), quick);
   assert.equal(bad.errors.length, 3, bad.errors.join('\n'));
-  assert.match(bad.errors[0], /^a\.mise:2 .*_名/);
-  assert.match(bad.errors[1], /^a\.mise:4 .*重/);
-  assert.match(bad.errors[2], /^a\.mise:6 .*是元件/);
+  assert.match(bad.errors[0], /^a\.kitan:2 .*_名/);
+  assert.match(bad.errors[1], /^a\.kitan:4 .*重/);
+  assert.match(bad.errors[2], /^a\.kitan:6 .*是元件/);
   fails(':: a\n@args _x', /只能寫在標了 \[元件\]/);
   fails(':: 商 品 [元件]\n字', /不能有空白/);
   fails(':: scene [元件]\n字', /已經是內建指令/);
@@ -628,10 +628,10 @@ test('9 元件放在句子裡：選項的文字、@live、裡面是整塊的時�
   assert.deepEqual(labels(E), ['找<b>顏</b>']);
   assert.match(helpers.renderLive(E, { live: 'a|0' }), /<b>1<\/b>/);
   assert.match(E.warnings.join(), /元件「塊」裡有整塊的東西/);
-  const bad = await check(await project(t, { 'game.js': game(), 'story/a.mise': ':: a [結局]\n{#卡}\n\n{#卡片 1}\n@live\n{#卡 1}\n@end\n:: 卡 [元件]\n@args _名\n{_名}\n+ 選' }), quick);
-  assert.match(bad.errors.join('\n'), /a\.mise:2 .*少了參數 _名/);
-  assert.match(bad.errors.join('\n'), /a\.mise:4 .*是不是要用「\{#卡\}」/);
-  assert.match(bad.errors.join('\n'), /a\.mise:6 .*不能放在 @live/);
+  const bad = await check(await project(t, { 'game.js': game(), 'story/a.kitan': ':: a [結局]\n{#卡}\n\n{#卡片 1}\n@live\n{#卡 1}\n@end\n:: 卡 [元件]\n@args _名\n{_名}\n+ 選' }), quick);
+  assert.match(bad.errors.join('\n'), /a\.kitan:2 .*少了參數 _名/);
+  assert.match(bad.errors.join('\n'), /a\.kitan:4 .*是不是要用「\{#卡\}」/);
+  assert.match(bad.errors.join('\n'), /a\.kitan:6 .*不能放在 @live/);
 });
 
 test('9 元件自己跳走、互相引用', () => {
@@ -737,12 +737,12 @@ test('15 {fx type speed=30ms}：設定帶到特效；沒有設定的輸出不變
   assert.equal(show('{fx type speed=30ms}走{/fx}{fx wave}浪{/fx}'), '<p><span class="m-fx" data-fx="type" data-props="{&quot;speed&quot;:&quot;30ms&quot;}">走</span><span class="m-fx" data-fx="wave">浪</span></p>');
 });
 
-test('15 mise check：假時鐘跑完計時；@after 裡改數值會提醒；{slot} 名字打錯報錯', async (t) => {
-  const ok = await check(await project(t, { 'game.js': game(), 'story/a.mise': ':: a\n等。\n@timer 3s\n-> b\n@end\n:: b [結局]\n到了' }), quick);
+test('15 kitan check：假時鐘跑完計時；@after 裡改數值會提醒；{slot} 名字打錯報錯', async (t) => {
+  const ok = await check(await project(t, { 'game.js': game(), 'story/a.kitan': ':: a\n等。\n@timer 3s\n-> b\n@end\n:: b [結局]\n到了' }), quick);
   assert.deepEqual([ok.errors, ok.stats.visited], [[], 2]);
-  const bad = await check(await project(t, { 'game.js': game(), 'story/a.mise': ':: a [結局]\n@after 1s\n@set $x = 1\n@end\n{slot 門口}x{/slot}{$x}\n@replace 門囗 字' }), quick);
-  assert.match(bad.notes.join('\n'), /a\.mise:3 .*@timer/);
-  assert.match(bad.errors.join('\n'), /^a\.mise:6 .*門囗.*門口/);
+  const bad = await check(await project(t, { 'game.js': game(), 'story/a.kitan': ':: a [結局]\n@after 1s\n@set $x = 1\n@end\n{slot 門口}x{/slot}{$x}\n@replace 門囗 字' }), quick);
+  assert.match(bad.notes.join('\n'), /a\.kitan:3 .*@timer/);
+  assert.match(bad.errors.join('\n'), /^a\.kitan:6 .*門囗.*門口/);
 });
 
 // ===========================================================================
@@ -770,7 +770,7 @@ test('9 元件放在選項結果、@timer、@while、@include 裡：印出來之
 
 test('12 @set、@do 的括號可以寫到下一行', () => {
   assert.equal(show('@set $x = {\n  甲: [1,\n    2], // 註解\n  乙: "}"\n}\n@do $x.甲.push(\n  3\n)\n{$x.甲.length}{$x.乙}'), '<p>3}</p>');
-  fails(':: a\n字\n@set $x = [1,\n:: b', /t\.mise:3 .*括號一直沒有關/);
+  fails(':: a\n字\n@set $x = [1,\n:: b', /t\.kitan:3 .*括號一直沒有關/);
 });
 
 test('14 說話的人和表情可以用變數', () => {
@@ -786,7 +786,7 @@ test('11 選項清單是物件：指定顯示和存哪個欄位', () => {
 });
 
 test('15 {slot}、{reveal} 放進 @live 會講清楚', () => {
-  fails(':: a\n@live\n{reveal 信}字{/reveal}\n@end', /t\.mise:3 .*\{reveal\} 不能放在 @live 裡面/);
+  fails(':: a\n@live\n{reveal 信}字{/reveal}\n@end', /t\.kitan:3 .*\{reveal\} 不能放在 @live 裡面/);
   fails(':: a\n@live\n@slot 甲\n@end\n@end', /@slot 不能放在 @live 裡面/);
 });
 

@@ -30,7 +30,7 @@ const pick = (E, label, stage) => {
   return E.choose(item.id, stage);
 };
 const quick = { runs: 12, steps: 40 };
-const fails = (story, pattern) => assert.throws(() => compileNow(story, 'x.mise'), pattern);
+const fails = (story, pattern) => assert.throws(() => compileNow(story, 'x.kitan'), pattern);
 
 // ---- 16. 面板、頁首、頁尾 ----
 
@@ -78,7 +78,7 @@ test('16 choose 不說在哪裡，也找得到面板和視窗裡的選項', () =
 
 test('16 面板會一直重畫，直接改狀態、換段落在編譯時就說，選項底下可以', () => {
   const panel = (line) => `:: 欄 [面板:左]\n${line}`;
-  fails(panel('@set $錢 = 1'), /x\.mise:2 .*面板會一直重畫，不能在這裡改「\$錢」/);
+  fails(panel('@set $錢 = 1'), /x\.kitan:2 .*面板會一直重畫，不能在這裡改「\$錢」/);
   fails(panel('-> 二'), /面板不能自己換段落/);
   fails(panel('@timer 1s\n  好\n@end'), /不能在這裡寫 @timer/);
   fails(panel('@scene 屋'), /不能在這裡寫 @scene/);
@@ -87,7 +87,7 @@ test('16 面板會一直重畫，直接改狀態、換段落在編譯時就說�
   fails(panel('{input _名}'), /面板裡的輸入框要綁 \$名稱/);
   fails(':: 欄 [面板:左 元件]\n字', /不能跟 \[元件\]/);
   fails(':: 欄 [頁首:左]\n字', /不用寫位置/);
-  assert.doesNotThrow(() => compileNow(panel('@set _數 = 1\n{_數}\n+ 做\n  @set $錢 = 1\n  -> 二\n[[走->二][$錢 = 2]]'), 'x.mise'));
+  assert.doesNotThrow(() => compileNow(panel('@set _數 = 1\n{_數}\n+ 做\n  @set $錢 = 1\n  -> 二\n[[走->二][$錢 = 2]]'), 'x.kitan'));
 });
 
 test('16 面板用到的隨機在同一步裡固定，下一步才換', () => {
@@ -171,7 +171,7 @@ test('16 新遊戲的範本：不寫 JavaScript，就有標題、選單和會更
   assert.equal(existsSync(path.join(opened.root, 'game.js')), false);
   const { errors, stats } = await check(opened, quick);
   assert.deepEqual([errors, stats.visited === stats.passages], [[], true]);
-  const story = ['start', '介面'].map((name) => readFileSync(path.join(opened.root, `story/${name}.mise`), 'utf8')).join('\n');
+  const story = ['start', '介面'].map((name) => readFileSync(path.join(opened.root, `story/${name}.kitan`), 'utf8')).join('\n');
   const E = new Engine({ id: 't', title: '新遊戲', story });
   E.start(1);
   assert.deepEqual([...E.boards.keys()], ['選單', '狀態', '背包']);
@@ -493,7 +493,7 @@ const made = [];
 after(() => Promise.all(made.map((root) => rm(root, { recursive: true }))));
 
 async function project(files) {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-v005-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-v005-'));
   made.push(root);
   for (const [name, text] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(root, name)), { recursive: true });
@@ -506,15 +506,15 @@ test('check：視窗、提示框、面板、設定的名字打錯，說得出哪
   const { errors } = await check(await project({
     'game.js': 'export default { id: "t", settings: { 難度: { options: ["輕鬆", "普通"] } } };',
     'layouts/default.html': '<main data-region="center"></main>\n<aside data-passage="背苞"></aside>\n<button data-goto="@dialog 地囹">圖</button><button data-goto="@back">退</button>',
-    'a.mise': ':: 起\n[[鑰匙??說名]]\n+ 開 -> @dialog 地囹\n+ 卡\n  @dialog 卡 "a" 錯=1\n{if setting("難渡") === "普通"}好{/if}\n{#setting 難肚}\n+ 走 -> 背包\n\n:: 說明\n字\n\n:: 地圖\n字\n\n:: 背包 [面板:底]\n字\n\n:: 卡 [元件]\n@args _名\n{_名}',
+    'a.kitan': ':: 起\n[[鑰匙??說名]]\n+ 開 -> @dialog 地囹\n+ 卡\n  @dialog 卡 "a" 錯=1\n{if setting("難渡") === "普通"}好{/if}\n{#setting 難肚}\n+ 走 -> 背包\n\n:: 說明\n字\n\n:: 地圖\n字\n\n:: 背包 [面板:底]\n字\n\n:: 卡 [元件]\n@args _名\n{_名}',
   }), quick);
   const has = (pattern) => assert.ok(errors.some((one) => pattern.test(one)), `少了 ${pattern}：\n${errors.join('\n')}`);
-  has(/^a\.mise:2 .*說名.*說明/);
-  has(/^a\.mise:3 .*地囹.*地圖/);
-  has(/^a\.mise:5 .*沒有叫「錯」的參數/);
-  has(/^a\.mise:6 .*難渡.*難度/);
-  has(/^a\.mise:7 .*難肚.*難度/);
-  has(/^a\.mise:8 .*標了 \[面板:底\]/);
+  has(/^a\.kitan:2 .*說名.*說明/);
+  has(/^a\.kitan:3 .*地囹.*地圖/);
+  has(/^a\.kitan:5 .*沒有叫「錯」的參數/);
+  has(/^a\.kitan:6 .*難渡.*難度/);
+  has(/^a\.kitan:7 .*難肚.*難度/);
+  has(/^a\.kitan:8 .*標了 \[面板:底\]/);
   has(/^layouts\/default\.html:2 .*背苞/);
   has(/^layouts\/default\.html:3 .*地囹.*地圖/);
   has(/面板「背包」要放在「底」，但沒有這一區/);
@@ -524,16 +524,16 @@ test('check：視窗、提示框、面板、設定的名字打錯，說得出哪
 test('check：亂走會走進視窗、按面板、換設定；關不掉的視窗會說卡住', async () => {
   const good = await check(await project({
     'game.js': 'export default { id: "t", settings: { 難度: { options: ["輕鬆", "普通"], start: "普通" } } };',
-    'a.mise': ':: 起\n開頭\n@if setting("難度") === "輕鬆"\n+ 捷徑 -> 只有輕鬆\n@end\n+ 開 -> @dialog 地圖\n\n:: 只有輕鬆\n好\n+ 回 -> 起\n\n:: 地圖\n圖\n+ 去 -> 終\n\n:: 終 [結局]\n完\n\n:: 欄 [面板:左]\n{+ 按}\n+ 按\n  @set $按 += 1\n  @if $按 > 1\n  -> 密室\n  @end\n\n:: 密室\n到了\n+ 回 -> 起\n\n:: 說明\n字\n\n:: 二 [頁尾]\n[[字??說明]]',
+    'a.kitan': ':: 起\n開頭\n@if setting("難度") === "輕鬆"\n+ 捷徑 -> 只有輕鬆\n@end\n+ 開 -> @dialog 地圖\n\n:: 只有輕鬆\n好\n+ 回 -> 起\n\n:: 地圖\n圖\n+ 去 -> 終\n\n:: 終 [結局]\n完\n\n:: 欄 [面板:左]\n{+ 按}\n+ 按\n  @set $按 += 1\n  @if $按 > 1\n  -> 密室\n  @end\n\n:: 密室\n到了\n+ 回 -> 起\n\n:: 說明\n字\n\n:: 二 [頁尾]\n[[字??說明]]',
   }), { runs: 40, steps: 60 });
   assert.deepEqual([good.errors, good.stats.visited, good.stats.passages], [[], 6, 6], good.notes.join('\n'));
-  const stuck = await check(await project({ 'a.mise': ':: 起\n開頭\n+ 開\n  @dialog 窗 close=false\n+ 再\n\n:: 窗\n出不去' }), quick);
-  assert.match(stuck.errors.join('\n'), /a\.mise:7 .*視窗「窗」關不掉（close=false），裡面也沒有可以選的事/);
+  const stuck = await check(await project({ 'a.kitan': ':: 起\n開頭\n+ 開\n  @dialog 窗 close=false\n+ 再\n\n:: 窗\n出不去' }), quick);
+  assert.match(stuck.errors.join('\n'), /a\.kitan:7 .*視窗「窗」關不掉（close=false），裡面也沒有可以選的事/);
 });
 
 test('段落地圖：斷掉的連結、沒有出路、沒人連過去的都標出來，元件和側欄不算', async () => {
   const { passages } = await readStory(await project({
-    'a.mise': ':: 起\n[[走->二]] [[斷->不見了]] [[圖->@dialog 圖集]] [[設->@dialog settings]]\n@小物\n+ 三 -> 三\n\n:: 二\n[[回去->@return]]\n\n:: 三\n沒路了\n\n:: 孤兒\n+ 回 -> 起\n\n:: 程式用\n+ 回 -> 起\n\n:: 小物 [元件]\n字\n\n:: 終 [結局]\n完\n\n:: 說明 \n字\n\n:: 尾 [頁尾]\n[[?->起]][[字??說明]]'.replace('[[?->起]]', ''),
+    'a.kitan': ':: 起\n[[走->二]] [[斷->不見了]] [[圖->@dialog 圖集]] [[設->@dialog settings]]\n@小物\n+ 三 -> 三\n\n:: 二\n[[回去->@return]]\n\n:: 三\n沒路了\n\n:: 孤兒\n+ 回 -> 起\n\n:: 程式用\n+ 回 -> 起\n\n:: 小物 [元件]\n字\n\n:: 終 [結局]\n完\n\n:: 說明 \n字\n\n:: 尾 [頁尾]\n[[?->起]][[字??說明]]'.replace('[[?->起]]', ''),
   }));
   const map = mapOf(passages, { start: '起', scripted: ['圖集'], known: (name) => name === '程式用' });
   const trouble = Object.fromEntries(map.nodes.filter((one) => one.trouble.length).map((one) => [one.name, one.trouble.join('；')]));
@@ -653,11 +653,11 @@ test('審查：開發伺服器只認本機的名字', () => {
 
 test('審查：check 會跑到自己寫的 settings、saves 視窗', async () => {
   const run = async (story) => {
-    const root = await mkdtemp(path.join(tmpdir(), 'mise-own-'));
+    const root = await mkdtemp(path.join(tmpdir(), 'kitan-own-'));
     made.push(root);
     await mkdir(path.join(root, 'story'));
     await writeFile(path.join(root, 'game.js'), 'export default {};');
-    await writeFile(path.join(root, 'story', 'a.mise'), story);
+    await writeFile(path.join(root, 'story', 'a.kitan'), story);
     return check(await openProject(root), quick);
   };
   const good = await run(':: 起\n字\n+ 等 -> 起\n\n:: settings\n{#setting size}\n+ 好了 -> @close');

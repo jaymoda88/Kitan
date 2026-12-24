@@ -179,16 +179,16 @@ test('多邊形的熱區算得出外框；細長斜線多邊形不會誤判成�
 });
 
 async function runCheck(t, storyText, gameBody = '', extraFiles = {}) {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-v010-check-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-v010-check-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const baseGame = `import { defineGame } from 'mise-engine';\nexport default defineGame({\n  id: 't',\n  actors: {\n    顏: { name: '顏姨', size: [10, 20], looks: { 微笑: {} }, layers: [] },\n  },\n  scenes: {\n    房: { size: [100, 100], layers: [], areas: { 窗: [10, 10, 20, 20] } },\n  },\n  npcs: { 明: { name: '阿明', schedule: () => ({ at: '房' }) } },\n${gameBody}\n});\n`;
+  const baseGame = `import { defineGame } from 'kitan';\nexport default defineGame({\n  id: 't',\n  actors: {\n    顏: { name: '顏姨', size: [10, 20], looks: { 微笑: {} }, layers: [] },\n  },\n  scenes: {\n    房: { size: [100, 100], layers: [], areas: { 窗: [10, 10, 20, 20] } },\n  },\n  npcs: { 明: { name: '阿明', schedule: () => ({ at: '房' }) } },\n${gameBody}\n});\n`;
   let at = null;
   let story = storyText;
   if (story.includes('«»')) {
-    at = `a.mise:${story.slice(0, story.indexOf('«»')).split('\n').length}`;
+    at = `a.kitan:${story.slice(0, story.indexOf('«»')).split('\n').length}`;
     story = story.replace('«»', '');
   }
-  const files = { 'game.js': baseGame, 'story/a.mise': `${story}\n+ 走 -> 末\n\n:: 末 [結局]\n完。\n`, ...extraFiles };
+  const files = { 'game.js': baseGame, 'story/a.kitan': `${story}\n+ 走 -> 末\n\n:: 末 [結局]\n完。\n`, ...extraFiles };
   for (const [file, content] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
     await writeFile(path.join(root, file), content);
@@ -196,7 +196,7 @@ async function runCheck(t, storyText, gameBody = '', extraFiles = {}) {
   return { at, ...(await check(await openProject(root), { runs: 4, steps: 20 })) };
 }
 
-test('mise check：舞台指令、台詞表情、@click 與熱區形狀都要抓得到錯，正確寫法不誤報', async (t) => {
+test('kitan check：舞台指令、台詞表情、@click 與熱區形狀都要抓得到錯，正確寫法不誤報', async (t) => {
   const clean = await runCheck(t, ':: 起\n@scene 房\n@show 顏 微笑 at=左 from=右\n[顏 微笑] 早。\n+ 看窗\n  @click 窗\n  看。');
   assert.deepEqual([...clean.errors, ...clean.notes], []);
 

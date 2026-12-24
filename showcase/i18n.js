@@ -37,7 +37,7 @@ export function detectShowcaseLang({ search = '', saved = '', languages = [] } =
 
 export const SHOWCASE_COPY = {
   'zh-Hant': {
-    pageTitle: 'Mise Engine 0.1.0 — UI/UX 演示與線上 Playground',
+    pageTitle: 'Kitan Engine 0.1.0 — UI/UX 演示與線上 Playground',
     langLabel: '切換介面語言',
     nav: {
       playground: '線上 Playground',
@@ -48,7 +48,7 @@ export const SHOWCASE_COPY = {
     },
     hero: {
       eyebrow: 'HTML INTERACTIVE FICTION & VISUAL NOVEL ENGINE',
-      flapWords: ['MISE 0.1.0', 'STAGE READY', '5 LANGUAGES'],
+      flapWords: ['KITAN 0.1.0', 'STAGE READY', '5 LANGUAGES'],
       title: '為文字遊戲與視覺小說打造的現代引擎',
       sub: '預編譯劇本、Proxy 差量回退、多角色同框舞台、場景點擊熱區、原生多語與 .zip 模組修補。免安裝 Node，現在就在這頁試寫並匯出單檔遊戲。',
       ctaPlayground: '打開線上 Playground',
@@ -71,7 +71,7 @@ export const SHOWCASE_COPY = {
       liveCompile: '即時編譯',
       tabStoryAria: '劇本編輯器',
       tabCssAria: '樣式編輯器',
-      iframeTitle: 'Mise 線上預覽',
+      iframeTitle: 'Kitan 線上預覽',
       presetLabels: {
         簡潔: '簡潔',
         三欄: '三欄',
@@ -82,10 +82,10 @@ export const SHOWCASE_COPY = {
       },
     },
     hud: {
-      title: 'React 套件 × Mise 雙向狀態同步',
-      desc: '面板常駐不隨翻頁重建。左邊是從本地「React 套件」直接接入的液體儀表與訊號球，右邊是真實運作的 Mise Engine；按下 Undo，所有元件會同步回退。',
+      title: 'React 套件 × Kitan 雙向狀態同步',
+      desc: '面板常駐不隨翻頁重建。左邊是從本地「React 套件」直接接入的液體儀表與訊號球，右邊是真實運作的 Kitan Engine；按下 Undo，所有元件會同步回退。',
       panelEyebrow: 'REACT TELEMETRY PANEL',
-      runtimeEyebrow: 'MISE ENGINE RUNTIME',
+      runtimeEyebrow: 'KITAN ENGINE RUNTIME',
       lowPowerWarn: '低電量警告',
       alarmWarn: '聲納高載警報',
       coreClockPrefix: '核心時間',
@@ -98,7 +98,7 @@ export const SHOWCASE_COPY = {
     },
     presets: {
       title: '6 套內建版面 × 4 階客製自由度',
-      desc: '從零設定選一套開工、只替換 6 區中的幾塊、`mise layout` 彈出成自己的 HTML，到劇本用 `@layout` 隨劇情熱切換。點任一張卡片立即在 Playground 套用。',
+      desc: '從零設定選一套開工、只替換 6 區中的幾塊、`kitan layout` 彈出成自己的 HTML，到劇本用 `@layout` 隨劇情熱切換。點任一張卡片立即在 Playground 套用。',
       cards: [
         { id: '簡潔', tag: 'Default', name: '簡潔', desc: '黑白灰、細框線、不搶立繪與劇本的安靜三欄。' },
         { id: '三欄', tag: 'RPG / Sim', name: '三欄', desc: '左側場景與數值、中間文字、右側主角立繪。' },
@@ -109,7 +109,7 @@ export const SHOWCASE_COPY = {
       ],
     },
     compare: {
-      title: '為什麼從 SugarCube 2 轉向 Mise 0.1.0',
+      title: '為什麼從 SugarCube 2 轉向 Kitan 0.1.0',
       desc: '不只是複製語法，而是從執行期效能、除錯體驗、美術表現到玩家 Mod 生態的全面重設計。',
       highlights: [
         { title: 'Proxy 差量 Undo ＋ 交易回滾', body: '只記錄該步變更欄位，萬段劇本實測 0.075ms／步；任何指令或 JS 拋錯整步回滾，絕不留下半殘存檔。' },
@@ -117,29 +117,29 @@ export const SHOWCASE_COPY = {
         { title: '原生多角色舞台 ＋ 場景熱區', body: '@show／@hide 自動走位與說話亮暗；@click 掛在選項上，自動繼承代價、條件與遮擋退回選單保護。' },
         { title: '讀檔後可回上一步 ＋ 跨周目記憶', body: 'IndexedDB 存檔與最近 10 步壓縮歷史一起保存；@remember 獨立紀錄結局與 CG 收集，重開不洗掉。' },
         { title: '原生多語 ＋ 片段修補模組', body: '單一劇本配 CSV 對照表即時換語言且存檔通用；玩家直接安裝 .zip 模組，支援 [修補] 局部插入與 gameVersion 檢查。' },
-        { title: '完整工具鏈與現代前端橋接', body: '內建 mise check 靜態＋亂走測試、mise build --itch、VS Code 擴充，並可無痛接入 React、GSAP、WebGL。' },
+        { title: '完整工具鏈與現代前端橋接', body: '內建 kitan check 靜態＋亂走測試、kitan build --itch、VS Code 擴充，並可無痛接入 React、GSAP、WebGL。' },
       ],
     },
     footer: {
-      left: 'Mise Engine v0.1.0 — 本頁由 esbuild 打包為離線單檔 HTML，內建真實 Mise 編譯器與執行期',
+      left: 'Kitan Engine v0.1.0 — 本頁由 esbuild 打包為離線單檔 HTML，內建真實 Kitan 編譯器與執行期',
       right: 'React 19 + 自有動畫元件庫',
       githubLabel: 'GitHub 倉庫',
     },
   },
 
   en: {
-    pageTitle: 'Mise Engine 0.1.0 — Interactive UI/UX Showcase & Live Playground',
+    pageTitle: 'Kitan Engine 0.1.0 — Interactive UI/UX Showcase & Live Playground',
     langLabel: 'Switch interface language',
     nav: {
       playground: 'Live Playground',
       reactHud: 'React × State Sync',
       presets: '6 Presets',
-      compare: 'Why Mise',
+      compare: 'Why Kitan',
       github: 'GitHub',
     },
     hero: {
       eyebrow: 'HTML INTERACTIVE FICTION & VISUAL NOVEL ENGINE',
-      flapWords: ['MISE 0.1.0', 'STAGE READY', '5 LANGUAGES'],
+      flapWords: ['KITAN 0.1.0', 'STAGE READY', '5 LANGUAGES'],
       title: 'A modern engine for interactive fiction and visual novels',
       sub: 'Pre-compiled scripts, Proxy delta Undo, multi-character stage, clickable scene hotspots, built-in i18n, and .zip patch mods. Write and export a standalone playable game right here without installing Node.',
       ctaPlayground: 'Open Live Playground',
@@ -162,7 +162,7 @@ export const SHOWCASE_COPY = {
       liveCompile: 'Live Compile',
       tabStoryAria: 'Story script editor',
       tabCssAria: 'Stylesheet editor',
-      iframeTitle: 'Mise live preview',
+      iframeTitle: 'Kitan live preview',
       presetLabels: {
         簡潔: 'Minimal',
         三欄: 'Three-Col',
@@ -173,10 +173,10 @@ export const SHOWCASE_COPY = {
       },
     },
     hud: {
-      title: 'React Components × Mise State Sync',
-      desc: 'Sidebars stay mounted across passage turns. On the left, slosh gauges and a signal orb bind directly to Mise Engine on the right; press Undo and every component rolls back in sync.',
+      title: 'React Components × Kitan State Sync',
+      desc: 'Sidebars stay mounted across passage turns. On the left, slosh gauges and a signal orb bind directly to Kitan Engine on the right; press Undo and every component rolls back in sync.',
       panelEyebrow: 'REACT TELEMETRY PANEL',
-      runtimeEyebrow: 'MISE ENGINE RUNTIME',
+      runtimeEyebrow: 'KITAN ENGINE RUNTIME',
       lowPowerWarn: 'LOW POWER ALERT',
       alarmWarn: 'SONAR OVERLOAD',
       coreClockPrefix: 'Core Time',
@@ -189,7 +189,7 @@ export const SHOWCASE_COPY = {
     },
     presets: {
       title: '6 Built-in Layouts × 4 Customization Tiers',
-      desc: 'Start zero-config with a preset, swap individual panels, eject HTML templates via `mise layout`, or hot-swap `@layout` mid-story. Click any card to preview it in the Playground.',
+      desc: 'Start zero-config with a preset, swap individual panels, eject HTML templates via `kitan layout`, or hot-swap `@layout` mid-story. Click any card to preview it in the Playground.',
       cards: [
         { id: '簡潔', tag: 'Default', name: 'Minimal', desc: 'Quiet monochrome three-column layout that keeps the focus on prose and portraits.' },
         { id: '三欄', tag: 'RPG / Sim', name: 'Three-Column', desc: 'Left scene & stats panel, center story log, right hero portrait.' },
@@ -200,7 +200,7 @@ export const SHOWCASE_COPY = {
       ],
     },
     compare: {
-      title: 'Why move from SugarCube 2 to Mise 0.1.0',
+      title: 'Why move from SugarCube 2 to Kitan 0.1.0',
       desc: 'More than syntax compatibility—redesigned around runtime speed, authoring safety, visual presentation, and player modding.',
       highlights: [
         { title: 'Proxy Delta Undo + Rollback', body: 'Records only mutated keys (~0.075ms per step on large games). Any script or JS error rolls back the entire turn cleanly.' },
@@ -208,18 +208,18 @@ export const SHOWCASE_COPY = {
         { title: 'Multi-Actor Stage + Hotspots', body: '@show/@hide auto-position characters and dim non-speakers; @click attaches directly to choices with locks and fallback protection.' },
         { title: 'Undo After Load + Cross-Run Memory', body: 'IndexedDB save slots preserve up to 10 compressed undo steps; @remember tracks endings and CG unlocks across playthroughs.' },
         { title: 'Built-in i18n + Patch Mods', body: 'One script + CSV translation tables switch mid-game with shared saves; players drop .zip mods with [patch] blocks and gameVersion checks.' },
-        { title: 'Full Toolchain + Modern Frontend', body: 'Includes mise check static + fuzz testing, mise build --itch, VS Code extension, and smooth hooks for React, GSAP, and WebGL.' },
+        { title: 'Full Toolchain + Modern Frontend', body: 'Includes kitan check static + fuzz testing, kitan build --itch, VS Code extension, and smooth hooks for React, GSAP, and WebGL.' },
       ],
     },
     footer: {
-      left: 'Mise Engine v0.1.0 — Bundled offline with esbuild, running the real Mise compiler & runtime',
+      left: 'Kitan Engine v0.1.0 — Bundled offline with esbuild, running the real Kitan compiler & runtime',
       right: 'React 19 + Custom UI Components',
       githubLabel: 'GitHub Repository',
     },
   },
 
   'zh-Hans': {
-    pageTitle: 'Mise Engine 0.1.0 — UI/UX 演示与在线 Playground',
+    pageTitle: 'Kitan Engine 0.1.0 — UI/UX 演示与在线 Playground',
     langLabel: '切换界面语言',
     nav: {
       playground: '在线 Playground',
@@ -230,7 +230,7 @@ export const SHOWCASE_COPY = {
     },
     hero: {
       eyebrow: 'HTML INTERACTIVE FICTION & VISUAL NOVEL ENGINE',
-      flapWords: ['MISE 0.1.0', 'STAGE READY', '5 LANGUAGES'],
+      flapWords: ['KITAN 0.1.0', 'STAGE READY', '5 LANGUAGES'],
       title: '为文字游戏与视觉小说打造的现代引擎',
       sub: '预编译剧本、Proxy 差量回退、多角色同框舞台、场景点击热区、原生多语与 .zip 模组修补。免安装 Node，现在就在本页试写并导出单文件游戏。',
       ctaPlayground: '打开在线 Playground',
@@ -253,7 +253,7 @@ export const SHOWCASE_COPY = {
       liveCompile: '实时编译',
       tabStoryAria: '剧本编辑器',
       tabCssAria: '样式编辑器',
-      iframeTitle: 'Mise 在线预览',
+      iframeTitle: 'Kitan 在线预览',
       presetLabels: {
         簡潔: '简洁',
         三欄: '三栏',
@@ -264,10 +264,10 @@ export const SHOWCASE_COPY = {
       },
     },
     hud: {
-      title: 'React 组件 × Mise 双向状态同步',
-      desc: '面板常驻不随翻页重建。左侧是直接接入的液体仪表与信号球，右侧是真实运行的 Mise Engine；按下 Undo，所有组件会同步回退。',
+      title: 'React 组件 × Kitan 双向状态同步',
+      desc: '面板常驻不随翻页重建。左侧是直接接入的液体仪表与信号球，右侧是真实运行的 Kitan Engine；按下 Undo，所有组件会同步回退。',
       panelEyebrow: 'REACT TELEMETRY PANEL',
-      runtimeEyebrow: 'MISE ENGINE RUNTIME',
+      runtimeEyebrow: 'KITAN ENGINE RUNTIME',
       lowPowerWarn: '低电量警告',
       alarmWarn: '声呐高载警报',
       coreClockPrefix: '核心时间',
@@ -280,7 +280,7 @@ export const SHOWCASE_COPY = {
     },
     presets: {
       title: '6 套内置版面 × 4 阶定制自由度',
-      desc: '零配置选一套开写、只替换 6 区中的几块、`mise layout` 弹出为自己的 HTML，或用 `@layout` 随剧情热切换。点击卡片即可在 Playground 预览。',
+      desc: '零配置选一套开写、只替换 6 区中的几块、`kitan layout` 弹出为自己的 HTML，或用 `@layout` 随剧情热切换。点击卡片即可在 Playground 预览。',
       cards: [
         { id: '簡潔', tag: 'Default', name: '简洁', desc: '黑白灰、细边框、不抢立绘与剧本的安静三栏。' },
         { id: '三欄', tag: 'RPG / Sim', name: '三栏', desc: '左侧场景与数值、中间文本、右侧主角立绘。' },
@@ -291,7 +291,7 @@ export const SHOWCASE_COPY = {
       ],
     },
     compare: {
-      title: '为什么从 SugarCube 2 转向 Mise 0.1.0',
+      title: '为什么从 SugarCube 2 转向 Kitan 0.1.0',
       desc: '不仅是语法兼容，而是从运行性能、调试体验、美术表现到玩家 Mod 生态的全面重构。',
       highlights: [
         { title: 'Proxy 差量 Undo ＋ 事务回滚', body: '只记录本步变更字段，万段剧本实测 0.075ms／步；任何指令或 JS 报错整步回滚，不留半残存档。' },
@@ -299,18 +299,18 @@ export const SHOWCASE_COPY = {
         { title: '原生多角色舞台 ＋ 场景热区', body: '@show／@hide 自动走位与说话亮暗；@click 挂在选项上，自动继承代价、条件与遮挡回退保护。' },
         { title: '读档后可回上一步 ＋ 跨周目记忆', body: 'IndexedDB 存档与最近 10 步压缩历史一起保存；@remember 独立记录结局与 CG 收集，重开不清空。' },
         { title: '原生多语 ＋ 片段修补模组', body: '单一剧本配 CSV 对照表即时切换语言且存档通用；玩家直接安装 .zip 模组，支持 [修补] 与 gameVersion 检查。' },
-        { title: '完整工具链与现代前端桥接', body: '内置 mise check 静态＋随机漫步测试、mise build --itch、VS Code 扩展，并可接入 React、GSAP、WebGL。' },
+        { title: '完整工具链与现代前端桥接', body: '内置 kitan check 静态＋随机漫步测试、kitan build --itch、VS Code 扩展，并可接入 React、GSAP、WebGL。' },
       ],
     },
     footer: {
-      left: 'Mise Engine v0.1.0 — 本页由 esbuild 打包为离线单文件 HTML，内置真实 Mise 编译器与运行时',
+      left: 'Kitan Engine v0.1.0 — 本页由 esbuild 打包为离线单文件 HTML，内置真实 Kitan 编译器与运行时',
       right: 'React 19 + 自有动画组件库',
       githubLabel: 'GitHub 仓库',
     },
   },
 
   ja: {
-    pageTitle: 'Mise Engine 0.1.0 — UI/UX ショーケース & ライブ Playground',
+    pageTitle: 'Kitan Engine 0.1.0 — UI/UX ショーケース & ライブ Playground',
     langLabel: '表示言語を切り替え',
     nav: {
       playground: 'Playground',
@@ -321,7 +321,7 @@ export const SHOWCASE_COPY = {
     },
     hero: {
       eyebrow: 'HTML INTERACTIVE FICTION & VISUAL NOVEL ENGINE',
-      flapWords: ['MISE 0.1.0', 'STAGE READY', '5 LANGUAGES'],
+      flapWords: ['KITAN 0.1.0', 'STAGE READY', '5 LANGUAGES'],
       title: 'テキストゲームとビジュアルノベルのための最新エンジン',
       sub: '事前コンパイル、Proxy 差分アンドゥ、複数キャラのステージ演出、クリック可能な背景ホットスポット、多言語 CSV と .zip MOD パッチを標準装備。Node 不要でこのページ上で試作・HTML 書き出しができます。',
       ctaPlayground: 'Playground を開く',
@@ -344,7 +344,7 @@ export const SHOWCASE_COPY = {
       liveCompile: '即時コンパイル',
       tabStoryAria: 'スクリプトエディタ',
       tabCssAria: 'CSS エディタ',
-      iframeTitle: 'Mise ライブプレビュー',
+      iframeTitle: 'Kitan ライブプレビュー',
       presetLabels: {
         簡潔: 'シンプル',
         三欄: '3カラム',
@@ -355,10 +355,10 @@ export const SHOWCASE_COPY = {
       },
     },
     hud: {
-      title: 'React コンポーネント × Mise 双方向状態同期',
-      desc: 'パネルはページ遷移で破棄されません。左の液体ゲージやシグナル球は右の実動 Mise エンジンと直結しており、戻る（Undo）を押すと表示も同期して巻き戻ります。',
+      title: 'React コンポーネント × Kitan 双方向状態同期',
+      desc: 'パネルはページ遷移で破棄されません。左の液体ゲージやシグナル球は右の実動 Kitan エンジンと直結しており、戻る（Undo）を押すと表示も同期して巻き戻ります。',
       panelEyebrow: 'REACT TELEMETRY PANEL',
-      runtimeEyebrow: 'MISE ENGINE RUNTIME',
+      runtimeEyebrow: 'KITAN ENGINE RUNTIME',
       lowPowerWarn: '電力低下アラート',
       alarmWarn: 'ソナー過負荷警報',
       coreClockPrefix: '現在時刻',
@@ -371,7 +371,7 @@ export const SHOWCASE_COPY = {
     },
     presets: {
       title: '6 つの標準レイアウト × 4 段階の拡張性',
-      desc: '設定ゼロですぐ始める、特定パネルだけ差し替える、`mise layout` で HTML を取り出す、あるいは `@layout` でプレイ中に切り替えることも可能です。',
+      desc: '設定ゼロですぐ始める、特定パネルだけ差し替える、`kitan layout` で HTML を取り出す、あるいは `@layout` でプレイ中に切り替えることも可能です。',
       cards: [
         { id: '簡潔', tag: 'Default', name: 'シンプル', desc: '本文と立ち絵を邪魔しないモノクロ基調の 3 カラム構成。' },
         { id: '三欄', tag: 'RPG / Sim', name: '3カラム', desc: '左に背景とステータス、中央に本文、右に主人公立ち絵を配置。' },
@@ -382,7 +382,7 @@ export const SHOWCASE_COPY = {
       ],
     },
     compare: {
-      title: 'SugarCube 2 から Mise 0.1.0 へ移行する理由',
+      title: 'SugarCube 2 から Kitan 0.1.0 へ移行する理由',
       desc: '単なる互換にとどまらず、実行性能・静的チェック・演出表現・MOD 生態系まで一から再設計しました。',
       highlights: [
         { title: 'Proxy 差分 Undo ＋ トランザクション', body: '変更された変数だけを記録（大規模でも約 0.075ms/手）。途中でエラーが起きてもそのターン全体を綺麗に巻き戻します。' },
@@ -390,18 +390,18 @@ export const SHOWCASE_COPY = {
         { title: 'マルチキャラ舞台 ＋ 背景クリック', body: '@show／@hide で立ち位置と話し手ハイライトを自動制御。@click 選択肢はコストやロック理由、重なり時の代替表示も自動処理。' },
         { title: 'ロード後アンドゥ ＋ 周回メモリ', body: 'IndexedDB セーブに直近 10 ステップの履歴を同梱。@remember でエンディングや CG 回収状況を周回をまたいで保持します。' },
         { title: '標準多言語対応 ＋ 部分パッチ MOD', body: '単一スクリプトと CSV 翻訳表でプレイ中に言語を切替可能。.zip MOD の [修補] 差し込みと gameVersion 照合にも対応。' },
-        { title: '開発ツール群 ＋ モダン UI 連携', body: 'mise check の静的＋ランダム探索検証、mise build --itch、VS Code 拡張、React／GSAP／WebGL 連携を同梱。' },
+        { title: '開発ツール群 ＋ モダン UI 連携', body: 'kitan check の静的＋ランダム探索検証、kitan build --itch、VS Code 拡張、React／GSAP／WebGL 連携を同梱。' },
       ],
     },
     footer: {
-      left: 'Mise Engine v0.1.0 — esbuild による完全オフライン HTML（実コンパイラ＆ランタイム内蔵）',
+      left: 'Kitan Engine v0.1.0 — esbuild による完全オフライン HTML（実コンパイラ＆ランタイム内蔵）',
       right: 'React 19 + カスタム UI コンポーネント',
       githubLabel: 'GitHub リポジトリ',
     },
   },
 
   ko: {
-    pageTitle: 'Mise Engine 0.1.0 — UI/UX 쇼케이스 & 라이브 Playground',
+    pageTitle: 'Kitan Engine 0.1.0 — UI/UX 쇼케이스 & 라이브 Playground',
     langLabel: '인터페이스 언어 전환',
     nav: {
       playground: 'Playground',
@@ -412,7 +412,7 @@ export const SHOWCASE_COPY = {
     },
     hero: {
       eyebrow: 'HTML INTERACTIVE FICTION & VISUAL NOVEL ENGINE',
-      flapWords: ['MISE 0.1.0', 'STAGE READY', '5 LANGUAGES'],
+      flapWords: ['KITAN 0.1.0', 'STAGE READY', '5 LANGUAGES'],
       title: '텍스트 게임과 비주얼 노벨을 위한 차세대 엔진',
       sub: '사전 컴파일, Proxy 차분 되돌리기, 다중 캐릭터 무대, 클릭형 배경 핫스팟, 내장 다국어 및 .zip 모드 패치 지원. Node 설치 없이 이 페이지에서 바로 작성하고 단일 HTML로 내보내 보세요.',
       ctaPlayground: 'Playground 열기',
@@ -435,7 +435,7 @@ export const SHOWCASE_COPY = {
       liveCompile: '실시간 컴파일',
       tabStoryAria: '대본 편집기',
       tabCssAria: '스타일 편집기',
-      iframeTitle: 'Mise 라이브 미리보기',
+      iframeTitle: 'Kitan 라이브 미리보기',
       presetLabels: {
         簡潔: '심플',
         三欄: '3단',
@@ -446,10 +446,10 @@ export const SHOWCASE_COPY = {
       },
     },
     hud: {
-      title: 'React 컴포넌트 × Mise 양방향 상태 동기화',
-      desc: '패널은 페이지를 넘겨도 유지됩니다. 왼쪽의 액체 게이지와 신호 오브는 오른쪽 실제 Mise 엔진과 연결되어, 되돌리기(Undo)를 누르면 화면도 함께 이전 상태로 돌아갑니다.',
+      title: 'React 컴포넌트 × Kitan 양방향 상태 동기화',
+      desc: '패널은 페이지를 넘겨도 유지됩니다. 왼쪽의 액체 게이지와 신호 오브는 오른쪽 실제 Kitan 엔진과 연결되어, 되돌리기(Undo)를 누르면 화면도 함께 이전 상태로 돌아갑니다.',
       panelEyebrow: 'REACT TELEMETRY PANEL',
-      runtimeEyebrow: 'MISE ENGINE RUNTIME',
+      runtimeEyebrow: 'KITAN ENGINE RUNTIME',
       lowPowerWarn: '저전력 경고',
       alarmWarn: '소나 과부하 경보',
       coreClockPrefix: '코어 시각',
@@ -462,7 +462,7 @@ export const SHOWCASE_COPY = {
     },
     presets: {
       title: '6가지 내장 레이아웃 × 4단계 커스터마이징',
-      desc: '설정 없이 프리셋으로 시작하거나 일부 패널만 교체하고, `mise layout`으로 HTML을 추출하거나 `@layout`으로 진행 중 실시간 전환할 수 있습니다. 카드를 누르면 Playground에 바로 적용됩니다.',
+      desc: '설정 없이 프리셋으로 시작하거나 일부 패널만 교체하고, `kitan layout`으로 HTML을 추출하거나 `@layout`으로 진행 중 실시간 전환할 수 있습니다. 카드를 누르면 Playground에 바로 적용됩니다.',
       cards: [
         { id: '簡潔', tag: 'Default', name: '심플', desc: '대본과 캐릭터에 집중할 수 있는 차분한 모노톤 3단 구성.' },
         { id: '三欄', tag: 'RPG / Sim', name: '3단 레이아웃', desc: '왼쪽 배경·수치, 가운데 본문, 오른쪽 주인공 스탠딩 배치.' },
@@ -473,7 +473,7 @@ export const SHOWCASE_COPY = {
       ],
     },
     compare: {
-      title: 'SugarCube 2에서 Mise 0.1.0으로 옮기는 이유',
+      title: 'SugarCube 2에서 Kitan 0.1.0으로 옮기는 이유',
       desc: '단순 문법 호환을 넘어 실행 성능, 디버깅 안전성, 비주얼 연출, 플레이어 모드 생태계까지 새롭게 설계했습니다.',
       highlights: [
         { title: 'Proxy 차분 Undo + 트랜잭션 롤백', body: '변경된 필드만 기록해 대형 프로젝트도 스텝당 0.075ms. 오류 시 턴 전체를 안전하게 되돌립니다.' },
@@ -481,11 +481,11 @@ export const SHOWCASE_COPY = {
         { title: '다중 캐릭터 무대 + 배경 핫스팟', body: '@show/@hide로 위치·화자 강조를 자동 제어하며 @click은 비용·잠금·가림 대체 선택지까지 지원합니다.' },
         { title: '불러오기 후 Undo + 다회차 메모리', body: 'IndexedDB 저장 슬롯이 최근 10스텝을 함께 보관하며 @remember로 엔딩과 CG 수집을 회차 간 유지합니다.' },
         { title: '내장 다국어 + 부분 패치 MOD', body: '단일 대본과 CSV 번역표로 플레이 중 언어 전환 및 세이브 공유. .zip 모드와 gameVersion 검증을 지원합니다.' },
-        { title: '완전한 툴체인 + 모던 프론트엔드 연동', body: 'mise check 정적+랜덤 탐색 검증, mise build --itch, VS Code 확장, React·GSAP·WebGL 브리지를 제공합니다.' },
+        { title: '완전한 툴체인 + 모던 프론트엔드 연동', body: 'kitan check 정적+랜덤 탐색 검증, kitan build --itch, VS Code 확장, React·GSAP·WebGL 브리지를 제공합니다.' },
       ],
     },
     footer: {
-      left: 'Mise Engine v0.1.0 — esbuild로 번들링된 완전 오프라인 단일 HTML (실제 Mise 컴파일러·런타임 내장)',
+      left: 'Kitan Engine v0.1.0 — esbuild로 번들링된 완전 오프라인 단일 HTML (실제 Kitan 컴파일러·런타임 내장)',
       right: 'React 19 + 커스텀 애니메이션 컴포넌트',
       githubLabel: 'GitHub 저장소',
     },

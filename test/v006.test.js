@@ -20,9 +20,9 @@ const made = [];
 after(() => Promise.all(made.map((dir) => rm(dir, { recursive: true, force: true }))));
 /** 臨時的遊戲資料夾。files：{ 路徑: 內容 }。 */
 async function game(files) {
-  const root = await mkdtemp(path.join(tmpdir(), 'mise-006-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'kitan-006-'));
   made.push(root);
-  for (const [file, text] of Object.entries({ 'story/a.mise': ':: 起\n字\n+ 等 -> 起', ...files })) {
+  for (const [file, text] of Object.entries({ 'story/a.kitan': ':: 起\n字\n+ 等 -> 起', ...files })) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
     await writeFile(path.join(root, file), text);
   }
@@ -65,11 +65,11 @@ const TEXT = `**天氣**：{$天氣}　{if $錢 > 5}有錢{else}沒錢{/if}
 @set $錢 += 1`;
 const base = { state: { 天氣: '雨', 錢: 10, 名字: '' } };
 
-test('同一段文字寫在 .mise 和資料裡，印出來一樣，選項也一樣', () => {
+test('同一段文字寫在 .kitan 和資料裡，印出來一樣，選項也一樣', () => {
   const same = (html) => html.replace(/data-(?:reveal|late)="[^"]*"/g, '');
   const A = boot(`:: 起\n${TEXT}\n\n:: 二\n完`, base);
-  const B = boot(':: 起\n{mise: fn.文}\n\n:: 二\n完', { ...base, helpers: { 文: TEXT } });
-  const C = boot(':: 起\n@mise fn.文\n\n:: 二\n完', { ...base, helpers: { 文: TEXT } });
+  const B = boot(':: 起\n{kitan: fn.文}\n\n:: 二\n完', { ...base, helpers: { 文: TEXT } });
+  const C = boot(':: 起\n@kitan fn.文\n\n:: 二\n完', { ...base, helpers: { 文: TEXT } });
   for (const E of [B, C]) {
     assert.equal(same(html(E)), same(html(A)));
     assert.deepEqual(labels(E), labels(A));
@@ -87,7 +87,7 @@ test('資料裡的文字：迴圈、句子裡、計時、即時區塊、帶程�
     { 名: '**風**', 文: '{_i}號{_事.名}\n+ 選{_i}\n  @set $選 = _i' },
     { 名: '雨', 文: '{live: $選}\n@timer 1s\n  @set $到 = true\n@end\n[[走->二][$走 = _i]]' },
   ];
-  const E = boot(':: 起\n@for _事, _i of fn.事件\n叫{mise: _事.名}的\n{mise: _事.文}\n@end\n\n:: 二\n到了', { state: { 選: -1, 到: false, 走: 0 }, helpers: { 事件 } });
+  const E = boot(':: 起\n@for _事, _i of fn.事件\n叫{kitan: _事.名}的\n{kitan: _事.文}\n@end\n\n:: 二\n到了', { state: { 選: -1, 到: false, 走: 0 }, helpers: { 事件 } });
   assert.match(html(E), /<p>叫<strong>風<\/strong>的<\/p>/);
   assert.equal(main(E), '叫 風 的 0號**風** 叫雨的 走 -1');
   pick(E, '選0');
@@ -100,8 +100,8 @@ test('資料裡的文字：迴圈、句子裡、計時、即時區塊、帶程�
   assert.deepEqual([E.S.走, E.S._passage], [1, '二']);
 });
 
-test('自己寫的指令用 o.mise()：選項會出現，再跑一次不會多一份', () => {
-  const E = boot(':: 起\n@事件\n+ 再來\n  @事件\n+ 用程式\n  @js o.mise("程式\\n+ 程式的")', { state: { 次: 0 }, directives: { 事件(o) { o.mise('事件來了\n+ 處理\n  好'); } } });
+test('自己寫的指令用 o.kitan()：選項會出現，再跑一次不會多一份', () => {
+  const E = boot(':: 起\n@事件\n+ 再來\n  @事件\n+ 用程式\n  @js o.kitan("程式\\n+ 程式的")', { state: { 次: 0 }, directives: { 事件(o) { o.kitan('事件來了\n+ 處理\n  好'); } } });
   assert.deepEqual(labels(E), ['處理', '再來', '用程式']);
   pick(E, '再來');
   pick(E, '再來');
@@ -109,13 +109,13 @@ test('自己寫的指令用 o.mise()：選項會出現，再跑一次不會多�
   pick(E, '用程式');
   pick(E, '用程式');
   assert.equal(labels(E).filter((one) => one === '程式的').length, 1);
-  E.act((o) => o.mise('外面\n+ 外面的'));
+  E.act((o) => o.kitan('外面\n+ 外面的'));
   assert.equal(labels(E).at(-1).length > 0 && labels(E).includes('外面的'), true);
   assert.equal(pick(E, '外面的'), true);
 });
 
 test('面板、視窗裡也能用；E.view({ text }) 直接畫一段', () => {
-  const E = boot(':: 起\n字\n+ 開 -> @dialog 窗\n\n:: 窗\n{mise: fn.文}\n\n:: 板 [面板:左]\n{mise: fn.文}', { state: { 錢: 1 }, helpers: { 文: '**錢** {$錢}\n+ 加\n  @set $錢 += 1' } });
+  const E = boot(':: 起\n字\n+ 開 -> @dialog 窗\n\n:: 窗\n{kitan: fn.文}\n\n:: 板 [面板:左]\n{kitan: fn.文}', { state: { 錢: 1 }, helpers: { 文: '**錢** {$錢}\n+ 加\n  @set $錢 += 1' } });
   pick(E, '加', { name: '板' });
   assert.equal(plain(E.view('板').html), '錢 2');
   pick(E, '開');
@@ -126,7 +126,7 @@ test('面板、視窗裡也能用；E.view({ text }) 直接畫一段', () => {
 });
 
 test('資料裡的文字寫錯了，說得出是誰印的、第幾行', () => {
-  const E = boot(':: 起\n字\n+ 壞\n  {mise: fn.壞}\n+ 炸\n  {mise: fn.炸}\n+ 空\n  {mise: fn.空}', { helpers: { 壞: '一\n{if', 炸: '一\n二 {fn.沒有()}' }, on: { error: () => {} } });
+  const E = boot(':: 起\n字\n+ 壞\n  {kitan: fn.壞}\n+ 炸\n  {kitan: fn.炸}\n+ 空\n  {kitan: fn.空}', { helpers: { 壞: '一\n{if', 炸: '一\n二 {fn.沒有()}' }, on: { error: () => {} } });
   const report = (label) => {
     let got;
     const off = E.on('error', (one) => (got = one));
@@ -136,16 +136,16 @@ test('資料裡的文字寫錯了，說得出是誰印的、第幾行', () => {
   };
   assert.match(report('壞').error.message, /「一 \{if」第 2 行看不懂：有 \{/);
   const { where } = report('炸');
-  assert.match(where, /模組\.mise:6（起） 印的文字「一 二 \{fn\.沒有\(\)\}」第 2 行/);
+  assert.match(where, /模組\.kitan:6（起） 印的文字「一 二 \{fn\.沒有\(\)\}」第 2 行/);
   pick(E, '空');
   assert.match(E.warnings.join(), /沒有值/);
-  assert.throws(() => compileNow(':: a\n{mise: }'), /空/);
-  assert.throws(() => compileNow(':: a\n@mise'), /後面要有/);
+  assert.throws(() => compileNow(':: a\n{kitan: }'), /空/);
+  assert.throws(() => compileNow(':: a\n@kitan'), /後面要有/);
 });
 
 // 別人給的存檔：裡面的文字不能當程式跑。
 const EVIL = '{globalThis.被駭 = true}';
-const shop = { story: ':: 起\n{mise: $說明}\n+ 看 -> 起\n\n:: 物\n{mise: fn.物}\n+ 回 -> 起', state: { 說明: '**好**的\n+ 買\n  買了' }, helpers: { 物: '一把{"刀"}\n+ 拿\n  拿了' } };
+const shop = { story: ':: 起\n{kitan: $說明}\n+ 看 -> 起\n\n:: 物\n{kitan: fn.物}\n+ 回 -> 起', state: { 說明: '**好**的\n+ 買\n  買了' }, helpers: { 物: '一把{"刀"}\n+ 拿\n  拿了' } };
 
 test('匯入的存檔：竄改過的文字照原樣印，程式不會跑', () => {
   delete globalThis.被駭;
@@ -278,11 +278,11 @@ test('data/：資料夾是一層，劇本用 data.名稱 讀；改不了；打�
   const project = await game({
     'game.js': `export default { data: { 設定: { 加: 2 }, 清單: ['新'], 商品: (old) => [...old, { 名: '刀', 價: 5 }], 廢: false } };`,
     'data/商品.csv': '名,價\n繩子,12', 'data/店/魚.yml': '- 鯖', 'data/設定.json': '{"原":1,"加":1}', 'data/清單.json': '["舊"]', 'data/信.txt': '親愛的\n', 'data/廢.json': '1', 'data/圖.xls': 'x',
-    'story/a.mise': ':: 起\n{lookup(data.商品, "刀").價}{data.店.魚[0]}{data.設定.原}{data.設定.加}{data.清單[0]}{data.信}{mise: data.信}\n@set $買 = data.商品[0]\n@set $買.價 = 1\n+ 等 -> 起',
+    'story/a.kitan': ':: 起\n{lookup(data.商品, "刀").價}{data.店.魚[0]}{data.設定.原}{data.設定.加}{data.清單[0]}{data.信}{kitan: data.信}\n@set $買 = data.商品[0]\n@set $買.價 = 1\n+ 等 -> 起',
   });
   const { data, notes, errors } = await readData(project);
   assert.deepEqual([errors, notes.length], [[], 1]);
-  const E = boot((await import('node:fs')).readFileSync(path.join(project.root, 'story/a.mise'), 'utf8'), { ...(await loadDefinition(project)), plugins: [{ data }] });
+  const E = boot((await import('node:fs')).readFileSync(path.join(project.root, 'story/a.kitan'), 'utf8'), { ...(await loadDefinition(project)), plugins: [{ data }] });
   assert.equal(main(E), '5鯖12新親愛的親愛的');
   assert.deepEqual([E.S.買.價, E.data.商品[0].價], [1, 12]);
   assert.throws(() => E.data.商品.push(1), TypeError);
@@ -300,49 +300,49 @@ test('data/ 寫錯：check 和打包都指到檔名和行號，一次列完', as
   const { errors } = await check(project, quick);
   assert.deepEqual(errors.map((one) => one.split('  ')[0]), ['data/a.csv:2', 'data/b.yaml:2', 'data/c.json:1', 'data/d.json:1']);
   await assert.rejects(bundle(project), /data\/b\.yaml:2/);
-  const typo = await check(await game({ 'data/商品.csv': '名\n繩', 'story/a.mise': ':: 起\n檔案叫 data.txt\n{data.商店.length}\n+ 等 -> 起' }), quick);
+  const typo = await check(await game({ 'data/商品.csv': '名\n繩', 'story/a.kitan': ':: 起\n檔案叫 data.txt\n{data.商店.length}\n+ 等 -> 起' }), quick);
   assert.deepEqual(typo.errors.length, 1);
-  assert.match(typo.errors[0], /^a\.mise:3 .*「data\.商品」/);
+  assert.match(typo.errors[0], /^a\.kitan:3 .*「data\.商品」/);
 });
 
 test('story/ 也收 .md；沒有 :: 的當成筆記', async () => {
-  const project = await game({ 'story/a.mise': ':: 起\n+ 去 -> 二', 'story/二.md': ':: 二\n到了。\n+ 回 -> 起', 'story/README.md': '# 筆記' });
+  const project = await game({ 'story/a.kitan': ':: 起\n+ 去 -> 二', 'story/二.md': ':: 二\n到了。\n+ 回 -> 起', 'story/README.md': '# 筆記' });
   const story = await readStory(project);
-  assert.deepEqual([story.errors, story.passages.map(({ name, file }) => `${file}/${name}`)], [[], ['a.mise/起', '二.md/二']]);
+  assert.deepEqual([story.errors, story.passages.map(({ name, file }) => `${file}/${name}`)], [[], ['a.kitan/起', '二.md/二']]);
   assert.match(story.notes.join(), /README\.md/);
 });
 
 test('shell.html、icon、description', async () => {
   const png = Buffer.from('x');
-  const page = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>{{title}}</title><link rel="preload" href="assets/圖.png"></head><body><div id="mise"><img src="assets/圖.png"><progress></progress></div></body></html>`;
-  const project = await game({ 'mise.json': '{"title":"A&B","icon":"圖.png","description":"說\\"明"}', 'assets/圖.png': png, 'shell.html': page });
+  const page = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>{{title}}</title><link rel="preload" href="assets/圖.png"></head><body><div id="kitan"><img src="assets/圖.png"><progress></progress></div></body></html>`;
+  const project = await game({ 'kitan.json': '{"title":"A&B","icon":"圖.png","description":"說\\"明"}', 'assets/圖.png': png, 'shell.html': page });
   const html = toHtml(project, await bundle(project, { inline: true }));
   assert.match(html, /<title>A&amp;B<\/title>/);
   assert.match(html, /<meta name="description" content="說&quot;明">/);
   assert.match(html, /<link rel="icon" href="data:image\/png;base64,eA==">/);
-  assert.match(html, /<div id="mise"><img src="data:image\/png;base64,eA=="><progress>/);
-  assert.ok(html.indexOf('<style data-mise>') < html.indexOf('</head>') && html.lastIndexOf('<script>') < html.lastIndexOf('</body>'));
+  assert.match(html, /<div id="kitan"><img src="data:image\/png;base64,eA=="><progress>/);
+  assert.ok(html.indexOf('<style data-kitan>') < html.indexOf('</head>') && html.lastIndexOf('<script>') < html.lastIndexOf('</body>'));
   const apart = toHtml(project, await bundle(project, { inline: false }));
   assert.match(apart, /<img src="assets\/%E5%9C%96\.png">/);
   const plainPage = toHtml(project, { js: '', css: '', vendor: [], icon: 'i.png' });
   assert.match(plainPage, /rel="icon" href="i\.png"/);
   const fails = async (files, reason) => assert.rejects(game(files).then((one) => bundle(one)), reason);
-  await fails({ 'shell.html': '<html><body><div id="mise"></div></body></html>' }, /<\/head>/);
-  await fails({ 'shell.html': '<html><head></head><body></body></html>' }, /id="mise"/);
-  await fails({ 'shell.html': '<head></head>\n<body><div id="mise"></div><img src="assets/無.png"></body>' }, /shell\.html:2 .*無\.png/);
-  await fails({ 'mise.json': '{"icon":"無.png"}' }, /icon/);
-  await assert.rejects(game({ 'mise.json': '{\n"a" 1}' }), /mise\.json:2/);
+  await fails({ 'shell.html': '<html><body><div id="kitan"></div></body></html>' }, /<\/head>/);
+  await fails({ 'shell.html': '<html><head></head><body></body></html>' }, /id="kitan"/);
+  await fails({ 'shell.html': '<head></head>\n<body><div id="kitan"></div><img src="assets/無.png"></body>' }, /shell\.html:2 .*無\.png/);
+  await fails({ 'kitan.json': '{"icon":"無.png"}' }, /icon/);
+  await assert.rejects(game({ 'kitan.json': '{\n"a" 1}' }), /kitan\.json:2/);
 });
 
-test('mise.json 的 plugins：掛 esbuild 外掛', async () => {
+test('kitan.json 的 plugins：掛 esbuild 外掛', async () => {
   const files = {
-    'mise.json': '{"plugins":[["./tool.mjs",{"字":"好"}]]}',
+    'kitan.json': '{"plugins":[["./tool.mjs",{"字":"好"}]]}',
     'tool.mjs': `export const shout = ({ 字 }) => ({ name: 'shout', setup(b) { b.onLoad({ filter: /\\.shout$/ }, () => ({ contents: 'export default ' + JSON.stringify(字) })); } });`,
     'game.js': `import a from './a.shout'; export default { title: a };`, 'a.shout': 'x',
   };
   assert.equal((await loadDefinition(await game(files))).title, '好');
-  await assert.rejects(game({ ...files, 'mise.json': '{"plugins":["沒有這個"]}' }).then((one) => bundle(one)), /npm install/);
-  await assert.rejects(game({ ...files, 'mise.json': '{"plugins":["./tool.mjs"]}', 'tool.mjs': 'export default 1' }).then((one) => bundle(one)), /不是 esbuild 的外掛/);
+  await assert.rejects(game({ ...files, 'kitan.json': '{"plugins":["沒有這個"]}' }).then((one) => bundle(one)), /npm install/);
+  await assert.rejects(game({ ...files, 'kitan.json': '{"plugins":["./tool.mjs"]}', 'tool.mjs': 'export default 1' }).then((one) => bundle(one)), /不是 esbuild 的外掛/);
 });
 
 test('preload 的寫法：全部、*、清單；check 會對檔名', async () => {
@@ -395,20 +395,20 @@ test('記憶寫在只能顯示的地方會報錯；寫法不對也說得出來',
   assert.throws(() => compileNow(':: a\n@forget'), /寫法是 @forget/);
 });
 
-test('mise check：recall 的名字打錯會說；第二輪才有的段落走得到', async () => {
+test('kitan check：recall 的名字打錯會說；第二輪才有的段落走得到', async () => {
   const story = ':: 起\n{if recall("破關")}[[密室]]{/if}\n+ 走 -> 結尾\n\n:: 結尾\n@remember 破關 = true\n+ 再來\n  @restart\n\n:: 密室\n好\n+ 回 -> 起';
-  const good = await check(await game({ 'story/a.mise': story }), quick);
+  const good = await check(await game({ 'story/a.kitan': story }), quick);
   assert.deepEqual([good.errors, good.notes, good.stats.visited], [[], [], 3]);
-  const bad = await check(await game({ 'story/a.mise': story.replace('recall("破關")', 'recall("破关")') }), quick);
-  assert.match(bad.errors.join(), /a\.mise:2 .*是不是要用「破關」/);
+  const bad = await check(await game({ 'story/a.kitan': story.replace('recall("破關")', 'recall("破关")') }), quick);
+  assert.match(bad.errors.join(), /a\.kitan:2 .*是不是要用「破關」/);
 });
 
-test('mise check：版面裡的段落中途壞掉，會說是哪一行，不會自己當掉', async () => {
+test('kitan check：版面裡的段落中途壞掉，會說是哪一行，不會自己當掉', async () => {
   const dir = await game({
-    'story/a.mise': ':: 起\n@set $層 = 0\n+ 走\n  @set $層 += 1\n\n:: 牌\n{["甲"][$層].length}',
+    'story/a.kitan': ':: 起\n@set $層 = 0\n+ 走\n  @set $層 += 1\n\n:: 牌\n{["甲"][$層].length}',
     'layouts/default.html': '<main><b data-passage="牌"></b><div data-panel="log"></div><div data-panel="choices"></div></main>',
   });
-  assert.match((await check(dir, quick)).errors.join(), /a\.mise:7/);
+  assert.match((await check(dir, quick)).errors.join(), /a\.kitan:7/);
 });
 
 test('存檔的條件和說明：不准存就丟出原因，自動存檔跳過', async () => {
@@ -531,16 +531,16 @@ test('重新整理之後：段落被刪掉的那幾步不留；舊格式也接�
 const DEMOS = { 聊天: 'phone-chat', 商店: 'market', 戰鬥: 'duel', 小說: 'letter' };
 
 for (const [label, folder] of Object.entries(DEMOS)) {
-  test(`示範「${label}」：檢查沒有錯，沒有碰引擎內部，也能當 mise new 的範本`, async () => {
+  test(`示範「${label}」：檢查沒有錯，沒有碰引擎內部，也能當 kitan new 的範本`, async () => {
     const root = fileURLToPath(new URL(`../examples/${folder}`, import.meta.url));
     const { errors } = await check(await openProject(root), { runs: 12, steps: 80 });
     assert.deepEqual(errors, []);
     for (const file of await readdir(root, { recursive: true })) {
-      if (/^(dist|node_modules)/.test(file) || !/\.(js|mise|md|html)$/.test(file)) continue;
+      if (/^(dist|node_modules)/.test(file) || !/\.(js|kitan|md|html)$/.test(file)) continue;
       const text = await readFile(path.join(root, file), 'utf8');
-      assert.doesNotMatch(text, /src\/(core|view)|Mise\.|E\.store|\$_\w|S\._(?!passage\b)/, `${file} 用到引擎內部`);
+      assert.doesNotMatch(text, /src\/(core|view)|Kitan\.|E\.store|\$_\w|S\._(?!passage\b)/, `${file} 用到引擎內部`);
     }
-    const target = path.join(await mkdtemp(path.join(tmpdir(), 'mise-006-')), '我的');
+    const target = path.join(await mkdtemp(path.join(tmpdir(), 'kitan-006-')), '我的');
     made.push(path.dirname(target));
     await promisify(execFile)(process.execPath, [cli, 'new', target, '--from', label]);
     const fresh = await openProject(target);
@@ -550,8 +550,8 @@ for (const [label, folder] of Object.entries(DEMOS)) {
   });
 }
 
-test('mise new --from 沒有的範本：說有哪些，不會留下空資料夾', async () => {
-  const target = path.join(tmpdir(), `mise-006-none-${process.pid}`);
+test('kitan new --from 沒有的範本：說有哪些，不會留下空資料夾', async () => {
+  const target = path.join(tmpdir(), `kitan-006-none-${process.pid}`);
   await assert.rejects(promisify(execFile)(process.execPath, [cli, 'new', target, '--from', '射擊']), (error) => /聊天、商店、戰鬥、小說/.test(error.stderr));
   assert.equal(existsSync(target), false);
 });

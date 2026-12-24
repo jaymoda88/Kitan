@@ -1,4 +1,4 @@
-import { defineGame } from 'mise-engine';
+import { defineGame } from 'kitan';
 import { scenes } from './scenes.js';
 import { npcs } from './npcs.js';
 import { actors } from './actors.js';
