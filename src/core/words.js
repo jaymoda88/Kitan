@@ -6,13 +6,14 @@
  * 沒翻到的就用原文。
  */
 
+import { sameWords } from './oldname.js';
 import { walk } from './parse.js';
 import { matchBrace, readLink, skipRaw } from './scan.js';
 
 /** [老闆 笑] 歡迎光臨。 */
 export const SAY = /^\[(?!\[)(\{[^}]*\}|[^\]\s]+)(?:\s+(\{[^}]*\}|[^\]]+))?\]\s*(.+)$/s;
 
-const tidy = (text) => String(text).normalize('NFC').trim();
+const tidy = (text) => sameWords(text).normalize('NFC').trim();
 
 /** 一種語言的翻譯。rows 是 [原文, 譯文] 或 [原文, 譯文, 只用在哪一段]；同一句寫了兩次，後面的算數。 */
 export class Words {

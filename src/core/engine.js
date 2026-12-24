@@ -1,4 +1,5 @@
 import { Store, nearest, stat, isStat, toRaw } from './store.js';
+import { sameWords } from './oldname.js';
 import { Output, TEXT, WINDOW, brief, deeper, dialogOf, escapeHtml, lateReveal, openReveal, placeKey, visibleText, whereIs, windowOf } from './output.js';
 import { dice, hash, step } from './random.js';
 import { DAY, PHASES, duration, parseTime, readClock } from './clock.js';
@@ -1472,7 +1473,7 @@ const CODE = /[{}<>@[\]()`=\\]/;
 /** 編過的文字最多記幾段。 */
 const SCRIPT_LIMIT = 2000;
 /** 選項代號用的短名字。原文一樣就一樣，所以改版後一次性選項還認得。 */
-const textId = (text) => `文${(hash(text) >>> 0).toString(36)}`;
+const textId = (text) => `文${(hash(sameWords(text)) >>> 0).toString(36)}`;
 
 /** 不能當劇本的文字：原樣印，沒有選項。 */
 const plainText = (text) => ({

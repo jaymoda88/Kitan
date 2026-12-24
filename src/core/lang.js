@@ -13,6 +13,7 @@
 import { rewrite, writesIn } from './expr.js';
 import { HtmlFlow, PAIRED, PAIR_END, hidesBlock, onlyMedia, onlyOpening, tokenize } from './html-flow.js';
 import { blocks, lineBreaks, pictures, wholeLines } from './markup.js';
+import { sameWords } from './oldname.js';
 import { FIELD_ATTRS, dialogOf, escapeHtml, unescapeHtml } from './output.js';
 import { CompileError, boardOf, isOpening, isWidget, parse, parseBody, settle, split, tagged, tokens, walk, unshield } from './parse.js';
 import { candidates } from './sanitize.js';
@@ -106,9 +107,10 @@ class Generator {
         // 用選項文字當代號，而不是第幾個：改版時在前面插入新選項，用過的一次性選項才不會認錯。
         // 翻成別的語言時也用原文，換語言才不會認錯。
         const key = node.name ?? node.was ?? node.label;
-        const seen = labels.get(key) ?? 0;
-        labels.set(key, seen + 1);
-        this.choices.push({ node, key, loops, id: `${this.id}#${key}${seen ? `~${seen + 1}` : ''}` });
+        const name = sameWords(key);
+        const seen = labels.get(name) ?? 0;
+        labels.set(name, seen + 1);
+        this.choices.push({ node, key, loops, id: `${this.id}#${name}${seen ? `~${seen + 1}` : ''}` });
       }
       if (node.type === 'text') for (const { text } of node.lines) for (const { source = '' } of tokenize(text)) if (/^\+\s/.test(source)) holes.add(source.slice(1).trim());
       if (node.type === 'js') for (const name of tempsIn(node.code)) this.temps.add(name);
@@ -1042,7 +1044,7 @@ class Generator {
     if (/^(?:https?:\/\/|mailto:)/i.test(target)) this.fail('連到站外的連結不能帶程式。', line);
     if (!this.acts || !this.here) this.fail('這裡的連結不能帶程式。', line);
     // 用連結的原文當代號：改版後在前面多放一個連結，舊存檔裡的也不會認錯。
-    const source = `${this.id}>${this.passage.links?.get(body) ?? body}`;
+    const source = `${this.id}>${sameWords(this.passage.links?.get(body) ?? body)}`;
     const seen = this.actIds.get(source) ?? 0;
     this.actIds.set(source, seen + 1);
     const id = seen ? `${source}~${seen + 1}` : source;

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { isStat } from '../src/core/store.js';
 import { boardOf, parseBody, settle, split, tokens, walk } from '../src/core/parse.js';
 import { matchBrace, skipLiteral } from '../src/core/scan.js';
+import { newWords, sameWords } from '../src/core/oldname.js';
 import { Words, linksIn, readCells, unitsOf } from '../src/core/words.js';
 import { en } from '../src/strings/en.js';
 import { packOf } from '../src/core/text.js';
@@ -68,8 +69,8 @@ export function collect({ sources, E, definition = {}, scripts = '', layouts = {
   const put = (text, kind, where) => {
     const key = tidy(text ?? '');
     if (!key || !/\p{L}/u.test(key)) return;
-    const old = found.get(key);
-    if (!old) found.set(key, { text: key, kind, where: [where] });
+    const old = found.get(sameWords(key));
+    if (!old) found.set(sameWords(key), { text: key, kind, where: [where] });
     else {
       if (old.kind === '值' && kind !== '值') old.kind = kind;
       if (old.where.length < 3 && !old.where.includes(where)) old.where.push(where);
@@ -215,17 +216,17 @@ function alike(a, b) {
 /** 舊的表加上現在的句子 → 新的表。units 見 collect()，rows 是舊的一列一列（{ 原文, 譯文, … }）。 */
 export function merge(units, rows) {
   const old = new Map();
-  for (const row of rows) old.set(`${tidy(row.段落 ?? '')}\n${tidy(row.原文)}`, row);
+  for (const row of rows) old.set(`${tidy(row.段落 ?? '')}\n${sameWords(tidy(row.原文))}`, row);
   const used = new Set();
   const out = [];
   const lost = [];
   for (const unit of units) {
-    const row = old.get(`\n${unit.text}`);
+    const row = old.get(`\n${sameWords(unit.text)}`);
     if (row) used.add(row);
     else lost.push(unit);
     out.push([unit.text, row?.譯文 ?? '', unit.kind, unit.where, '', row?.備註 === GONE ? '' : (row?.備註 ?? '')]);
     // 只用在某一段的譯文，跟在同一句後面
-    for (const other of rows) if (tidy(other.段落 ?? '') && tidy(other.原文) === unit.text) {
+    for (const other of rows) if (tidy(other.段落 ?? '') && sameWords(tidy(other.原文)) === sameWords(unit.text)) {
       used.add(other);
       out.push([unit.text, other.譯文 ?? '', unit.kind, unit.where, tidy(other.段落), other.備註 ?? '']);
     }
@@ -263,6 +264,7 @@ export async function writeLang(project, code, units) {
 
 /** 譯文有沒有動到不該動的：{…}、連結的目標和程式。回傳說明，沒問題是 null。 */
 export function damage(from, to) {
+  [from, to] = [newWords(from), newWords(to)];
   const count = (list) => list.reduce((map, one) => map.set(one, (map.get(one) ?? 0) + 1), new Map());
   const fixed = (text) => holesIn(text).filter((hole) => !stringsIn(hole).length || FIELD.test(hole)).filter((hole) => !/^(?:if|else|elseif|\/|reveal|fx)/.test(hole)).map((hole) => (FIELD.test(hole) ? hole.replace(/\s(?:label|placeholder|title)=(?:"[^"]*"|'[^']*'|\S+)/g, '') : hole));
   const [a, b] = [count(fixed(from)), count(fixed(to))];

@@ -80,11 +80,11 @@ export async function storyFiles({ root }) {
   ];
 }
 
-/** game.js 沒寫 id、title 時，用 kitan.json 的。 */
-const fallback = ({ config }) => Object.fromEntries(['id', 'title', 'layout', 'choice'].filter((key) => config[key]).map((key) => [key, config[key]]));
+/** game.js 沒寫 id、title、start 時，用 kitan.json 的。 */
+const fallback = ({ config }) => Object.fromEntries(['id', 'title', 'start', 'layout', 'choice'].filter((key) => config[key]).map((key) => [key, config[key]]));
 
 /** 沒有 game.js 時用的定義。 */
-const plainGame = ({ root, config, title }) => ({ id: config.id ?? path.basename(root), title, ...(config.layout ? { layout: config.layout } : {}) });
+const plainGame = ({ root, config, title }) => ({ id: config.id ?? path.basename(root), title, ...(config.start ? { start: config.start } : {}), ...(config.layout ? { layout: config.layout } : {}) });
 
 /**
  * 編譯全部劇本。一次收齊所有錯誤，不必改一個跑一次。

@@ -24,7 +24,7 @@ export default defineGame({
 | `id` | 存檔識別 | 用 `title` |
 | `version` | 存檔格式版本，見[存檔與改版](#存檔與改版) | 0 |
 | `title` | 遊戲名稱。可以是函式，跟著劇情變：`(S) => `第${S.章}章`` | `kitan.json` 的 `title` |
-| `start` | 第一個段落 | 第一個檔案的第一段 |
+| `start` | 第一個段落 | `kitan.json` 的 `start`，再來是第一個檔案的第一段 |
 | `flow` | `'page'` 翻頁時清掉舊文字；`'log'` 一直往下接 | `'page'` |
 | `undo` | 可以回上一步幾次，`0` 是不能回 | 50 |
 | `strict` | `true` 時，讀寫沒宣告過的狀態會報錯 | `false`，[寫過就算宣告](story.md#變數) |
@@ -682,5 +682,7 @@ probes: { 換衣服: (E, pick) => E.act(() => { E.S.衣服 = ['乾的', '濕的'
 | `shell.html` 的 `<div id="mise">` | `<div id="kitan">` | 能 |
 | 玩家的存檔、設定、跨周目的記憶 | | 第一次打開新版時自動帶過來，舊的不會刪 |
 | 指令 `mise dev`、`mise build` | `kitan dev`、`kitan build` | **不能**，`mise` 是另一個常見工具的名字 |
+
+把 `{mise: …}` 改成 `{kitan: …}` 不會影響已經翻好的譯文、玩家的存檔和別人做的模組，引擎把兩種寫法當成同一句。改用 `import … from 'kitan'` 之後編輯器沒有提示的話，把 `jsconfig.json` 裡的 `mise-engine` 也換成 `kitan`。
 
 自己的 `style.css` 如果寫了 `@layer mise`，要改成 `@layer kitan`。

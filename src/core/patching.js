@@ -3,6 +3,7 @@
  * 兩個模組改同一段的不同地方，都會生效；找不到要改的字就說出來，不會默默沒作用。
  */
 
+import { newWords, sameWords } from './oldname.js';
 import { CompileError } from './parse.js';
 
 const HOW = {
@@ -99,7 +100,10 @@ export function applyStep(text, { how, find, all, text: added }) {
   const fresh = dedent(added);
   if (how === 'top') return [...fresh, text].join('\n');
   if (how === 'bottom') return [text.trimEnd(), ...fresh].join('\n');
-  const spots = places(text, find);
+  if (find instanceof RegExp) find = new RegExp(find.source.replace(/(?<!\w)(?:kitan|mise):/g, '(?:kitan|mise):'), find.flags);
+  // 舊模組找的是 {mise: …}，劇本可能已經改成 {kitan: …}，反過來也是
+  const ways = find instanceof RegExp ? [find] : [find, newWords(find), sameWords(find)];
+  const spots = ways.reduce((found, way) => (found.length ? found : places(text, way)), []);
   if (!spots.length) throw Object.assign(new Error('找不到'), { lost: true });
   if (spots.length > 1 && !all) throw Object.assign(new Error('不只一個'), { many: spots.length });
   for (const [from, to] of spots.reverse()) {

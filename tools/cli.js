@@ -156,8 +156,8 @@ const commands = {
     }
     const file = path.join(out, `${safe}.html`);
     await writeFile(file, html);
-    if (!inline) await cp(assetsDir, path.join(out, 'assets'), { recursive: true });
-    console.log(`${file}\n${size(Buffer.byteLength(html))}${inline ? '，單一檔案' : `，另有素材 ${size(total)} 在 assets/，要一起搬`}`);
+    if (!inline && existsSync(assetsDir)) await cp(assetsDir, path.join(out, 'assets'), { recursive: true });
+    console.log(`${file}\n${size(Buffer.byteLength(html))}${inline || !total ? '，單一檔案' : `，另有素材 ${size(total)} 在 assets/，要一起搬`}`);
   },
 
   async mod() {

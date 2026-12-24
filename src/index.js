@@ -171,7 +171,7 @@ export async function boot(definition, { target = document.getElementById('kitan
 
   // 給主控台、傳統 script 套件與測試用的入口。
   // Mise 是舊名字，以前寫的 vendor/ 和主控台指令還在用。
-  globalThis.Kitan = globalThis.Mise = Object.assign(globalThis.Kitan ?? {}, {
+  globalThis.Kitan = globalThis.Mise = Object.assign(globalThis.Kitan ?? globalThis.Mise ?? {}, {
     engine: E, saves, settings: E.settings, mods,
     /** 做模組的人要看原文：await Kitan.source('廚房')；不給名稱就是全部。沒有附原文就是 null。 */
     source: async (name) => {

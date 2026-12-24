@@ -36,7 +36,7 @@ export function near(word, list) {
 const FOLDERS = { story: /\.(?:kitan|mise|md)$/i, assets: /\.\w+$/, data: /\.(?:csv|tsv|ya?ml|json|txt|md)$/i, layouts: /\.html?$/i, lang: /\.(?:csv|tsv|json)$/i, vendor: /\.(?:js|css)$/i };
 const FILES = ['game.js', 'style.css', 'kitan.json', 'shell.html'];
 const SKIP = /^(?:node_modules|dist|\..*)$/;
-const KITAN_KEYS = ['id', 'title', 'lang', 'layout', 'choice', 'icon', 'description', 'fonts', 'mods', 'plugins', 'inline'];
+const KITAN_KEYS = ['id', 'title', 'start', 'lang', 'layout', 'choice', 'icon', 'description', 'fonts', 'mods', 'plugins', 'inline'];
 
 async function walk(dir, base = dir) {
   if (!existsSync(dir)) return [];

@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { sameWords } from '../src/core/oldname.js';
 import { Engine } from '../src/core/engine.js';
 import { Store } from '../src/core/store.js';
 import { compileNow } from '../src/core/lang.js';
@@ -259,10 +260,10 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
       const units = collect({ sources: story.sources, E, definition, scripts, layouts, lang: first });
       for (const { code, table } of tongues) {
         const where = `lang/${langFiles[code][0]}`;
-        const own = new Map(units.map((unit) => [unit.text, unit]));
+        const own = new Map(units.map((unit) => [sameWords(unit.text), unit]));
         for (const [from, to] of langs[code]) {
-          const wrong = String(to).trim() && own.has(String(from).normalize('NFC').trim()) && damage(from, to);
-          if (wrong) errors.push(`${rowOf(code, from)}  「${brief(from)}」：${wrong}（${own.get(String(from).normalize('NFC').trim()).where}）`);
+          const wrong = String(to).trim() && own.has(sameWords(from).normalize('NFC').trim()) && damage(from, to);
+          if (wrong) errors.push(`${rowOf(code, from)}  「${brief(from)}」：${wrong}（${own.get(sameWords(from).normalize('NFC').trim()).where}）`);
         }
         for (const [file, source] of story.sources) {
           for (const piece of split(source, file)) {

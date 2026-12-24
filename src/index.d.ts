@@ -641,6 +641,8 @@ export interface Output {
   tag(name: string, args?: any[], named?: Record<string, any>): void;
   /** 把一段文字當成劇本印出來。不要給玩家打的字 */
   kitan(text: any): void;
+  /** @deprecated 舊名字，跟 kitan() 一樣 */
+  mise(text: any): void;
   /** 記住一件事，下一輪也記得 */
   remember(name: string, value: any): void;
   /** 忘掉；不給名稱是全部 */
@@ -998,6 +1000,6 @@ declare global {
     /** 劇本原文；不給名稱是全部，沒有附就是 null */
     source(passage?: string): Promise<string | null>;
   };
-  /** @deprecated 0.1.0 以前的舊名字，跟 Kitan 是同一個東西 */
+  /** @deprecated 舊名字，跟 Kitan 是同一個東西 */
   var Mise: typeof Kitan;
 }
