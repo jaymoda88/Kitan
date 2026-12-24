@@ -148,7 +148,7 @@ test('劇本文件裡的每一段範例都編得過', () => {
 });
 
 test('狀態裡引擎自己的欄位：給作者讀的都有文件', () => {
-  const inside = ['_once', '_local', '_log', '_cast', '_look', '_audio', '_rest', '_seen', '_return', '_timers']; // 引擎記帳用
+  const inside = ['_once', '_local', '_log', '_cast', '_look', '_audio', '_tuned', '_rest', '_seen', '_return', '_timers']; // 引擎記帳用
   const all = Object.keys(boot().S).filter((name) => name.startsWith('_'));
   same(all.filter((name) => !inside.includes(name)), [...members('State')].filter((name) => name.startsWith('_')), '狀態');
   documented(all.filter((name) => !inside.includes(name)), ['api'], '狀態');
@@ -158,9 +158,9 @@ test('E、E.store、o 的公開成員都有文件和型別', () => {
   let o;
   const E = boot({ on: { enter: (payload) => void (o = payload.o) } });
   const inside = {
-    Engine: ['initialState', 'turn', 'local', 'iterate', 'passage', 'unknown', 'lost', 'describeCost', 'schema', 'defaults', 'again', 'posed', 'returning', 'read', 'write', 'fit', 'put', 'reveal', 'retouch', 'tick', 'piece', 'openings', 'guessed', 'unknownTag', 'edgesOf', 'window', 'shut', 'curtain', 'panelList', 'steady', 'popups', 'script', 'scripts', 'ours', 'suspect'],
-    Store: ['readonly', 'tail', 'recover', 'locked', 'declare', 'effect', 'untracked', 'flush', 'begin', 'abort', 'forget', 'undo', 'lastStepSize', 'replace', 'merge', 'track', 'trigger', 'note', 'notes', 'redo'],
-    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet', 'fixed', 'tip', 'insert', 'params', 'at', 'base', 'H', 'dialogs', 'stage', 'wants', 'spot', 'host'],
+    Engine: ['initialState', 'turn', 'local', 'iterate', 'passage', 'unknown', 'lost', 'describeCost', 'schema', 'defaults', 'again', 'posed', 'returning', 'read', 'write', 'fit', 'put', 'reveal', 'kept', 'mark', 'submit', 'retouch', 'tick', 'piece', 'openings', 'guessed', 'unknownTag', 'edgesOf', 'window', 'shut', 'curtain', 'panelList', 'steady', 'popups', 'script', 'scripts', 'ours', 'suspect'],
+    Store: ['readonly', 'tail', 'recover', 'locked', 'declare', 'effect', 'untracked', 'flush', 'begin', 'abort', 'forget', 'undo', 'lastStepSize', 'replace', 'merge', 'absorb', 'track', 'trigger', 'note', 'notes', 'redo'],
+    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'keep', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet', 'fixed', 'tip', 'insert', 'params', 'at', 'base', 'H', 'dialogs', 'stage', 'wants', 'spot', 'host'],
   };
   const check = (Type, all, page) => {
     for (const name of inside[Type]) assert.ok(all.includes(name), `${Type}.${name} 已經不在了，可以從內部清單拿掉`);
@@ -201,7 +201,7 @@ test('mise-engine 匯出的每個名字都有文件和型別', () => {
 });
 
 test('文件之間的連結都連得到', () => {
-  const pages = { 'README.md': read('README.md'), ...Object.fromEntries(['game', 'story', 'layout', 'api', 'plugins', 'sugarcube'].map((name) => [`docs/${name}.md`, read(`docs/${name}.md`)])) };
+  const pages = { 'README.md': read('README.md'), ...Object.fromEntries(['game', 'story', 'recipes', 'layout', 'api', 'plugins', 'sugarcube'].map((name) => [`docs/${name}.md`, read(`docs/${name}.md`)])) };
   const slug = (title) => title.replace(/`/g, '').trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
   for (const [page, text] of Object.entries(pages)) {
     for (const [, target] of text.replace(/```[\s\S]*?```|`[^`\n]+`/g, '').matchAll(/\]\((?!https?:)([^)]+)\)/g)) {

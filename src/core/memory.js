@@ -48,6 +48,11 @@ export class Memory {
     this.#change((changes) => changes.set(name, JSON.parse(text)));
   }
 
+  /** 這一步裡有沒有改到。 */
+  get dirty() {
+    return Boolean(this.#pending && (this.#pending.changes.size || this.#pending.clear));
+  }
+
   /** 忘掉一項。 */
   delete(name) {
     this.#change((changes) => changes.set(name, undefined));

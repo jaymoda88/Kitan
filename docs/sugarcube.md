@@ -58,14 +58,23 @@ mise import 舊遊戲.html 新遊戲 --report
 
 ### 能轉多少
 
-SugarCube 官方文件裡 101 段含 macro 的程式碼：轉好 90 段，要手改 11 段，失敗 0 段。要手改的是 `<<addclass>>` 這類直接改網頁的、`<<back>>` 指定段落的、`<<copy>>`、時間寫成變數的 `<<timed>>`，還有範例本身沒寫完整的。
+SugarCube 官方文件裡 101 段含 macro 的程式碼：
+
+| | 段 | 意思 |
+|---|---:|---|
+| 轉好，做的事一樣 | 79 | |
+| 轉好，但有一點不同 | 11 | 差在哪寫在報告裡，例如按鈕的 class 改成包在外面一層 |
+| 要手改 | 11 | 原文留在原地，標了行號 |
+| 失敗 | 0 | |
+
+要手改的是 `<<addclass>>` 這類直接改網頁的、`<<back>>` 指定段落的、`<<copy>>`、時間寫成變數的 `<<timed>>`，還有範例本身沒寫完整的。
 
 五款現成的大型遊戲（跟[差距研究](research/A-差距與自由度.md)用的不完全一樣，編號另外排）：
 
 | | 段落 | 轉好 | 只差自訂 macro | 要自己看 | 沒成功 | 自訂 macro |
 |---|---:|---:|---:|---:|---:|---:|
-| 一 | 20,713 | 2,915 | 14,956 | 2,839 | 3 | 571 種 |
-| 二 | 7,421 | 1,285 | 6,041 | 92 | 3 | 7 種 |
+| 一 | 20,713 | 2,920 | 14,937 | 2,853 | 3 | 571 種 |
+| 二 | 7,421 | 1,286 | 6,041 | 91 | 3 | 7 種 |
 | 三 | 5,287 | 1,072 | 4,134 | 81 | 0 | 8 種 |
 | 四 | 1,622 | 868 | 487 | 267 | 0 | 36 種 |
 | 五 | 764 | 289 | 40 | 434 | 1 | 24 種 |
@@ -99,10 +108,11 @@ SugarCube 官方文件裡 101 段含 macro 的程式碼：轉好 90 段，要手
 | `<<timed 2s>>`、`<<repeat 1s>>`、`<<stop>>` | `@timer 2s`、`@every 1s`、`@stop` |
 | `<<type 30ms>>…<</type>>` | `{fx type speed=30ms}…{/fx}` |
 | `<<audio "a" loop volume 0.5 play>>` | `@audio a.mp3 play loop volume=0.5` |
-| `<<audio "a" fadeoverto 5 0.2>>` | `@audio a.mp3 volume=0.2 fade=5s` |
+| `<<audio "a" fadeoverto 5 0.2>>` | `@audio a.mp3 play volume=0.2 fade=5s` |
+| `<<audio "a" volume 0.25 fadeto 0.75>>` | `@audio a.mp3 play from=0.25 volume=0.75 fade=5s` |
 | `<<audio ":ui:not(a)" stop>>` | `@audio :ui:not(a) stop` |
 | `<<playlist "b" shuffle play>>` | `@playlist b play shuffle` |
-| `<<masteraudio volume 0.5>>` | `@audio :master volume=0.5` |
+| `<<masteraudio volume 0.5>>`、`<<masteraudio load>>` | `@audio :master volume=0.5`、`@audio :all load` |
 | `<<cacheaudio>>`、`<<createaudiogroup>>`、`<<createplaylist>>` | `game.js` 的 [`audio`](game.md#聲音) |
 | `<<waitforaudio>>` | [`preload`](game.md#開場前先載好) |
 | `''粗''`、`//斜//`、`==刪除==` | `**粗**`、`*斜*`、`~~刪除~~` |
@@ -133,9 +143,9 @@ SugarCube 的功能拆成 665 項，每一項 Mise 做到沒有，記在 [`parit
 npm run parity
 ```
 
-0.0.7 完整做到 455 項，佔 70%；0.0.6 是 370 項，佔 57%。要自己再寫一段程式才有的、或做得到但有限制的，算「部分」。差最多的是給程式呼叫的 API。比例不算 14 項「不需要」的。
+0.0.8 完整做到 451 項，佔 69%；連同「部分」是 85%。0.0.7 寫的 455 項有幾項算得太寬，重看之後降下來了。要自己再寫一段程式才有的、或做得到但有限制的，算「部分」。差最多的是給程式呼叫的 API。比例不算 14 項「不需要」的。
 
-標「有」的每一項都附了測試的名稱，測試不在了就會失敗，不能自己說了算。項目怎麼來的，見[盤點](research/B-SugarCube全功能盤點.md)。
+標「有」的每一項，還有 macro 的每一個「部分」，都附了測試的名稱，測試不在了就會失敗，不能自己說了算。項目怎麼來的，見[盤點](research/B-SugarCube全功能盤點.md)。
 
 ## Mise 目前的限制
 

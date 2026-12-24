@@ -68,6 +68,16 @@
     same(live()[0].muted, true);
   });
 
+  check('22 from：從指定的音量開始淡，正在播的也會先跳過去', async (E, say) => {
+    say('audio 話 play', { fade: '2s', from: 0.8, volume: 1 });
+    await until(() => live().length, '沒有開始播');
+    yes(live()[0].volume > 0.75 * 0.35 && live()[0].volume < 0.95 * 0.35, `一開始是 ${live()[0].volume}`);
+    say('audio 話 play', { fade: '2s', from: 0.2, volume: 1 });
+    await wait(60);
+    yes(live()[0].volume < 0.4 * 0.35, `沒有從 0.2 開始：${live()[0].volume}`);
+    say('audio 話 stop', { fade: 0 });
+  });
+
   check('22 換背景音樂：舊的淡出、新的淡入；同一首不重來', async (E, say) => {
     say('bgm 長.wav');
     await on('bgm');
@@ -94,6 +104,41 @@
     same(heard, ['play 甲', 'end 甲', 'play 乙', 'end 乙', 'play 丙', 'end 丙']);
     say('playlist 有壞的 play');
     await until(() => E.audio.info('清單:有壞的').name === 'bgm/甲.wav' && E.audio.info('清單:有壞的').playing, '壞的沒有跳過');
+  });
+
+  check('22 群組、播放清單：先載、音量、靜音、跳秒、淡入淡出、暫停，每個動作都真的有效', async (E, say) => {
+    const key = '清單:旅店';
+    const info = (name) => E.audio.info(name);
+    say('playlist 旅店 load');
+    await wait(60);
+    same([info(key), live().length], [null, 0]);
+    say('playlist 旅店 play', { fade: '400ms', volume: 0.5 });
+    await until(() => info(key)?.playing && info(key).fading, '清單沒有淡入');
+    same([info(key).paused, info(key).volume], [false, 0.5]);
+    await until(() => !info(key).fading, '清單淡不完');
+    say('playlist 旅店 mute');
+    await until(() => live().at(-1).muted, '清單沒有靜音');
+    say('playlist 旅店 unmute');
+    await until(() => !live().at(-1).muted && !info(key).fading, '清單的聲音沒有回來');
+    say('playlist 旅店 pause', { fade: '300ms' });
+    await until(() => info(key).fading, '暫停沒有淡出');
+    await until(() => info(key).paused && !info(key).playing && !live().length, '清單沒有淡出後暫停');
+    say('playlist 旅店 stop', { fade: 0 });
+    say('playlist 旅店 unload');
+    same(info(key), null);
+
+    const both = ['雨', '海浪'];
+    say('audio :環境 play loop', { fade: 0 });
+    await until(() => both.every((name) => info(name)?.playing), '群組沒有一起播');
+    say('audio :環境', { volume: 0.2, time: '0.5s', fade: '400ms' });
+    await wait(80);
+    same(both.map((name) => [info(name).volume, info(name).fading, info(name).time >= 0.4, info(name).loop]), [[0.1, true, true, true], [0.2, true, true, true]]);
+    say('audio :環境 mute');
+    await until(() => live().every((audio) => audio.muted), '群組沒有靜音');
+    say('audio :環境 pause', { fade: 0 });
+    await until(() => both.every((name) => info(name).paused) && !live().length, '群組沒有暫停');
+    say('audio :環境 stop', { fade: 0 });
+    same(both.map((name) => info(name)), [null, null]);
   });
 
   check('22 讀檔後接回同一首、同一個清單位置；一次性的不補播', async (E, say) => {

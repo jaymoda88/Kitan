@@ -25,6 +25,10 @@ export function readClock(minutes, phases) {
     minutes: inDay,
     text: `${pad(h)}:${pad(m)}`,
     phase,
+    /** 劇本裡直接寫 {clock} 就是印時間。 */
+    toString() {
+      return this.text;
+    },
     /** clock.between('20:00', '02:00') 可以跨午夜。 */
     between(from, to) {
       const a = parseTime(from);

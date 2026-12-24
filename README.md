@@ -38,6 +38,7 @@ npm run demo
 
 | 範例 | 看什麼 |
 |---|---|
+| `examples/hold-the-line` | 別掛。停電的颱風夜，三條線，一顆電池。粒子拼出你從電話裡聽到的東西，問得越多越完整 |
 | `examples/harbor-inn` | 雨港旅店。場景動畫、會走動的 NPC、能換衣服的立繪 |
 | `examples/phone-chat` | 手機聊天。整頁換成一支手機，訊息一則一則冒出來 |
 | `examples/market` | 買賣。貨物和事件都在試算表裡 |
@@ -48,9 +49,12 @@ npm run demo
 node tools/cli.js dev examples/duel
 ```
 
-還有一個示範怎麼放第三方套件，第一次要先裝：
+「別掛」和放第三方套件的 `examples/libs`，第一次要先裝：
 
 ```bash
+npm install --prefix examples/hold-the-line
+node tools/cli.js dev examples/hold-the-line
+
 npm install --prefix examples/libs
 node tools/cli.js dev examples/libs
 ```
@@ -68,7 +72,7 @@ node tools/cli.js dev ../我的遊戲
 |---|---|
 | `mise dev` | 開發伺服器。按 `` ` `` 開除錯面板，`/map` 是段落地圖。`--start 廚房` 直接從那一段開始 |
 | `mise import 舊遊戲.html 新遊戲` | [把 SugarCube 遊戲轉成 Mise 專案](docs/sugarcube.md#把現有的遊戲搬過來) |
-| `mise check` | 檢查斷掉的連結、打錯的變數、缺少的素材，再自動亂走劇情找錯 |
+| `mise check` | 檢查斷掉的連結、打錯的變數、缺少的素材、`game.js` 和資料表的錯，指出檔名和行號，再自動亂走劇情找錯。[會抓什麼](docs/game.md#mise-check-會抓什麼) |
 | `mise layout 側欄` | 把那種畫面複製成自己的檔案，之後隨便改 |
 | `mise lang en` | 把要翻的字整理成 `lang/en.csv`，填好就多一種語言。再跑一次會補上新句子 |
 | `mise build` | 打包到 `dist/`。素材在 12 MB 以內會做成單一 HTML，超過就分開放 |
@@ -121,6 +125,7 @@ node tools/cli.js dev ../我的遊戲
 ## 文件
 
 - [劇本語法](docs/story.md)
+- [常見的做法](docs/recipes.md)：原地更新的商店、看得到倒數的選擇、看之前的文字
 - [版面與樣式](docs/layout.md)
 - [game.js：數值、立繪、NPC、場景、面板](docs/game.md)
 - [API：寫面板和外掛時用的](docs/api.md)

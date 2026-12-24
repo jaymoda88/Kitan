@@ -57,11 +57,14 @@ function wire(node, { E, effect, signal }, current) {
     return node.value;
   };
 
+  let shown = false;
   effect(() => {
     const active = current();
     node.disabled = off || !active;
-    if (!active) return; // 離開這一段之後，停在最後的樣子
+    if (!active && shown) return; // 離開這一段之後，停在最後的樣子
+    shown = true;
     const value = E.read(spec.to);
+    if (!active && value === undefined) return; // 重新整理後，前一段的 _變數 已經不在了
     // 數字打到一半（例如想打 15，先打了 1）時不要搶著改
     if (kind === 'number' && focused() === node && E.fit(spec, node.value) !== value) return;
     show(value);
@@ -93,7 +96,7 @@ function wire(node, { E, effect, signal }, current) {
       if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || !current()) return;
       event.preventDefault();
       put(read());
-      E.go(spec.enter);
+      E.submit(spec.enter, node.closest('dialog[data-key]')?.dataset.key ?? null);
     }, { signal });
   }
   return undefined;

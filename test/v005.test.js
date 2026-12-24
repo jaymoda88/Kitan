@@ -315,8 +315,8 @@ test('17 用程式畫的視窗不算一步；段落同名就用段落的', () =>
   const before = own.S._turn;
   own.open('settings');
   pick(own, '設');
-  // 段落做的設定也一樣：打開來看不算一步，也不進存檔
-  assert.deepEqual([heard, own.S._turn - before, own.S._dialogs.length, plain(own.view('settings').html)], [['settings', 'settings'], 1, 0, '我自己做的設定']);
+  // 段落做的設定也一樣：打開來看不算一步，也不進存檔。用選項打開也不算
+  assert.deepEqual([heard, own.S._turn - before, own.S._dialogs.length, plain(own.view('settings').html)], [['settings', 'settings'], 0, 0, '我自己做的設定']);
 });
 
 test('17 存檔帶著開著的視窗；改版後沒有那一段就不開；壞掉的說得清楚', () => {

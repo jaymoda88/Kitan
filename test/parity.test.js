@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { Engine, Saves, compileNow, memoryBackend } from '../src/core/index.js';
+import { visibleText } from '../src/core/output.js';
 import { audioSystem } from '../src/view/audio.js';
 import { bundle, openProject, toHtml } from '../tools/project.js';
 import { STATUS, readParity, tally, testNames } from '../tools/parity.js';
@@ -23,10 +24,12 @@ const pick = (E, label) => E.choose(E.menu().find((item) => item.label === label
 
 // ---- 計分表自己 ------------------------------------------------------------
 
-test('計分表：每個「有」都附上真的存在的測試', async () => {
+test('計分表：每個「有」、macro 的每個「部分」都附上真的存在的測試', async () => {
   const { items } = await readParity();
   const names = await testNames();
-  const bad = items.filter((item) => item.status === '有' && !names.has(item.test)).map((item) => `${item.class}／${item.name}：${item.test ?? '沒有附測試'}`);
+  // Macro 是最常用的，「部分」也要證明那一部分真的有
+  const need = (item) => item.status === '有' || (item.class === 'Macro' && item.status === '部分') || item.test;
+  const bad = items.filter((item) => need(item) && !names.has(item.test)).map((item) => `${item.class}／${item.name}：${item.test ?? '沒有附測試'}`);
   assert.deepEqual(bad, []);
 });
 
@@ -109,6 +112,64 @@ test('對標 @for 裡的選項記得當下的值', () => {
   const E = boot(':: a\n@for _x of ["甲", "乙", "丙"]\n+ 選{_x}\n  拿到{_x}\n@end');
   pick(E, '選乙');
   assert.match(shown(E), /拿到乙/);
+});
+
+test('對標 <<print>>：平常跳脫；值裡有標記的用 {mise:}，有 HTML 的用 {html:}', () => {
+  const state = { 字: '**粗** [[去->b]] <i>x</i>' };
+  assert.equal(show('{$字}', { state }), '<p>**粗** [[去-&gt;b]] &lt;i&gt;x&lt;/i&gt;</p>');
+  assert.match(show('{mise: $字}', { state }), /<strong>粗<\/strong> <button[^>]*data-goto="b"[^>]*>去<\/button> <i>x<\/i>/);
+  assert.match(show('{html: $字}', { state }), /<i>x<\/i>/);
+});
+
+test('對標 <<linkappend>> <<linkprepend>>：點了之後原本的字留著，內容接在後面或前面', () => {
+  const E = boot(':: a\n我看到{reveal 門}門後的人{/reveal}、{reveal 光}有光{/reveal}');
+  const read = () => visibleText(E).html.replace(/<span hidden>.*?<\/span>/g, '').replace(/<[^>]+>/g, '');
+  assert.match(read(), /我看到門.*光/);
+  for (const [, id] of [...visibleText(E).html.matchAll(/ data-reveal="([^"]*)"/g)]) E.reveal(id);
+  assert.equal(read(), '我看到門後的人、有光');
+});
+
+test('對標 <<back>>：文字連結和選項都能退一步，沒得退就鎖著', () => {
+  const E = boot(':: a\n+ 走 -> b\n:: b\n[[反悔->@back]]\n+ 退 -> @back');
+  pick(E, '走');
+  assert.match(shown(E), /data-goto="@back"/);
+  pick(E, '退');
+  assert.equal(E.S._passage, 'a');
+});
+
+test('對標 <<addclass>> <<removeclass>> <<toggleclass>>：class 寫成數值，數值變了就跟著換', () => {
+  const E = boot(':: a\n@live\n<div class="牆 {$天氣}">字</div>\n@end\n+ 下雨\n  @set $天氣 = "雨"\n+ 停\n  @set $天氣 = ""', { state: { 天氣: '' } });
+  const now = () => /<div class="(牆[^"]*)"/.exec(visibleText(E).html)[1].trim();
+  const seen = [now()];
+  for (const label of ['下雨', '停']) seen.push((pick(E, label), now()));
+  assert.deepEqual(seen, ['牆', '牆 雨', '牆']);
+});
+
+test('對標 <<masteraudio>>：總音量、靜音、全停、全部先載好', () => {
+  const E = boot(':: a\n一', { audio: { tracks: { 甲: '甲.mp3', 乙: '乙.mp3' } }, assets: { '甲.mp3': '甲', '乙.mp3': '乙' } });
+  const loaded = [];
+  E.audio.driver = { info: () => ({}), load: (name) => loaded.push(name), unload: (name) => loaded.push(`-${name}`) };
+  const run = (target, actions, options) => E.act(() => E.audio.run(target, actions, options));
+  run(':all', 'load');
+  run('甲', 'play');
+  run(':master', 'mute', { volume: 0.5 });
+  assert.deepEqual([loaded, E.audio.wanted()[0].muted, E.audio.wanted()[0].volume], [['甲', '乙'], true, 0.5]);
+  run(':master', 'unmute');
+  assert.equal(E.audio.wanted()[0].muted, false);
+  run(':master', 'stop');
+  assert.deepEqual(E.audio.wanted(), []);
+  run(':all', 'unload');
+  assert.deepEqual(loaded.slice(2), ['-甲', '-乙']);
+});
+
+test('對標 <<removeaudiogroup>> <<removeplaylist>>：用程式拿掉', () => {
+  const E = boot(':: a\n一', { audio: { tracks: { 甲: '甲.mp3' }, groups: { 組: ['甲'] }, lists: { 單: ['甲'] } }, assets: { '甲.mp3': '甲' } });
+  E.audio.run(':組', 'stop');
+  assert.deepEqual([E.audio.groups.has('組'), E.audio.groups.get('組'), E.audio.lists.has('單'), E.audio.lists.get('單').length], [true, ['甲'], true, 1]);
+  E.audio.groups.delete('組');
+  E.audio.lists.clear();
+  assert.throws(() => E.audio.run(':組', 'stop'), /找不到/);
+  assert.throws(() => E.audio.playlist('單', 'play'), /找不到/);
 });
 
 test('對標 @include 可以包在 HTML 標籤裡', () => {

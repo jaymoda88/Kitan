@@ -87,14 +87,16 @@ function contains(node, target, seen = new Set()) {
 export function nearest(word, candidates) {
   let best = null;
   let bestScore = Infinity;
+  const han = (text) => /\p{Script=Han}/u.test(text);
   for (const candidate of candidates) {
+    if (word.length === 1 && han(word) !== han(candidate)) continue; // 只有一個字的，至少要同是中文或同是英數才猜
     const score = distance(word, candidate);
     if (score < bestScore) [best, bestScore] = [candidate, score];
   }
   return bestScore <= Math.max(1, Math.floor(word.length / 2)) ? best : null;
 }
 
-function distance(a, b) {
+export function distance(a, b) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     const next = [i];
@@ -118,6 +120,7 @@ export class Store {
   #active = null;
   #frames = [];
   #evicted = null;
+  #loose = []; // 一步都還沒走之前，計時改了什麼
   #ahead = []; // 退回來的步，還可以再往前走
   #aside = [];
   #base = null; // 最早能退到的那個狀態的註記
@@ -450,13 +453,15 @@ export class Store {
 
   /** 開始新的一步。之後的寫入都算在這一步。 */
   begin() {
-    this.#aside = this.#ahead;
+    if (this.#frames.length >= Math.max(1, this.depth)) this.#loose = []; // 最早的那一步要丟了，起點就不是原來的起點
+    this.#aside = [...this.#ahead]; // 要抄一份：還原時 undo() 會把壞掉的那一步放進 #ahead
     this.#future([]);
     this.#frames.push([]);
     // 至少留一步：就算關掉「回上一步」，出錯時還是要能整步還原。
     this.#evicted = this.#frames.length > Math.max(1, this.depth) ? this.#frames.shift() : null;
     this.#oldBase = this.#base;
     if (this.#evicted) this.#base = this.#evicted.note ?? null;
+    this.#trigger(this, 'steps');
   }
 
   /** 這一步失敗了：整步還原，連開始時擠掉的那一步歷史也放回來。 */
@@ -472,22 +477,51 @@ export class Store {
     this.#frames.unshift(this.#evicted);
     this.#base = this.#oldBase;
     this.#evicted = null;
+    this.#trigger(this, 'steps');
   }
 
-  /** 把最近一步併進前一步：按「回上一步」時一起退。計時器每秒動一次，才不會把玩家的步數擠掉。 */
-  merge() {
+  /**
+   * 把最近一步併進前一步：按「回上一步」時一起退。計時器每秒動一次，才不會把玩家的步數擠掉。
+   * how 是計時做的事：另外記著從哪裡開始是計時改的，見 absorb()。
+   */
+  merge(how = null) {
     const last = this.#frames.pop();
     if (!last) return;
     this.#restore();
-    this.#frames.at(-1)?.push(...last);
+    const step = this.#frames.at(-1) ?? this.#loose;
+    if (how) {
+      step.split ??= step.length;
+      const ticks = (step.ticks ??= []);
+      if (ticks.at(-1)?.[0] === how) ticks.at(-1)[1] += 1;
+      else ticks.push([how, 1]);
+    }
+    step.push(...last);
+    this.#trigger(this, 'steps');
+  }
+
+  /**
+   * 計時換了段落，這一下自己算一步。之前在原段落一秒一秒改的，都搬進這一步：
+   * 退一步就回到計時還沒開始走的樣子，不是「剩 0 秒」。回傳搬了哪些：[[計時的代號, 幾下], …]。
+   */
+  absorb() {
+    const last = this.#frames.at(-1);
+    const step = (this.#frames.length > 1 ? this.#frames.at(-2) : this.#evicted) ?? this.#loose;
+    const { split, ticks = [] } = step;
+    if (split === undefined) return [];
+    last.unshift(...step.splice(split));
+    delete step.split;
+    delete step.ticks;
+    return ticks;
   }
 
   /** 忘掉過去，把現在當成起點。 */
   forget() {
     this.#base = this.#frames.at(-1)?.note ?? null;
     this.#frames = [];
+    this.#loose = [];
     this.#future([]);
     this.#evicted = null;
+    this.#trigger(this, 'steps');
   }
 
   /** 替最近一步寫個註記，開發面板列出每一步時用。 */
@@ -518,6 +552,7 @@ export class Store {
     if (!frame) return false;
     to.push(Object.assign(this.#apply(frame), { note: frame.note }));
     this.#trigger(this, 'ahead');
+    this.#trigger(this, 'steps');
     return true;
   }
 
@@ -585,6 +620,7 @@ export class Store {
 
   /** 可以退幾步。關掉「回上一步」時，留著備用的那一步不算。 */
   get steps() {
+    this.#track(this, 'steps');
     return Math.min(this.#frames.length, this.depth);
   }
 
@@ -601,6 +637,7 @@ export class Store {
     const texts = () => new Map(Object.entries(this.#root).map(([key, value]) => [key, JSON.stringify(value)]));
     const found = [];
     let now = texts();
+    const frames = [...this.#frames];
     count = Math.min(count, this.steps);
     for (let i = 0; i < count; i++) {
       const { note = null } = this.#frames.at(-1);
@@ -613,6 +650,7 @@ export class Store {
     }
     const base = this.notes.base;
     for (let i = 0; i < count; i++) this.redo();
+    this.#frames = frames; // 內容一樣，但原本的還記得哪些是計時改的
     return { steps: found, base };
   }
 
@@ -623,7 +661,9 @@ export class Store {
       return Object.assign(patches, { note: note ?? undefined });
     });
     this.#base = base;
+    this.#loose = [];
     this.#trigger(this, 'ahead');
+    this.#trigger(this, 'steps');
   }
 
   // ---- 存讀 -------------------------------------------------------------
@@ -647,7 +687,9 @@ export class Store {
       this.#frames = frames;
       this.#future(ahead);
       this.#base = base;
+      this.#loose = [];
       this.#evicted = null;
+      this.#trigger(this, 'steps');
       for (const key of keys) this.#trigger(this.#root, key);
       this.#trigger(this.#root, KEYS);
     };

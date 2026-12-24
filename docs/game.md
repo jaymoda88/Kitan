@@ -35,7 +35,7 @@ export default defineGame({
 | `choice` | 選項的長相，見[選項用自己的 HTML](layout.md#選項用自己的-html) | |
 | `groups` | 選項分組的排法：`{ 移動: { order: 9, compact: true } }`。`order` 越大越後面，`compact` 是小一號、排密一點，`quiet` 是選了沒印字就不留下「› 選了什麼」，`mount` 是[整組自己畫](layout.md#整組選項自己畫) | |
 | `controls` | 設定視窗的開關和拉桿換成自己的，見[玩家的設定](#玩家的設定) | |
-| `layout` | 選一個畫面，再換掉其中幾塊：`{ preset: '側欄', 右: '背包' }`，見[版面](layout.md)。`columns: '320px 1fr 280px'` 改三欄的寬度，`hide: ['vitals']` 藏掉內建面板 | 三欄 |
+| `layout` | 選一個畫面，再換掉其中幾塊：`{ preset: '側欄', 右: '背包' }`，見[版面](layout.md)。`columns: '320px 1fr 280px'` 改三欄的寬度，`hide: ['vitals']` 藏掉內建面板 | 簡潔 |
 | `theme` | 一開始的顏色，內建 `'light'`；也可以是自己在 `style.css` 寫的名稱 | 深色 |
 | `helpers` | 自己的函式，劇本裡用 `fn.名稱()` | |
 | `setup(E)` | 引擎準備好、還沒開場時執行一次 | |
@@ -426,6 +426,7 @@ mise lang en
 | `turn:done` | 這一步確定成立 | `input` |
 | `render` | 一段新的文字剛放上畫面。讀檔後也會來 | `el` `passage` `cleanup` |
 | `leave` | 一段文字要收掉。`wait(動畫)` 播完才真的拿掉 | `el` `passage` `wait` `still` |
+| `refused` | 在輸入框按 Enter，但通往那一段的選項鎖著。引擎會跳通知說原因 | `reasons` |
 | `choices` | 選項畫好了 | `el` `still`，跟剛才不同批時 `fresh` 是 `true` |
 | `layout:leave` `layout` | 要換版面、換好了。前面那個也能 `wait` | `el` `from` `to` `still`，前面那個還有 `wait` |
 | `load` `back` `forward` `saved` | 讀檔、回上一步、往前一步、存好 | `load` 有 `save`，`saved` 有 `slot` |
@@ -601,7 +602,25 @@ migrations: { 2: (state) => { state.金錢 = state.錢; delete state.錢; } },
 
 讀檔時也會檢查規則：超出上下限的會收回範圍內，型別不對或選項已經不存在的，那一格改用預設值。
 
-## 給 `mise check` 的提示
+## `mise check` 會抓什麼
+
+每一條都會指出檔名，大多有行號。有 ✗ 的要修，有 ・ 的看一眼就好。
+
+| 在哪裡 | 抓什麼 |
+|---|---|
+| 劇本 | 印出 `[object Object]`、斷掉的連結、打錯的指令和變數（`_暫存` 也算）、沒關的標籤和 `@end`、全形符號、少了空格的 `:: 段落`、走不到的段落 |
+| 素材 | 找不到的圖片和聲音、空檔案、副檔名和內容不合、`style.css` 和 `shell.html` 裡的路徑 |
+| `game.js` | 語法錯、匯入錯、打錯的欄位名稱、立繪和場景的圖、作息表裡不存在的場景 |
+| `data/` | 少一格、多逗號、`{mise: …}` 會用到的那幾欄裡的劇本 |
+| `lang/` | 語言代號、翻譯裡寫壞的語法 |
+| `layouts/`、`style.css` | 打錯的 `data-` 和樣式變數、從骨架選進面板所以沒有作用的選擇器 |
+| 資料夾 | 拼錯的資料夾、放錯地方的檔案、副檔名 `.htm`、不是 UTF-8 的檔 |
+
+最後自動亂走 60 輪，把玩到一半才會出的錯找出來，附上走到那裡的步驟。
+
+`game.js` 在電腦上跑，沒有瀏覽器。最上層就用到 `window`、`document` 時，會先拿假的代替再檢查；要用瀏覽器的東西，寫在 `setup`、`mount` 裡比較穩。
+
+### 給它的提示
 
 亂走測試只會按選項。面板上的按鈕寫在 `probes`，它才會試：
 

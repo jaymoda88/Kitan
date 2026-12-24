@@ -102,6 +102,7 @@ export function rewrite(code, scope, vars, english = true) {
         vars.add(word.slice(1));
         out += `S.${word.slice(1)}`;
       } else if (!isMember && !isKey && word.length > 1 && word[0] === '_' && !scope.includes(word)) {
+        vars.temp?.(word.slice(1));
         out += `T.${word.slice(1)}`;
       } else out += word;
     }

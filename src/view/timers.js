@@ -5,6 +5,8 @@ import { windowOf } from '../core/output.js';
  * 有視窗開著的時候，只有最上面那個視窗自己的計時在走。
  */
 const STEP = 50;
+/** 一次最多算過了幾毫秒。瀏覽器忙的時候會慢到一秒一次；再久就是電腦睡著了，那段時間不算。 */
+const MOST = 1500;
 
 export function timerSystem({ E, S, effect, cleanup }) {
   const waiting = new Map(); // 計時的代號 → 還剩幾毫秒
@@ -16,7 +18,7 @@ export function timerSystem({ E, S, effect, cleanup }) {
 
   const step = () => {
     const now = performance.now();
-    const passed = now - last;
+    const passed = Math.min(now - last, MOST);
     last = now;
     if (paused()) return;
     const top = [...document.querySelectorAll('dialog[open]')].at(-1);

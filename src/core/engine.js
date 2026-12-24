@@ -1,5 +1,5 @@
 import { Store, nearest, stat, isStat, toRaw } from './store.js';
-import { Output, TEXT, WINDOW, brief, deeper, dialogOf, escapeHtml, openReveal, placeKey, visibleText, whereIs, windowOf } from './output.js';
+import { Output, TEXT, WINDOW, brief, deeper, dialogOf, escapeHtml, lateReveal, openReveal, placeKey, visibleText, whereIs, windowOf } from './output.js';
 import { dice, hash, step } from './random.js';
 import { DAY, PHASES, duration, parseTime, readClock } from './clock.js';
 import { startValues } from './expr.js';
@@ -35,6 +35,7 @@ const INTERNAL = {
   _layout: null, // 用哪一個版面；null 是 default
   _theme: null, // 用哪一組顏色；null 是 game.js 的 theme
   _audio: {}, // 持續播放的聲音
+  _tuned: {}, // 沒在播的聲音先調好的音量，見 audio.js
   _foreign: null, // 讀過別人給的存檔：'risky' 表示裡面有看起來像劇本的文字，見 script()
   _rest: {}, // 整數數值隨時間變化時，還沒滿 1 的零頭
 };
@@ -130,6 +131,7 @@ export class Engine {
     if (langs.length > 1) this.config.lang = lang; // 玩家選的語言，蓋過遊戲原本的
     this.#modding = true;
     for (const mod of mods) {
+      const undo = this.#snapshot();
       if (!mod?.parts) {
         this.#install(mod, setups);
         continue;
@@ -137,6 +139,7 @@ export class Engine {
       const own = [];
       try {
         for (const part of mod.parts) this.#install(part, own);
+        this.#sound();
         setups.push(...own.map((setup) => (E) => {
           try {
             setup(E);
@@ -145,6 +148,7 @@ export class Engine {
           }
         }));
       } catch (error) {
+        undo(); // 裝到一半的也要拿掉
         this.broken.push({ mod, error });
       }
     }
@@ -161,7 +165,7 @@ export class Engine {
     /** 劇本裡的 data：唯讀，名稱打錯會說。 */
     this.data = shelf(this.data, (name) => this.unknown('資料', `data.${name}`, Object.keys(this.data).map((one) => `data.${one}`)));
     /** 介面上的字：E.t('存檔')。 */
-    this.t = translator(words, this.config.strings, table && ((text) => table.look(text)));
+    this.t = translator(words, this.config.strings, table && ((text) => table.look(text)), lang);
     this.#relabel(words);
     this.settings = new Settings(new Map([...this.#options].map(([id, def]) => [id, settingRule(id, def)])), {
       store: this.store,
@@ -182,6 +186,36 @@ export class Engine {
   #ours = null;
 
   // ---- 註冊 -------------------------------------------------------------
+
+  /** 記下現在裝了哪些東西，回傳「變回這樣」的函式。 */
+  #snapshot() {
+    const plain = (value) => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+    const branch = (node) => (plain(node) && !isStat(node) ? Object.fromEntries(Object.entries(node).map(([key, value]) => [key, branch(value)])) : node);
+    const { audio } = this;
+    const maps = [this.npcs, this.scenes, this.actors, this.directives, this.blocks, this.tags, this.panels, this.mounts, this.sceneFx, this.textFx, this.assets, this.layouts, this.actions, this.probes, this.dialogs, this.migrations, ...this.#shelves(), this.#hooks, this.#options, audio.tracks, audio.groups, audio.lists].map((map) => [map, [...map]]);
+    const objects = [this.config, this.config.strings, this.defaults, this.fn, this.data].map((one) => [one, { ...one }]);
+    const schema = branch(this.schema);
+    const { fade, background } = audio;
+    return () => {
+      for (const [map, entries] of maps) {
+        map.clear();
+        for (const [key, value] of entries) map.set(key, value);
+      }
+      for (const [one, old] of objects) {
+        for (const key of Object.keys(one)) delete one[key];
+        Object.assign(one, old);
+      }
+      this.schema = schema;
+      Object.assign(audio, { fade, background });
+    };
+  }
+
+  /** 設定、時鐘、數值的寫法要到開局才會用到，先試一遍，有問題就現在說。 */
+  #sound() {
+    for (const [id, def] of this.#options) settingRule(id, def);
+    for (const [from] of this.config.clock?.phases ?? []) parseTime(from);
+    new Store({ schema: this.schema, strict: false, depth: 1 }).replace(this.initialState());
+  }
 
   #install(part, setups) {
     if (typeof part === 'function') part = part(this);
@@ -400,9 +434,23 @@ export class Engine {
     } finally {
       this.busy = false;
     }
+    // 選項只打開了存檔、設定這種不算一步的視窗，別的什麼都沒動：當作沒按過
+    if (this.popups.length && input.type === 'choice' && !this.memory.dirty && this.#idle()) {
+      this.store.abort();
+      this.memory.abort();
+      for (const popup of this.popups) this.emit('dialog', popup);
+      return true;
+    }
     this.memory.commit();
-    if (input.type === 'timer' && S._passage === input.from) this.store.merge();
-    this.store.note({ turn: S._turn, type: input.type, label: input.label ?? input.name ?? null, passage: S._passage, ...(input.how ? { how: input.how } : {}) });
+    if (input.type === 'timer') {
+      if (S._passage === input.from) this.store.merge(input.how?.[1] ?? '');
+      else {
+        // 退回來時計時從頭走，所以換語言重算時也要把前面那幾下補上
+        const ticks = this.store.absorb();
+        if (ticks.length && input.how) input.how = ['ticks', [...ticks, [input.how[1], 1]]];
+      }
+    }
+    this.store.note({ turn: S._turn, ...(S._dialogs.length ? { opened: true } : {}), type: input.type, label: input.label ?? input.name ?? null, passage: S._passage, ...(input.how ? { how: input.how } : {}) });
     this.emit('turn:done', { input });
     for (const popup of this.popups) this.emit('dialog', popup);
     if (this.again) {
@@ -554,7 +602,23 @@ export class Engine {
   /** 關掉最上面的視窗；true 是全部。不算一步：玩家只是看完了。回上一步時跟著上一步一起還原。 */
   close(which = false) {
     if (this.busy) throw new Error('這一步還沒結束，請用 o.close()。');
-    return this.shut(which);
+    const { S } = this;
+    const opened = S._dialogs.length > 0;
+    const done = this.shut(which);
+    // 打開來看看又關掉，跟打開之前一模一樣：這一步不留，不然要多按一次「回上一步」
+    const last = this.store.notes.past.at(-1);
+    if (opened && !S._dialogs.length && last?.opened && ['choice', 'go', 'dialog'].includes(last.type) && this.#idle()) this.store.abort();
+    return done;
+  }
+
+  /** 最近一步除了第幾步、開關視窗、留下「› 選了什麼」，什麼都沒改。 */
+  #idle() {
+    return this.store.changes.every(({ path, old, now }) => {
+      const [top, index, ...rest] = path.split('.');
+      if (top === '_turn') return true;
+      if (top === '_log' && index !== undefined && !rest.length && old === undefined && now?.html === '') return true;
+      return JSON.stringify(old) === JSON.stringify(now); // 換成內容一樣的，不算改
+    });
   }
 
   shut(which = false) {
@@ -707,10 +771,65 @@ export class Engine {
     return true;
   }
 
-  /** 玩家點開 {reveal}。不算一步；改的是文字紀錄，重新整理後還是開著的。 */
+  /**
+   * 玩家點開 {reveal}。內容這時候才算，用的是現在的數值。
+   * 不算一步，回上一步時跟著上一步一起退；改的是文字紀錄，重新整理後還是開著的。
+   */
   reveal(id) {
     if (this.busy) return false;
-    return this.retouch((html) => openReveal(html, id));
+    const { S } = this;
+    let late = null;
+    this.store.untracked(() => {
+      for (const { html } of [...S._dialogs.flatMap((one) => one.log), ...S._log]) late ??= lateReveal(html, id);
+    });
+    if (!late) return this.retouch((html) => openReveal(html, id));
+    const [name, index, path] = late;
+    const piece = this.piece(name);
+    const run = piece?.reveals?.[index];
+    if (!run) return false;
+    const o = new Output(this);
+    Object.assign(o, { passage: piece, path, nest: id });
+    this.busy = true;
+    this.store.begin();
+    try {
+      const scope = this.local(path);
+      const held = scope[`@開:${id}`] ?? {};
+      run(this, S, held && Object.keys(held).length ? this.kept(scope, `@開:${id}`) : scope, { ...this.H, $held: held }, o);
+      if (o.dest !== null) throw new Error('點開的文字裡不能換段落。-> 要放在選項底下。');
+      const fresh = o.finish();
+      this.retouch((html) => openReveal(html, id, fresh));
+    } catch (error) {
+      this.store.abort();
+      this.busy = false;
+      this.fault(error, error.where ?? o.where());
+      return false;
+    }
+    this.busy = false;
+    this.store.merge();
+    return true;
+  }
+
+  /** 印的時候留下來的 _變數（見 Output.keep）蓋在現在的上面。改它的時候，外面的那個也一起改。 */
+  kept(scope, key) {
+    const values = scope[key];
+    if (!values) return scope;
+    const own = { ...values };
+    return new Proxy(scope, {
+      get: (target, name) => (Object.hasOwn(own, name) ? own[name] : target[name]),
+      has: (target, name) => Object.hasOwn(own, name) || name in target,
+      set: (target, name, value) => {
+        if (Object.hasOwn(own, name)) own[name] = value;
+        target[name] = value;
+        return true;
+      },
+    });
+  }
+
+  /** 迴圈裡的東西用什麼認：文字、數字就是它自己；物件看 id、名稱，再看第一個文字欄位。都沒有就用第幾個。 */
+  mark(item, index) {
+    if (item === null || typeof item !== 'object') return String(item);
+    const name = item.id ?? item.key ?? item.name ?? item.名稱 ?? item.名字 ?? item.名 ?? Object.values(item).find((value) => typeof value === 'string');
+    return typeof name === 'string' || typeof name === 'number' ? String(name) : `#${index}`;
   }
 
   /** 從最新的文字往回找，改第一段改得動的。change 回傳 null 表示這一段沒有要改的東西。 */
@@ -861,13 +980,13 @@ export class Engine {
     if (!choice && id.startsWith('[')) this.warn('這個連結點了沒有反應：它的程式現在算不出來，多半是用到的 _變數 已經不在了。');
     if (!choice || choice.locked) return false;
     if (choice.jump) return this.go(choice.jump);
-    // 面板上的按鈕、groups 標 quiet 的，沒有印字的話，文字區就不用留下「› 丟掉」。
-    const quiet = base || this.config.groups?.[choice.group]?.quiet;
+    // 面板上的按鈕、寫了 @quiet 的、groups 標 quiet 的，沒有印字的話，文字區就不用留下「› 丟掉」。
+    const quiet = base || choice.quiet || this.config.groups?.[choice.group]?.quiet;
     const input = choice.link ? { type: 'go', name: choice.to } : { type: 'choice', id: choice.id, label: choice.label, ...(quiet ? { quiet: true } : {}) };
     input.how = ['choose', id, where];
     return this.turn(input, (o) => {
       o.line = choice.line ?? 0;
-      if (choice.once) this.S._once[choice.id] = this.S._turn;
+      if (choice.once) this.S._once[choice.once] = this.S._turn;
       this.pay(choice.cost);
       // 選項可能是 @include 或 actions 帶進來的，出錯時要指到它自己的位置。
       const here = o.passage;
@@ -879,10 +998,23 @@ export class Engine {
     });
   }
 
+  /**
+   * 在輸入框裡按 Enter。有選項或連結也通往那一段，就等於按了它：@need 不成立一樣走不了，代價一樣要付。
+   * stage 是輸入框在哪個視窗。
+   */
+  submit(name, stage = null) {
+    const ways = this.#items(stage).filter((item) => item.to === name);
+    const open = ways.find((item) => !item.locked);
+    if (open) return this.choose(open.id ?? open.place, stage);
+    if (!ways.length) return this.go(name);
+    this.emit('refused', { reasons: ways[0].locked });
+    return false;
+  }
+
   pay(cost) {
     for (const [key, amount] of Object.entries(cost ?? {})) {
       if (key === 'time') this.advance(amount);
-      else this.store.set(key, this.store.get(key) + amount);
+      else this.store.set(key, (this.store.get(key) ?? 0) + amount);
     }
   }
 
@@ -890,11 +1022,12 @@ export class Engine {
   shortfalls(cost) {
     const reasons = [];
     for (const [key, amount] of Object.entries(cost ?? {})) {
-      const rule = key === 'time' ? null : this.store.rule(key);
-      if (!rule || amount >= 0) continue;
-      const min = typeof rule.min === 'function' ? rule.min(this.S) : rule.min;
-      const have = this.store.get(key);
-      if (min !== undefined && have + amount < min) reasons.push(this.t('{名}不夠，需要 {要}，現在 {有}', { 名: rule.label, 要: this.format(rule, min - amount), 有: this.format(rule, have) }));
+      if (key === 'time' || amount >= 0) continue;
+      const rule = this.store.rule(key);
+      // 沒有替它寫規則的，不能扣到變負的。要讓它欠債，就在 stats 寫一條沒有 min 的。
+      const min = !rule ? 0 : typeof rule.min === 'function' ? rule.min(this.S) : rule.min;
+      const have = this.store.get(key) ?? 0;
+      if (min !== undefined && have + amount < min) reasons.push(this.t('{名}不夠，需要 {要}，現在 {有}', { 名: rule?.label ?? this.tr(key), 要: this.format(rule, min - amount), 有: this.format(rule, have) }));
     }
     return reasons;
   }
@@ -1025,7 +1158,7 @@ export class Engine {
       },
       lang: () => engine.config.lang,
       recall: (name, fallback) => engine.memory.get(name, fallback),
-      lookup: (table, value, column) => lookup(table, value, column, engine),
+      lookup: (table, value, column, by) => lookup(table, value, column, by, engine),
       fn: engine.fn,
     };
   }
@@ -1265,16 +1398,20 @@ class Menu {
   }
 
   /** 同一個元件或 @include 用了兩次，代號才不會一樣。 */
-  #unique(id) {
-    const nth = (this.ids.get(id) ?? 0) + 1;
-    this.ids.set(id, nth);
+  #unique(id, kind = '') {
+    const nth = (this.ids.get(kind + id) ?? 0) + 1;
+    this.ids.set(kind + id, nth);
     return nth > 1 ? `${id}~~${nth}` : id;
   }
 
   add({ needs = [], hole = false, ...choice }) {
     if (hole) choice.place = placeKey(this.path, choice.id);
     choice.id = this.#unique(choice.id + this.mark);
-    if (choice.once && this.E.S._once[choice.id]) return;
+    if (choice.once) {
+      // 迴圈裡的用「哪一樣東西」記，其他的就是自己的代號
+      choice.once = choice.once === true ? choice.id : this.#unique(choice.once + this.mark, '一次');
+      if (this.E.S._once[choice.once]) return;
+    }
     if (choice.jump === '@back') needs = [...needs, { ok: (void this.E.S._turn, this.E.canBack), reason: this.E.t('前面沒有可以退的') }];
     const reasons = needs.filter((need) => !need.ok).map((need) => need.reason);
     if (!reasons.length) reasons.push(...this.E.shortfalls(choice.cost).map(escapeHtml));
@@ -1296,6 +1433,7 @@ class Menu {
       id: `action:${def.id}`,
       from: { name: `行動 ${def.id}` },
       group: def.group ?? null,
+      ...(typeof def.goto === 'string' ? { to: def.goto } : {}),
       once: Boolean(def.once),
       label,
       hint: def.hint ? escapeHtml(read(def.hint)) : null,
@@ -1345,20 +1483,25 @@ function shelf(data, lost) {
   });
 }
 
-/** 在表裡找一列。column 不寫就用第一欄。 */
-function lookup(table, value, column, engine) {
+/** 在表裡找一列：by 那一欄是 value 的，不寫就看第一欄。寫了 column 就只拿那一欄。 */
+function lookup(table, value, column, by, engine) {
   if (table === null || typeof table !== 'object') throw new Error('lookup() 的第一個要是資料表，例如 lookup(data.商品, \'繩子\')。');
   const isList = Array.isArray(table);
-  if (!isList && column === undefined) {
-    if (Object.hasOwn(table, value)) return table[value];
+  const pick = (row) => {
+    if (column === undefined) return row;
+    if (row === null || typeof row !== 'object' || !Object.hasOwn(row, column)) throw new Error(engine.unknown('欄位', column, Object.keys(row ?? {})));
+    return row[column];
+  };
+  if (!isList && by === undefined) {
+    if (Object.hasOwn(table, value)) return pick(table[value]);
     throw new Error(engine.unknown('項目', value, Object.keys(table)));
   }
   const rows = isList ? table : Object.values(table);
-  column ??= Object.keys(rows[0] ?? {})[0];
-  if (rows.length && !rows.some((row) => row && Object.hasOwn(row, column))) throw new Error(engine.unknown('欄位', column, Object.keys(rows[0] ?? {})));
-  const found = rows.find((row) => Object.is(row?.[column], value));
-  if (found === undefined) throw new Error(`「${column}」這一欄${engine.unknown('', value, rows.map((row) => String(row?.[column])))}`);
-  return found;
+  by ??= Object.keys(rows[0] ?? {})[0];
+  if (rows.length && !rows.some((row) => row && Object.hasOwn(row, by))) throw new Error(engine.unknown('欄位', by, Object.keys(rows[0] ?? {})));
+  const found = rows.find((row) => Object.is(row?.[by], value));
+  if (found === undefined) throw new Error(`「${by}」這一欄${engine.unknown('', value, rows.map((row) => String(row?.[by])))}`);
+  return pick(found);
 }
 
 /** 給視窗的參數要抄一份：同一個物件不能同時放在狀態的兩個地方。 */

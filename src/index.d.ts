@@ -374,6 +374,8 @@ export interface Events {
   'leave': { el: HTMLElement; passage: string; still: boolean; wait: Wait };
   /** 選項畫好了。fresh 是跟剛才不是同一批 */
   'choices': { el: HTMLElement; fresh: boolean; still: boolean };
+  /** 玩家在輸入框按 Enter，但通往那一段的選項鎖住了 */
+  'refused': { reasons: string[] };
   /** 要換版面了，做完 wait() 的才換 */
   'layout:leave': { el: HTMLElement; from: string; to: string; still: boolean; wait: Wait };
   'layout': { el: HTMLElement; from: string | null; to: string; still: boolean };
@@ -526,6 +528,8 @@ export interface Clock {
   /** 清晨、白天、黃昏、夜晚，或 clock.phases 自訂的 */
   readonly phase: string;
   between(from: string, to: string): boolean;
+  /** 跟 text 一樣，所以劇本裡能直接寫 {clock} */
+  toString(): string;
 }
 
 /** 劇本裡不用加前綴就能叫的函式。 */
@@ -560,8 +564,8 @@ export interface Helpers {
   lang(): string;
   /** data/ 裡的資料表，唯讀 */
   readonly data: Record<string, any>;
-  /** 找出第一欄是 value 的那一列，或那一列的某一欄。找不到會丟出錯誤 */
-  lookup(table: any, value: any, column?: string): any;
+  /** 找出第一欄（或 by 那一欄）是 value 的那一列；寫了 column 就只拿那一欄。找不到會丟出錯誤 */
+  lookup(table: any, value: any, column?: string, by?: string): any;
   /** 跨周目記憶 */
   recall(name: string, fallback?: any): any;
   readonly clock: Clock;
@@ -784,6 +788,8 @@ export interface AudioDefinition {
 export interface AudioOptions {
   volume?: number;
   fade?: number | string;
+  /** 從多大聲開始變，0 到 1 */
+  from?: number;
   time?: number | string;
   loop?: boolean;
   goto?: string;

@@ -66,7 +66,7 @@ const TEXT = `**天氣**：{$天氣}　{if $錢 > 5}有錢{else}沒錢{/if}
 const base = { state: { 天氣: '雨', 錢: 10, 名字: '' } };
 
 test('同一段文字寫在 .mise 和資料裡，印出來一樣，選項也一樣', () => {
-  const same = (html) => html.replace(/data-reveal="[^"]*"/g, '');
+  const same = (html) => html.replace(/data-(?:reveal|late)="[^"]*"/g, '');
   const A = boot(`:: 起\n${TEXT}\n\n:: 二\n完`, base);
   const B = boot(':: 起\n{mise: fn.文}\n\n:: 二\n完', { ...base, helpers: { 文: TEXT } });
   const C = boot(':: 起\n@mise fn.文\n\n:: 二\n完', { ...base, helpers: { 文: TEXT } });
@@ -245,7 +245,7 @@ test('YAML：清單、對照表、引號、多行文字、註解', () => {
 test('JSON 寫錯時說得出行號；檔案不是 UTF-8 也讀得懂', () => {
   const long = Array.from({ length: 60 }, (_, i) => `  "k${i}": ${i},`);
   assert.throws(() => parseJson(`{\n${long.join('\n')}\n  "壞": ,\n  "後": 1\n}`), (error) => error.line === 62);
-  assert.throws(() => parseJson('{\n"a": 1,\n}'), (error) => error.line === 3);
+  assert.throws(() => parseJson('{\n"a": 1,\n}'), (error) => error.line === 2); // 指到多出來的逗號那一行
   const big5 = Buffer.from([0xa4, 0xa4, 0xa4, 0xe5]); // 中文
   const gbk = Buffer.from([0xd6, 0xd0, 0xce, 0xc4]);
   assert.deepEqual(decode(big5), { text: '中文', encoding: 'Big5' });
@@ -288,8 +288,8 @@ test('data/：資料夾是一層，劇本用 data.名稱 讀；改不了；打�
   assert.throws(() => E.data.商品.push(1), TypeError);
   assert.throws(() => E.data.商店, /找不到資料「data\.商店」。是不是要用「data\.商品」/);
   assert.throws(() => E.H.lookup(E.data.商品, '繩'), /「名」這一欄找不到「繩」。是不是要用「繩子」/);
-  assert.throws(() => E.H.lookup(E.data.商品, 12, '價錢'), /找不到欄位「價錢」/);
-  assert.deepEqual([E.H.lookup(E.data.商品, 12, '價').名, E.H.lookup(E.data.設定, '加')], ['繩子', 2]);
+  assert.throws(() => E.H.lookup(E.data.商品, '刀', '價錢'), /找不到欄位「價錢」/);
+  assert.deepEqual([E.H.lookup(E.data.商品, 12, '名', '價'), E.H.lookup(E.data.設定, '加')], ['繩子', 2]);
   const good = await check(project, quick);
   assert.deepEqual(good.errors, []);
 });
@@ -348,7 +348,7 @@ test('mise.json 的 plugins：掛 esbuild 外掛', async () => {
 test('preload 的寫法：全部、*、清單；check 會對檔名', async () => {
   const all = ['hero/a.png', 'hero/b.webp', 'x.mp3', 'c.json'];
   assert.deepEqual([filesOf(true, all), filesOf('hero/*', all), filesOf(['x.mp3', '*.png', 'x.mp3'], all)], [['hero/a.png', 'hero/b.webp'], ['hero/a.png', 'hero/b.webp'], ['x.mp3', 'hero/a.png']]);
-  const { errors } = await check(await game({ 'game.js': "export default { preload: ['a.png', 'b/*'] };", 'assets/a.png': 'x' }), quick);
+  const { errors } = await check(await game({ 'game.js': "export default { preload: ['a.png', 'b/*'] };", 'assets/a.png': Buffer.from([0x89, 0x50, 0x4e, 0x47]) }), quick);
   assert.equal(errors.length, 1);
   assert.match(errors[0], /b\/\*/);
 });

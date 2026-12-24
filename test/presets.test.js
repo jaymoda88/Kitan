@@ -95,9 +95,9 @@ test('preset 的 mise check：名稱打錯、放兩次、把別人的面板擠�
     const { errors, notes } = await run({ 'mise.json': JSON.stringify({ layout }) });
     return [...errors, ...notes].join('\n');
   };
-  assert.match(await at({ 左: '貝包' }), /game\.js 的 layout：版面的「左」：找不到面板或段落「貝包」。是不是要用「背包」/);
+  assert.match(await at({ 左: '貝包' }), /mise\.json:1 {2}layout：版面的「左」：找不到面板或段落「貝包」。是不是要用「背包」/);
   assert.match(await at({ 左: ['背包', '狀態'], 右: '狀態' }), /「狀態」放了兩次/);
-  assert.match(await at({ 左: '狀態' }), /「背包」要放在「左」，但 game\.js 的 layout 把那一塊換掉或關掉了/);
+  assert.match(await at({ 左: '狀態' }), /「背包」要放在「左」，但版面設定（layout）把那一塊換掉或關掉了/);
   assert.match(await at({ 中: 'log' }), /沒有放選項區/);
   const bad = await run({ 'story/a.mise': story.replace('@layout 手機', '@layout 手雞') });
   assert.match(bad.errors.join('\n'), /a\.mise:4 .*版面「手雞」/);

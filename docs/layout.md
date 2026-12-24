@@ -113,7 +113,7 @@ mise layout 側欄
 | `data-region="left"` | 這裡放所有 `region` 是 `left` 的面板，和標 `[面板:左]` 的段落。區的名字可以自己取，劇本裡就寫 `[面板:名字]`。再加 `data-own` 就只收你自己加的，不收內建的 |
 | `data-bind="體力"` | 印出狀態，數值一變就更新。巢狀的寫 `人.顏.交情` |
 | `data-action="saves"` | 按下去做一件事：`saves` 存檔、`settings` 設定、`back` 回上一步、`forward` 往前一步、`fullscreen` 全螢幕、`mute` 靜音（按下去時有 `aria-pressed="true"`）、`continue` 讀最近的存檔（沒有存檔時變灰）、`restart` 重新開始（要按兩下），或 `actions` 裡任何一個行動 |
-| `data-toggle="左"` | 按下去收起或打開標 `data-zone="左"` 的那一塊。那一塊會帶 `data-open="no"`，怎麼藏在 `style.css` 寫 |
+| `data-toggle="左"` | 按下去收起或打開標 `data-zone="左"` 的那一塊。那一塊會帶 `data-open="yes"` 或 `"no"`，怎麼藏在 `style.css` 寫：`display: none`、移到畫面外、寬度變 0 都行。按鈕沒有字時，會自動加上「收起或打開側欄」的說明 |
 | `data-goto="背包"` | 按下去到那一段。寫 `@dialog 地圖` 就是開視窗，寫 `@return` 是回到上一段 |
 
 - `data-bind` 還能印 `@title` 遊戲名稱、`@place` 場景名稱、`@passage` 段落名稱、`@clock` 時間、`@day` 第幾天。
@@ -270,6 +270,8 @@ groups: {
 [data-passage="結局"] .m-log { font-size: 1.3em; }
 ```
 
+前面寫 `html`、`body`、`:root` 也可以，包在 `:is()`、`:not()` 裡也認得：`:not([data-tags~="夜"]) .外框`。
+
 常用的 class：
 
 | class | 是什麼 |
@@ -288,6 +290,7 @@ groups: {
 | `.m-dialog` `.m-dialog-body` | 視窗。帶 `data-dialog="名稱"`，外面變暗的地方是 `.m-dialog::backdrop` |
 | `.m-field` `.m-note` | 設定裡的一條、小字說明 |
 | `.m-tip` `.m-tooltip` | 有提示框的字、跳出來的小框 |
+| `.m-past` | `{#log}` 印出來的舊文字 |
 | `.m-passage` | 用劇本寫的面板。`data-panel` 是段落的名稱 |
 | `.m-header` `.m-footer` | `[頁首]` `[頁尾]` 印出來的部分 |
 | `.m-notice` | 角落的小訊息 |
@@ -325,7 +328,7 @@ on: {
 
 版面的骨架（你寫在 `layouts/` 裡的標籤）和面板的內容是分開的兩層：
 
-- 選擇器不能從骨架跨進面板。`.直式 .m-choice` 沒有作用，要寫 `[data-layout="直式"] .m-choice` 或直接寫 `.m-choice`。
+- 選擇器不能從骨架跨進面板。`.直式 .m-choice` 沒有作用，要寫 `[data-layout="直式"] .m-choice` 或直接寫 `.m-choice`。`mise check` 會指出是哪一行。
 - `[data-panel="log"]` 會同時選到骨架裡的外框和面板自己。只想改外框，替它加個 class。
 
 骨架在 Shadow DOM 裡，所以 `document.querySelector('.m-left')` 找不到。面板還是照常找得到。

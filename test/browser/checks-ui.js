@@ -24,6 +24,10 @@
 
   const bag = () => $('[data-panel="背包"]');
 
+  check('16 [初始] 先跑完才畫面板，面板用得到裡面設的東西', async () => {
+    same((globalThis.uiFaults ?? []).filter((where) => where.includes('背包')), []);
+  });
+
   check('16 標 [面板:左] 的段落變成側欄，數值一變就更新', async () => {
     await fresh();
     yes(text(bag()).startsWith('背包（3／8）'), text(bag()));
@@ -233,6 +237,52 @@
     same([now, settings.get('fullscreen')], [null, false]);
     off();
     for (const [target, name] of own) delete target[name];
+  });
+
+  check('5 data-toggle：用什麼方法藏都認得（這裡是移到畫面外），按鈕自己有字就不改說明', async () => {
+    await fresh();
+    await pick('橫的');
+    const root = $('.m-app').shadowRoot;
+    const [button, zone] = [root.querySelector('#抽屜鈕'), root.querySelector('.抽屜')];
+    same([button.ariaLabel, button.title, button.getAttribute('aria-expanded')], [null, '', 'false']);
+    button.click();
+    await wait(300);
+    same([zone.dataset.open, button.getAttribute('aria-expanded'), Math.round(zone.getBoundingClientRect().left)], ['yes', 'true', 0]);
+    key('Escape');
+    await wait(300);
+    same([zone.dataset.open, button.getAttribute('aria-expanded'), zone.getBoundingClientRect().right <= 0], ['no', 'false', true]);
+  });
+
+  check('17 打開視窗看看又關掉，不用多按一次「回上一步」；視窗裡改過東西就要', async () => {
+    await fresh();
+    const { engine: E } = Mise;
+    const before = E.store.steps;
+    E.open('地圖');
+    await wait();
+    same([windows().length, E.store.steps], [1, before + 1]);
+    top().querySelector('header button').click();
+    await wait();
+    same([windows().length, E.store.steps], [0, before]);
+  });
+
+  check('17 {#log}：視窗裡看得到之前的文字，只能看不能按，數值照當時的', async () => {
+    const { config } = Mise.engine;
+    const { flow } = config;
+    config.flow = 'log';
+    try {
+      await fresh();
+      const before = text($('.m-log .m-entry'));
+      await pick('攤開地圖');
+      Mise.engine.close(true);
+      Mise.engine.open('紀錄');
+      await wait();
+      const past = top().querySelector('.m-past');
+      yes(past.inert && text(past).includes(before.slice(0, 6)), text(past));
+      same([past.querySelectorAll('section').length, past.querySelectorAll('button.m-inline').length], [Mise.engine.S._log.length, 0]);
+    } finally {
+      config.flow = flow;
+      Mise.engine.close(true);
+    }
   });
 
   check('17 視窗自己的計時會走，後面那一段的不會', async () => {
@@ -515,6 +565,28 @@
       throw new Error(`${bad} 不該讀得進來`);
     }
     await Mise.saves.remove('slot-1');
+  }, { game: 'mise-en-checks' });
+
+  check('18 出錯的時候，英文玩家也看不到中文', async () => {
+    const E = Mise.engine;
+    await fresh();
+    const said = [];
+    const watch = new MutationObserver((list) => said.push(...list.flatMap(({ addedNodes }) => [...addedNodes].map((node) => node.textContent))));
+    watch.observe($('.m-notices'), { childList: true });
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      E.act(() => { E.S.gold = '很多'; }); // 型別不對，那一步要退回去
+      E.fault(new Error('這裡壞了'), '面板「背包」');
+      await wait();
+    } finally {
+      console.error = quiet;
+      watch.disconnect();
+    }
+    same(said.length, 2, '通知：');
+    const left = said.filter((text) => /\p{Script=Han}|　/u.test(text));
+    same(left, [], '還有中文：');
+    same(E.S.gold, 5);
   }, { game: 'mise-en-checks' });
 
   // ---- 19. 除錯工具 ----

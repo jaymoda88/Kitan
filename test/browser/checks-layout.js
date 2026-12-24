@@ -142,7 +142,9 @@
       await layout(name);
       Mise.engine.fault(new Error(`測試 ${name}`), '測試');
       await wait();
-      const notice = $$('.m-notice').find((node) => node.textContent.includes(`測試 ${name}`));
+      const notice = $$('.m-notice').at(-1);
+      yes(notice, `${name} 沒有通知`);
+      yes(!notice.textContent.includes('測試'), '正式版不該把內部的訊息給玩家看');
       const { x, y, width, height } = notice.getBoundingClientRect();
       yes(width > 50 && document.elementFromPoint(x + width / 2, y + height / 2)?.closest('.m-notice'), `${name} 看不到通知`);
       notice.click();
@@ -163,6 +165,8 @@
     same(style(document.body, 'background-color'), 'rgb(5, 8, 12)', '頁面底色：');
     same(style(inside('header'), 'color'), 'rgb(1, 2, 3)', '骨架裡的選擇器：');
     same(style($('.m-choice'), 'color'), 'rgb(4, 5, 6)', '面板裡的選擇器：');
+    const header = inside('header');
+    same([style(header, 'font-style'), style(header, 'letter-spacing'), style(header, 'text-decoration-line'), style(header, 'text-transform')], ['italic', '3px', 'underline', 'none'], 'body、html、:is()、:not() 開頭的：');
     await fresh();
     same(style($('.m-app'), 'background-color'), day);
   });

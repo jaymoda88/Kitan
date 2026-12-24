@@ -6,6 +6,7 @@ globalThis.heard = heard;
 /** 0.0.5「介面全部能自訂」的檢查用小遊戲。檢查寫在 ../checks-ui.js。 */
 export default defineGame({
   id: 'mise-ui-checks',
+  on: { error: ({ where }) => void (globalThis.uiFaults ??= []).push(where) },
   version: 1,
   title: (S) => `港口・${S.章}`,
   start: '碼頭',

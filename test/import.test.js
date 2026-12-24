@@ -100,7 +100,7 @@ test('24 常用的 macro', () => {
   same('<<checkbox "$a" false true checked>> <<radiobutton "$b" "甲">> <<textbox "$c" "x">> <<numberbox "$d" 5>>', '@set $a = true\n@set $d = 5\n{check $a} {radio $b 甲} {input $c x} {number $d}');
   same('<<listbox "$a">><<option "甲">><<option "乙" selected>><</listbox>> <<cycle "$b">><<optionsfrom $list>><</cycle>>', '@set $a = "乙"\n{select $a 甲 乙} {cycle $b of $list}');
   same('<<back>> <<return "走">> <<type 40ms start 1s>>字<</type>> <<do>>$a<</do>>', '[[Back->@back]] [[走->@return]] {fx type speed=40ms delay=1000ms}字{/fx} {live: $a}');
-  same('<<audio "雨" volume 0.5 loop play>>\n<<audio ":playing:not(:ui)" fadeoverto 3 0>>', '@audio 雨 play loop volume=0.5\n@audio :playing:not(ui) play fade=3s volume=0');
+  same('<<audio "雨" volume 0.5 loop play>>\n<<audio ":playing:not(:ui)" fadeoverto 3 0>>', '@audio 雨 play loop volume=0.5\n@audio :playing:not(:ui) pause fade=3s');
   same('<<script>>State.variables.a = 1;<</script>>', '@js\n$a = 1;\n@end');
 });
 
@@ -179,14 +179,48 @@ test('24 官方文件 101 段含 macro 的程式碼', async () => {
   const text = await readFile(new URL('./fixtures/sugarcube-macros.txt', import.meta.url), 'utf8');
   const samples = text.split(/^===== \d+\n/m).slice(1);
   assert.equal(samples.length, 101);
-  const count = { 成功: 0, 要手改: 0, 失敗: 0 };
+  const count = { 一樣: 0, 有差別: 0, 要手改: 0, 失敗: 0 };
   for (const sample of samples) {
-    const { stats, files } = turn(sample);
+    const { stats, files, done } = turn(sample);
     for (const [file, one] of files) if (file.startsWith('story/')) compileNow(one, file); // 不管轉成怎樣，都要編得過
-    count[stats.failed ? '失敗' : stats.look ? '要手改' : '成功']++;
+    count[stats.failed ? '失敗' : stats.look ? '要手改' : done.some(({ notes }) => notes.length) ? '有差別' : '一樣']++;
   }
   console.log(`官方範例：${Object.entries(count).map(([name, times]) => `${name} ${times} 段`).join('、')}`);
-  assert.deepEqual(count, { 成功: 90, 要手改: 11, 失敗: 0 });
+  assert.deepEqual(count, { 一樣: 79, 有差別: 11, 要手改: 11, 失敗: 0 });
+});
+
+/** 編得過不算數：意思要跟著過來，過不來的要說。[原文, 轉出來要有的, 報告要有的] */
+const MEANING = [
+  ['<<button "熊" "森林" class "bear" id "b">><</button>>', '<span class="bear" id="b">[[熊->森林]]</span>', /外面包的一層/],
+  ['<<link "選單" id "m">><<set $a to 1>><</link>>', '<span id="m">{+ 選單}</span>\n+ 選單\n  @set $a to 1', /外面包的一層/],
+  ['<<type 40ms class "甲" id "乙" element "div">>字<</type>>', '<div class="甲" id="乙">{fx type speed=40ms}字{/fx}</div>', /外面包的一層/],
+  ['<<type 40ms keep skipkey "Control">>字<</type>>', '{fx type speed=40ms}字{/fx}', /游標和跳過鍵/],
+  ['<<audio "雨" volume 0.25 fadeto 0.75>>', '@audio 雨 play fade=5s from=0.25 volume=0.75', null],
+  ['<<audio "雨" volume 0 fadein>>', '@audio 雨 play fade=5s from=0 volume=1', null],
+  ['<<audio "雨" volume 0.75 fadeout>>', '@audio 雨 pause fade=5s from=0.75', null],
+  ['<<audio ":all:not(:ui)" volume 0.4>>', '@audio :all:not(:ui) volume=0.4', null],
+  ['<<masteraudio load>>', '@audio :all load', null],
+  ['<<masteraudio muteonhide>>', '', /本來就會先停掉/],
+  ['<<removeaudiogroup ":ui">>', '', /不用拆掉/],
+  ['<<repeat 40ms>><<set $a += 1>><</repeat>>', '@every 100ms\n@set $a += 1\n@end', /0\.1 秒/],
+  ['<<do tag "甲x">><<= ["a", "b"].random()>><</do>><<link "重">><<redo "甲x">><</link>>', '{live: ($redo__x, pick(["a", "b"]))}{+ 重}\n+ 重\n  @set $redo__x += 1', /計數變數/],
+  ['<<do>>$a<</do>><<link "加">><<set $a += 1>><<redo>><</link>>', '{live: $a}{+ 加}\n+ 加\n  @set $a += 1', /自己更新/],
+];
+
+test('24 轉換不會默默丟東西：class、淡入淡出、重擲都帶過來，帶不過來的寫進報告', () => {
+  for (const [source, want, told] of MEANING) {
+    const result = turn(source);
+    assert.equal(result.files.get('story/劇情.mise').replace(/^:: .*\n/, '').trim(), want, source);
+    const notes = result.done.flatMap((one) => one.notes).join('\n');
+    if (told) assert.match(notes, told, source);
+    else assert.equal(notes, '', source);
+  }
+});
+
+test('24 <<waitforaudio>> 前面登記的聲音，開場前先載好；nomuteonhide 切走也繼續播', () => {
+  const game = turn('<<cacheaudio "a" "a.mp3" "a.ogg">>\n<<waitforaudio>>\n<<cacheaudio "b" "b.mp3">>\n<<masteraudio nomuteonhide>>').files.get('game.js');
+  assert.match(game, /preload: \["a\.mp3"\]/);
+  assert.match(game, /"background": true/);
 });
 
 const OLD = `:: StoryTitle
@@ -259,7 +293,7 @@ test('24 整個遊戲轉過去真的能玩', async () => {
   const to = path.join(await folder(), '新的');
   await mkdir(path.join(from, 'game/img'), { recursive: true });
   await mkdir(path.join(from, 'game/snd'), { recursive: true });
-  await Promise.all([['game/old.twee', OLD], ['game/img/door 1.png', 'png'], ['game/snd/rain.mp3', 'mp3'], ['secret.png', '不能拿']].map(([file, text]) => writeFile(path.join(from, file), text)));
+  await Promise.all([['game/old.twee', OLD], ['game/img/door 1.png', Buffer.from([0x89, 0x50, 0x4e, 0x47])], ['game/snd/rain.mp3', 'mp3'], ['secret.png', '不能拿']].map(([file, text]) => writeFile(path.join(from, file), text)));
   const game = await readGame(path.join(from, 'game'));
   const result = convertGame(game);
   assert.deepEqual(result.done.flatMap(({ todos }) => todos), []);

@@ -7,10 +7,10 @@ export const en = {
   設定: 'Settings',
   關閉: 'Close',
   重新開始: 'Restart',
-  確定重新開始: 'Restart for real',
+  確定重新開始: 'Yes, restart',
 
   // 存檔視窗
-  手動存檔: 'Saves',
+  手動存檔: 'Manual saves',
   自動存檔: 'Autosaves',
   自動: 'Auto',
   空的: 'Empty',
@@ -35,7 +35,7 @@ export const en = {
   '複製這串字就能留著進度，貼上別的存檔碼再按讀取也行。': 'Copy this text to keep your progress, or paste another code and load it.',
   '這幾格已經有東西，會被蓋掉：{格}': 'These slots already have saves and will be overwritten: {格}',
   '取消': 'Cancel',
-  '已匯入 {n} 格': 'Imported {n} saves',
+  '已匯入 {n} 格': 'Saves imported: {n}',
   '清除跨周目紀錄': 'Clear carried-over progress',
   '確定清除': 'Yes, clear',
   '已清除': 'Cleared',
@@ -55,6 +55,7 @@ export const en = {
   配色: 'Theme',
   全螢幕: 'Full screen',
   收起或打開側欄: 'Hide or show the sidebar',
+  '點一下畫面，聲音就會繼續': 'Click anywhere to bring the sound back',
   靜音: 'Mute',
   聲音: 'Sound',
   主音量: 'Master volume',
@@ -139,4 +140,8 @@ export const en = {
   '存檔內容壞了：文字紀錄讀不出來。': 'This save is damaged: the text log can’t be read.',
   '存檔碼讀不出來，可能沒有複製完整。': 'Couldn’t read that save code. Part of it may be missing.',
   '檔案裡沒有可以匯入的存檔。': 'There are no saves to import in that file.',
+  '{檔案} 第 {n} 行有錯。': 'There is a mistake in {檔案}, line {n}.',
+  '詳細的原因寫在瀏覽器的主控台。': 'Details are in the browser console.',
+  '　': ' · ',
+  '立繪圖': 'character art',
 };

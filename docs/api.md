@@ -125,7 +125,7 @@ const { time, duration } = E.audio.info('海浪');
 | `E.audio.run(對象, 動作, 設定)` | 就是 `@audio`。對象可以是代號、檔名、`':群組'`，或它們的清單 |
 | `E.audio.playlist(名稱, 動作, 設定)` | 就是 `@playlist` |
 | `E.audio.info('海浪')` | 現在的狀況，沒在播就是 `null`。有 `name` `playing` `paused` `muted` `loop` `volume` `channel` `time` `duration` `remaining` `fading` `loading` `failed`。背景音樂是 `'bgm'`，清單是 `'清單:旅店'` |
-| `E.audio.load('海浪')` `E.audio.unload('海浪')` | 先載好、不要了 |
+| `E.audio.load('海浪')` `E.audio.unload('海浪')` | 先載好、不要了（正在播就停掉） |
 | `E.audio.tracks` `E.audio.groups` `E.audio.lists` | 登記過的，都是 `Map` |
 | `E.audio.track('海浪')` | 一個聲音的設定；`assets/` 裡的檔名也行。沒有就是 `null` |
 | `E.audio.install({ tracks, groups, lists })` | 遊戲進行中再登記，寫法跟 `game.js` 的 `audio` 一樣 |
@@ -203,7 +203,7 @@ directives: {
 |---|---|
 | `day` | 第幾天 |
 | `h` `m` | 幾點、幾分 |
-| `text` | `08:15` |
+| `text` `toString()` | `08:15`。劇本裡直接寫 `{clock}` 也是印這個 |
 | `phase` | 清晨、白天、黃昏、夜晚 |
 | `minutes` | 今天過了幾分鐘 |
 | `total` | 從第 1 天 00:00 起算的分鐘數 |

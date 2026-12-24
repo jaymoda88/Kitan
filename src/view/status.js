@@ -9,7 +9,7 @@ export function placePanel(el, { E, S, effect }) {
   el.append(name, clock);
   effect(() => {
     name.textContent = E.scenes.get(S._scene)?.name ?? E.title;
-    clock.textContent = E.config.clock ? `${E.t('第 {n} 天', { n: E.clock.day })}　${E.clock.text}` : '';
+    clock.textContent = E.config.clock ? `${E.t('第 {n} 天', { n: E.clock.day })}${E.t('　')}${E.clock.text}` : '';
   });
 }
 

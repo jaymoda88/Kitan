@@ -267,4 +267,51 @@
     same(getComputedStyle($$('.fx-type')[1].querySelectorAll('span[aria-hidden]')[3]).opacity, '1', '關閉動態：');
     Mise.settings.set('motion', before);
   });
+
+  check('26 輸入框按 Enter：選項鎖著就走不了，還會說原因；可以按就等於按它', async () => {
+    await open('報名');
+    S().暱稱 = '';
+    const enter = async () => {
+      field('暱稱').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await wait();
+    };
+    await enter();
+    same(S()._passage, '報名');
+    yes($$('.m-notice').some((node) => node.textContent === '先寫名字'), '沒有說為什麼');
+    await type(field('暱稱'), '阿福', ['input']);
+    await enter();
+    same([S()._passage, $('.m-log').textContent.includes('阿福到了')], ['報到', true]);
+  });
+
+  check('26 [接續] 之後重新整理，前一段的輸入框還看得到寫了什麼', async () => {
+    await open('報名');
+    await type(field('暱稱'), '阿福');
+    await pick('接著填');
+    await reopen();
+    same([field('暱稱').value, field('暱稱').disabled], ['阿福', true]);
+  });
+
+  check('26 電腦睡醒，計時不會一口氣跑完', async () => {
+    await open('小睡');
+    const before = S().鐘;
+    const real = performance.now.bind(performance);
+    const skip = 3600_000;
+    performance.now = () => real() + skip;
+    await wait(200);
+    delete performance.now;
+    yes(S().鐘 - before <= 2, `睡一小時跑了 ${S().鐘 - before} 下`);
+  });
+
+  check('26 接回進度之後，馬上就可以回上一步', async () => {
+    await open('報到');
+    const kept = Mise.saves.keep();
+    const back = $$('.m-tools button').find((node) => node.textContent === '回上一步');
+    await fresh();
+    Mise.engine.store.forget();
+    await wait();
+    same(back.disabled, true);
+    Mise.saves.resume(kept);
+    await wait();
+    same(back.disabled, false);
+  });
 }

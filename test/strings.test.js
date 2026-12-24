@@ -7,7 +7,7 @@ import { builtins } from '../src/core/builtins.js';
 import { PHASES } from '../src/core/clock.js';
 import { SHARED } from '../src/core/mix.js';
 import { skipLiteral } from '../src/core/scan.js';
-import { packOf, translator } from '../src/core/text.js';
+import { packOf, said, tell, translator } from '../src/core/text.js';
 import { en } from '../src/strings/en.js';
 import { ja } from '../src/strings/ja.js';
 import { ko } from '../src/strings/ko.js';
@@ -15,7 +15,7 @@ import { hans } from '../src/strings/zh-Hans.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const list = (dir) => readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((name) => name.endsWith('.js')).map((name) => `${dir}/${name}`);
-const HAN = /[\p{Script=Han}、；：（）「」，。]/u;
+const HAN = /[\p{Script=Han}、；：（）「」，。\u3000]/u;
 
 /** 給作者看的：開發工具整個檔案、警告、回報錯誤時說「哪一塊」、編輯器和主控台的訊息。 */
 const AUTHOR_FILES = new Set(['src/view/dev.js']);
@@ -88,6 +88,21 @@ test('每種語言每一句都有，也沒有多出來的', () => {
   const leaked = Object.entries(en).filter(([, text]) => HAN.test(text.replace(/\{[^}]*\}/g, '')));
   assert.deepEqual(leaked, [], '英文裡還有中文');
   assert.deepEqual(Object.values(ko).filter((text) => HAN.test(text.replace(/\{[^}]*\}/g, ''))), [], '韓文裡還有中文');
+});
+
+test('寫給作者看的錯誤，不會原樣貼給看不懂中文的玩家', (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const [zh, english] = [translator(), translator(en, {}, null, 'en')];
+  const wrong = Object.assign(new Error('a.mise:3  找不到段落「末」。'), { file: 'a.mise', line: 3 });
+  assert.equal(tell(wrong, zh), wrong.message);
+  assert.equal(tell(wrong, english), 'There is a mistake in a.mise, line 3.');
+  assert.equal(tell(new Error('體力必須是數字'), english), 'Details are in the browser console.');
+  assert.equal(log.mock.callCount(), 2, '原文要留在主控台');
+  assert.equal(tell(new Error('QuotaExceeded'), english), 'QuotaExceeded');
+  assert.equal(tell(said('No passage called “廚房”.'), english), 'No passage called “廚房”.');
+  // 畫面層只有這幾行可以直接用 error.message：開發版的通知和記號、給作者的警告
+  const raw = [...list('src/view'), 'src/index.js', 'src/core/mix.js'].filter((file) => !AUTHOR_FILES.has(file)).flatMap((file) => read(file).split('\n').filter((line) => /error\.message/.test(line) && !line.includes('E.dev ?')).map((line) => `${file} ${line.trim()}`));
+  assert.deepEqual(raw, ['src/view/prose.js mark.title = `${error.where ?? \'\'} ${error.message}`.trim();']);
 });
 
 test('語言代號對到哪一套', () => {

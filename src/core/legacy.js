@@ -104,7 +104,7 @@ const PATTERNS = [
   { find: /(?<!\S)\/%.*?(?:%\/|$)/g, say: () => '/% %/ 是 SugarCube 的註解。Mise 寫 /* … */ 或整行 //' },
   { find: /@@([^;:@]*(?::[^;@]*)?;)?(.*?)@@/g, say: ([whole]) => `${whole} 是 SugarCube 的樣式標記。Mise 直接寫 HTML：<span class="名稱">…</span>` },
   { find: /<nowiki>(.*?)<\/nowiki>|"""(.*?)"""/gi, say: ([whole, a, b]) => `${whole} 是 SugarCube 的原樣輸出。Mise 寫 \`${a ?? b}\`` },
-  { find: /''([^']+)''/g, say: ([whole, text]) => `${whole} 在 Mise 裡會原樣印出來。粗體寫 **${text}**` },
+  { find: /''([^']+)''/g, text: true, say: ([whole, text]) => `${whole} 在 Mise 裡會原樣印出來。粗體寫 **${text}**` },
   { find: /^\s*(!{1,6})\s*([^\s!！？?[].*)$/g, say: ([, marks, text]) => `行首的 ! 在 Mise 裡會原樣印出來。標題寫 ${'#'.repeat(marks.length)} ${text}` },
   { find: /^\s*\/\/([^/].*?)\/\/\s*$/g, whole: true, say: ([, text]) => `這一行會被當成註解，玩家看不到。斜體寫 *${text}*` },
 ];
@@ -126,8 +126,8 @@ export function legacy(source) {
     // `原樣` 和跳脫過的字不算
     const plain = text.replace(/`[^`\n]*`/g, (part) => ' '.repeat(part.length)).replace(/\\./g, '  ');
     const comment = original[i].trim().startsWith('//');
-    for (const { find: pattern, sure = () => false, whole = false, say } of PATTERNS) {
-      if (comment !== whole) continue;
+    for (const { find: pattern, sure = () => false, whole = false, text: prose = false, say } of PATTERNS) {
+      if (comment !== whole || (prose && trimmed.startsWith('@'))) continue; // @set $甲 = '', $乙 = '' 的 '' 是空字串
       for (const match of (comment ? original[i] : plain).matchAll(pattern)) found.push({ line: i + 1, text: say(match), sure: sure(match) });
     }
   }

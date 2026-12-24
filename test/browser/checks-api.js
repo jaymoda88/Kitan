@@ -81,7 +81,7 @@
     await wait(60);
     look();
     yes(DOC_CLASSES.length > 25, '文件的表格讀不到');
-    const elsewhere = ['m-field', 'm-note', 'm-tip', 'm-tooltip', 'm-passage', 'm-header', 'm-footer']; // 在 checks-ui.js 看
+    const elsewhere = ['m-field', 'm-note', 'm-tip', 'm-tooltip', 'm-passage', 'm-header', 'm-footer', 'm-past']; // 在 checks-ui.js 看
     same(DOC_CLASSES.filter((name) => !found.has(name) && !elsewhere.includes(name)), [], '找不到：');
   });
 

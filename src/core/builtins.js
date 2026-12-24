@@ -32,6 +32,10 @@ export const builtins = {
     continue(o, [label = null]) {
       o.mount('@continue', { label }, 'span');
     },
+    /** {#log}：之前看過的文字，只能看不能按 */
+    log(o) {
+      o.mount('@log', {}, 'div');
+    },
     /** {#mods}：玩家安裝的模組 */
     mods(o) {
       o.mount('@mods', {}, 'span');

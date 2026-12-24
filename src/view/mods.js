@@ -15,6 +15,7 @@ import { sortMods } from '../core/mix.js';
 import { split, tagged } from '../core/parse.js';
 import { readPatch, stepsOf } from '../core/patching.js';
 import { readWords } from '../core/words.js';
+import { said, tell } from '../core/text.js';
 import { unzip } from '../core/zip.js';
 
 const KEY = 'mods';
@@ -78,7 +79,7 @@ export class Mods {
     try {
       await this.#store(list);
     } catch {
-      throw new Error(this.t('瀏覽器存不下這個模組。'));
+      throw said(this.t('瀏覽器存不下這個模組。'));
     }
     return made.map(({ name }) => name).join(this.t('、'));
   }
@@ -88,7 +89,7 @@ export class Mods {
     try {
       files = await unzip(new Uint8Array(await zip.arrayBuffer()));
     } catch {
-      throw new Error(this.t('「{名}」打不開：壓縮檔壞了，或是有加密。', { 名: zip.name }));
+      throw said(this.t('「{名}」打不開：壓縮檔壞了，或是有加密。', { 名: zip.name }));
     }
     files = files.filter(({ path }) => !path.startsWith('__MACOSX/'));
     const tops = new Set(files.map(({ path }) => (path.includes('/') ? path.split('/')[0] : '')));
@@ -118,12 +119,12 @@ export class Mods {
         else if (kind === 'data') JSON.parse(text);
         else if (kind === 'meta') meta = JSON.parse(text) ?? {};
       } catch (error) {
-        throw error.name === 'CompileError' ? error : new Error(t('{檔案}：{原因}', { 檔案: path, 原因: error.message }));
+        throw error.name === 'CompileError' ? error : said(t('{檔案}：{原因}', { 檔案: path, 原因: tell(error, t) }));
       }
       entries.push({ path, code: Boolean(kind), data: kind ? text : file });
     }
-    if (entries.some(({ path }) => path === 'boot.json') && !entries.some(({ path }) => path === 'mod.json')) throw new Error(this.t('這是 SugarCube ModLoader 的模組，格式不一樣，裝不進來。'));
-    if (!entries.length) throw new Error(this.t('裡面沒有可以安裝的檔案。'));
+    if (entries.some(({ path }) => path === 'boot.json') && !entries.some(({ path }) => path === 'mod.json')) throw said(this.t('這是 SugarCube ModLoader 的模組，格式不一樣，裝不進來。'));
+    if (!entries.length) throw said(this.t('裡面沒有可以安裝的檔案。'));
     const called = typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : (name ?? entries.map((entry) => entry.path).join(this.t('、')));
     return { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: called, version: meta.version === undefined ? null : String(meta.version), on: true, entries };
   }
@@ -187,7 +188,7 @@ export class Mods {
         }
         found.push(one);
       } catch (error) {
-        this.note(mod.id, t('模組「{名}」載入失敗，已跳過：{原因}', { 名: mod.name, 原因: error.message }), true);
+        this.note(mod.id, t('模組「{名}」載入失敗，已跳過：{原因}', { 名: mod.name, 原因: tell(error, t) }), true);
       }
     }
     const { list, lost, circle } = sortMods(found);

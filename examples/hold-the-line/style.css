@@ -1,0 +1,108 @@
+:root {
+  --m-bg: #000; --m-raise: #000; --m-raise-2: #161616; --m-line: transparent;
+  --m-text: #fff; --m-muted: #9a9a9a; --m-accent: #8052ff; --m-on-accent: #fff; --m-warn: #ffb829; --m-calm: #fff;
+  --m-ui: 'Inter Variable', 'Noto Sans TC Variable', sans-serif;
+  --m-prose: var(--m-ui); --m-display: var(--m-ui); --m-display-weight: 400;
+  --m-leading: 1.75; --m-radius: 24px;
+  --霧: #bdbdbd; --黃: #ffb829;
+  color-scheme: dark;
+}
+.總機 { position: relative; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; background: #000; font-feature-settings: 'ss01'; }
+.星 { position: absolute; inset: 0; pointer-events: none; }
+[data-panel='星'] { height: 100%; }
+[data-panel='星'] canvas { display: block; width: 100%; height: 100%; }
+.總機 > :not(.星) { position: relative; width: 100%; max-width: 1344px; margin-inline: auto; padding-inline: 32px; }
+
+/* ---- 上面那一條 ---- */
+.上 { display: flex; align-items: center; gap: 36px; min-height: 84px; font-size: 14px; letter-spacing: .025em; }
+.標誌 { display: flex; align-items: center; gap: 10px; }
+.標誌 b { font-weight: 400; font-size: 18px; letter-spacing: 0; }
+.上 nav { display: flex; gap: 6px; margin-inline-start: auto; }
+.上 nav button { min-height: 44px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--m-muted); background: none; border: 0; border-radius: 24px; cursor: pointer; transition: color .2s; }
+.上 nav button:hover:not(:disabled), .上 nav button[aria-pressed='true'] { color: #fff; }
+.上 nav button:disabled { opacity: .4; cursor: default; }
+.剩 { min-width: 88px; text-align: end; color: var(--m-muted); font-variant-numeric: tabular-nums; }
+.剩 b { font-weight: 400; color: #fff; }
+
+/* ---- 左邊的字 ---- */
+.話 { display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+.話::-webkit-scrollbar { display: none; }
+.話::before, .話::after { content: ''; flex: 1 0 12px; }
+.話 > :last-child { padding-bottom: 28px; }
+.話 > * { flex: none; width: 100%; max-width: 660px; }
+.m-log { padding: 0; overflow: visible; font-size: calc(18px * var(--m-size, 1)); font-weight: 200; line-height: 1.75; }
+.m-log p { max-width: 520px; margin: 0 0 .9em; text-wrap: pretty; }
+.m-log h1 { margin: 0 0 30px; font-size: clamp(42px, min(6.6vw, 11.5vh), 96px); font-weight: 400; line-height: 1.1; letter-spacing: -.04em; text-wrap: balance; word-break: keep-all; color: #fff; }
+.m-log h1.長 { font-size: clamp(36px, min(4.6vw, 8.6vh), 66px); }
+.m-log h1.斷 { word-break: normal; }
+/* 引號掛在字的左邊，字頭才會對齊 */
+.m-log h1.引 { text-indent: -.5em; }
+.m-log p.標 { margin: 0 0 18px; font-size: 14px; font-weight: 600; line-height: 1.2; letter-spacing: .025em; color: var(--黃); font-variant-numeric: tabular-nums; }
+.名單 p { color: var(--霧); }
+.名單 p:first-child { color: #fff; }
+
+/* ---- 選項：只有字。每一頁最多一顆紫色 ---- */
+.m-choices { margin: 24px 0 0; padding: 0; }
+.m-group + .m-group { margin-top: 18px; }
+.m-log > .m-entry.is-old, .m-echo { display: none; }
+.m-past .m-echo { display: block; }
+.m-group-name { display: none; }
+.m-group-list { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
+.m-choice { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; width: auto; min-height: 44px; padding: 8px 0; font-size: 18px; font-weight: 400; line-height: 1.5; text-align: start; color: #fff; background: none; border: 0; border-radius: 6px; box-shadow: none; transform: none; }
+.m-choice [data-part='label'] { font-weight: 400; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .35s cubic-bezier(.2, .8, .2, 1); }
+.m-choice:hover:not([aria-disabled='true'], :disabled) [data-part='label'] { background-size: 100% 1px; }
+.m-choice small { font-size: 14px; font-weight: 400; color: var(--m-muted); }
+.m-locked { padding: 0; margin: 12px 0 0; border: 0; font-size: 14px; color: var(--m-muted); }
+.m-locked-names { font-size: 18px; text-decoration: none; }
+.m-locked-why { color: var(--m-muted); }
+.m-choice:is([aria-disabled='true'], :disabled) { color: var(--m-muted); opacity: 1; }
+
+.m-choice[data-group='線'] { font-size: 27px; line-height: 1.25; padding: 9px 0; }
+.燈號 { align-self: center; width: 13px; height: 12px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); animation: 亮 1.6s steps(2, jump-none) infinite; }
+.燈號[data-線='一號線'] { color: #8052ff; }
+.燈號[data-線='二號線'] { color: var(--黃); animation-delay: -.5s; }
+.燈號[data-線='三號線'] { color: #1fb898; animation-delay: -1.1s; }
+@keyframes 亮 { from { opacity: 1; } to { opacity: .45; } }
+[data-motion='off'] .燈號 { animation: none; }
+
+.m-choice[data-group='主'] { gap: 10px; padding: 0 22px; min-height: 46px; align-items: center; font-size: 15px; font-weight: 600; letter-spacing: .025em; background: #8052ff; border-radius: 24px; transition: background .2s, transform .2s; }
+.m-choice[data-group='主'] [data-part='label'] { font-weight: 600; background: none; }
+.m-choice[data-group='主'] small { color: #fff; }
+.m-choice[data-group='主']:hover:not([aria-disabled='true'], :disabled) { background: #9069ff; }
+.m-choice[data-group='主']:active:not([aria-disabled='true'], :disabled) { transform: scale(.98); }
+.m-choice[data-group='主']:is([aria-disabled='true'], :disabled) { padding-inline: 0; background: none; }
+:focus-visible { outline: 2px solid var(--黃); outline-offset: 4px; }
+
+/* ---- 電池：一分鐘一個三角形 ---- */
+[data-panel='電池'] { display: flex; flex-wrap: wrap; gap: 5px; }
+[data-panel='電池'] i { width: 11px; height: 10px; background: #fff; clip-path: polygon(evenodd, 50% 0, 100% 100%, 0 100%, 50% 0, 50% 28%, 20% 86%, 80% 86%, 50% 28%); transition: opacity .6s, background .6s; }
+[data-panel='電池'] i.滅 { opacity: .22; }
+[data-panel='電池'][data-low='yes'] i:not(.滅) { background: var(--黃); }
+.總機 > footer { padding-block: 24px 30px; }
+
+/* ---- 視窗也沒有框 ---- */
+dialog.m-dialog { background: #000; border: 0; box-shadow: none; }
+dialog.m-dialog::backdrop { background: rgb(0 0 0 / .94); }
+.m-slot { padding-inline: 0; border: 0; background: none; }
+.m-past h1:is(h1, .長, .引) { text-indent: 0; font-size: 24px; font-weight: 400; letter-spacing: -.48px; }
+.m-past { font-weight: 200; }
+
+/* ---- 手機：粒子在上，字在下 ---- */
+@media (max-width: 1023px) {
+  .總機 > :not(.星) { padding-inline: 22px; }
+  .上 { min-height: 60px; gap: 10px; }
+  .上 nav { gap: 0; }
+  .上 nav button { padding: 0 8px; }
+  .標誌 b { display: none; }
+  .剩 { min-width: 64px; }
+  .話 { margin-top: calc(35dvh - 60px); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+  .話::before { flex: 0 0 0; }
+  .m-log h1 { font-size: clamp(38px, 11vw, 78px); margin-bottom: 18px; }
+  .m-log h1.長 { font-size: clamp(30px, 8vw, 56px); }
+  .m-log p.標 { margin-bottom: 12px; }
+  .m-choices { margin-top: 12px; }
+  .m-choice[data-group='線'] { font-size: 23px; padding: 7px 0; }
+  .總機 > footer { padding-block: 12px 16px; }
+  [data-panel='電池'] { gap: 3px; }
+  [data-panel='電池'] i { width: 5.5px; height: 6px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+}

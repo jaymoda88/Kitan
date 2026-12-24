@@ -134,7 +134,10 @@ export function readCells(text) {
     if (text[i] === '"') {
       const from = i;
       for (i++; text[i] !== '"' || text[i + 1] === '"'; i++) {
-        if (i >= text.length) throw new Error(`第 ${text.slice(0, from).split('\n').length} 行的引號 " 一直沒有關。`);
+        if (i >= text.length) {
+          const line = text.slice(0, from).split('\n').length;
+          throw Object.assign(new Error(`第 ${line} 行的引號 " 一直沒有關。`), { line });
+        }
         if (text[i] === '"') i++;
         cell += text[i];
       }
@@ -164,8 +167,8 @@ export function readWords(file, text) {
   const [head = [], ...rows] = readCells(text);
   const column = (names) => head.findIndex((one) => names.includes(one.trim().toLowerCase()));
   const [from, to, passage] = [COLUMNS.from, COLUMNS.to, COLUMNS.passage].map(column);
-  if (from < 0 || to < 0) throw new Error('第一列要有「原文」和「譯文」兩欄。');
+  if (from < 0 || to < 0) throw Object.assign(new Error('第一列要有「原文」和「譯文」兩欄。'), { line: 1 });
   const shifted = rows.find((row) => row.length > head.length && row.slice(head.length).some(Boolean));
-  if (shifted) throw new Error(`「${shifted[0].slice(0, 20)}」這一列多了一格。字裡面有逗號的話，整格要用引號包起來。`);
+  if (shifted) throw Object.assign(new Error(`「${shifted[0].slice(0, 20)}」這一列多了一格。字裡面有逗號的話，整格要用引號包起來。`), { line: text.slice(0, Math.max(0, text.indexOf(shifted[0]))).split('\n').length });
   return rows.map((row) => [row[from] ?? '', row[to] ?? '', passage < 0 ? '' : (row[passage] ?? '').trim()]);
 }

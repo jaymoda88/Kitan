@@ -929,7 +929,7 @@ test('check：內文連結 [[…]] 通往的段落也要走過', async () => {
 });
 
 test('check：@include 進來的即時區塊也要檢查', async () => {
-  assert.match((await checking('{ id: "x", state: { n: null } }', ':: a [結局]\n@include b\n:: b\n{live: $n.x}')).errors.join(), /即時區塊/);
+  assert.match((await checking('{ id: "x", state: { n: null } }', ':: a [結局]\n@include b\n:: b\n{live: $n.x}')).errors.join(), /^a\.mise:4（b）/);
 });
 
 test('check：重新開始之前走過的段落要算走過', async () => {

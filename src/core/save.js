@@ -7,7 +7,7 @@
 import { cleanHtml, cleanStrings } from './sanitize.js';
 import { WINDOW, windowOf } from './output.js';
 import { missing } from './store.js';
-import { translator } from './text.js';
+import { said, translator } from './text.js';
 
 const FORMAT = 1;
 const SLOT = /^(slot|auto)-\d+$/;
@@ -98,7 +98,7 @@ export class Saves {
 
   #permit() {
     const { blocked } = this;
-    if (blocked !== null) throw new Error(blocked);
+    if (blocked !== null) throw said(blocked);
   }
 
   /** 目前進度變成一個物件。不管 allow，因為重新整理網頁時也要用。 */
@@ -140,16 +140,16 @@ export class Saves {
     for (const [version, migrate] of [...migrations].sort((a, b) => a[0] - b[0])) {
       if (version > save.version && version <= current) migrate(state, this.E);
     }
-    if (!this.E.passages.has(state._passage)) throw new Error(t('存檔停在「{段落}」，但這個版本沒有這個段落。', { 段落: state._passage }));
+    if (!this.E.passages.has(state._passage)) throw said(t('存檔停在「{段落}」，但這個版本沒有這個段落。', { 段落: state._passage }));
     const fresh = this.E.initialState();
     for (const [key, want] of Object.entries(fresh)) {
       if (!key.startsWith('_') || !(key in state) || want === null) continue;
-      if (kind(state[key]) !== kind(want)) throw new Error(t('存檔內容壞了：「{欄位}」的格式不對。', { 欄位: key }));
+      if (kind(state[key]) !== kind(want)) throw said(t('存檔內容壞了：「{欄位}」的格式不對。', { 欄位: key }));
     }
     state._log ??= [];
     state._dialogs ??= [];
-    if (state._timers?.some((one) => !Array.isArray(one?.path))) throw new Error(t('存檔內容壞了：「{欄位}」的格式不對。', { 欄位: '_timers' }));
-    if (!isLog(state._log) || !state._dialogs.every((one) => kind(one) === 'object' && isLog(one.log))) throw new Error(t('存檔內容壞了：文字紀錄讀不出來。'));
+    if (state._timers?.some((one) => !Array.isArray(one?.path))) throw said(t('存檔內容壞了：「{欄位}」的格式不對。', { 欄位: '_timers' }));
+    if (!isLog(state._log) || !state._dialogs.every((one) => kind(one) === 'object' && isLog(one.log))) throw said(t('存檔內容壞了：文字紀錄讀不出來。'));
     const text = (html) => (trusted ? String(html) : cleanHtml(String(html)));
     const tidy = (log) => log.map((entry) => ({ ...entry, html: text(entry.html ?? ''), ...(entry.label ? { label: text(entry.label) } : {}) }));
     state._log = tidy(state._log);
@@ -178,13 +178,13 @@ export class Saves {
   #valid(save) {
     const { t } = this;
     if (kind(save) !== 'object' || save.format !== FORMAT || kind(save.state) !== 'object') {
-      throw new Error(t('這不是這個引擎的存檔。'));
+      throw said(t('這不是這個引擎的存檔。'));
     }
     const { config } = this.E;
-    if ((save.game ?? null) !== (config.id ?? null)) throw new Error(t('這是另一款遊戲的存檔。'));
+    if ((save.game ?? null) !== (config.id ?? null)) throw said(t('這是另一款遊戲的存檔。'));
     const current = config.version ?? 0;
-    if (typeof save.version !== typeof current) throw new Error(t('存檔沒有寫版本，沒辦法判斷要不要轉換。'));
-    if (save.version > current) throw new Error(t('存檔來自較新的版本（{新}），目前遊戲是 {舊}。', { 新: save.version, 舊: current }));
+    if (typeof save.version !== typeof current) throw said(t('存檔沒有寫版本，沒辦法判斷要不要轉換。'));
+    if (save.version > current) throw said(t('存檔來自較新的版本（{新}），目前遊戲是 {舊}。', { 新: save.version, 舊: current }));
   }
 
   /** 先打包再等資料庫：存到的是呼叫當下的狀態，不是幾毫秒後的。 */
@@ -219,7 +219,7 @@ export class Saves {
 
   async read(slot) {
     const save = await this.get(slot);
-    if (!save) throw new Error(this.t('這一格是空的。'));
+    if (!save) throw said(this.t('這一格是空的。'));
     this.apply(save, { trusted: !save.foreign }); // 整包匯入進來的，不算自己存的
   }
 
@@ -294,11 +294,11 @@ export class Saves {
    */
   async importAll(text, { check = false } = {}) {
     const pack = parseSave(text, this.t);
-    if (kind(pack) !== 'object' || pack.kind !== 'all' || pack.format !== FORMAT || kind(pack.slots) !== 'object') throw new Error(this.t('這不是這個引擎的存檔。'));
-    if ((pack.game ?? null) !== (this.E.config.id ?? null)) throw new Error(this.t('這是另一款遊戲的存檔。'));
+    if (kind(pack) !== 'object' || pack.kind !== 'all' || pack.format !== FORMAT || kind(pack.slots) !== 'object') throw said(this.t('這不是這個引擎的存檔。'));
+    if ((pack.game ?? null) !== (this.E.config.id ?? null)) throw said(this.t('這是另一款遊戲的存檔。'));
     const entries = Object.entries(pack.slots).filter(([slot]) => SLOT.test(slot) && Number(slot.slice(5)) <= (slot.startsWith('slot') ? this.slots : this.autos - 1));
     for (const [, save] of entries) this.#valid(save);
-    if (!entries.length && !Object.keys(pack.memory ?? {}).length) throw new Error(this.t('檔案裡沒有可以匯入的存檔。'));
+    if (!entries.length && !Object.keys(pack.memory ?? {}).length) throw said(this.t('檔案裡沒有可以匯入的存檔。'));
     const backend = await this.ready;
     const have = new Set(await backend.keys());
     const slots = entries.map(([slot]) => slot);
@@ -328,7 +328,7 @@ export class Saves {
       const bytes = fromBase64(match[2].replace(/\s+/g, ''));
       json = new TextDecoder().decode(match[1] === '0' ? bytes : await pour(bytes, new DecompressionStream('deflate-raw')));
     } catch {
-      throw new Error(this.t('存檔碼讀不出來，可能沒有複製完整。'));
+      throw said(this.t('存檔碼讀不出來，可能沒有複製完整。'));
     }
     this.import(json);
   }
@@ -344,7 +344,7 @@ function parseSave(text, t) {
     // __proto__ 之類的鍵一律丟掉，避免存檔汙染物件原型。
     return JSON.parse(text, (key, value) => (key === '__proto__' || key === 'constructor' || key === 'prototype' ? undefined : value));
   } catch {
-    throw new Error(t('檔案讀不出來，可能不是存檔或已經損壞。'));
+    throw said(t('檔案讀不出來，可能不是存檔或已經損壞。'));
   }
 }
 

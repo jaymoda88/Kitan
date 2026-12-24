@@ -5,6 +5,10 @@
 .tall { max-width: 500px; }
 [data-tags~='夜'] { --m-bg: #05080c; }
 [data-tags~='夜'] .fight header { color: rgb(1, 2, 3); }
+body .fight header { font-style: italic; }
+html .fight header { letter-spacing: 3px; }
+:is([data-tags~='夜'], [data-tags~='深']) .fight header { text-decoration: underline; }
+:not([data-tags~='夜']) .fight header { text-transform: uppercase; }
 [data-layout='戰鬥'] .m-choice { color: rgb(4, 5, 6); }
 [data-theme='紙'] { --m-bg: #fffff0; }
 .m-link.is-visited { opacity: 0.6; }

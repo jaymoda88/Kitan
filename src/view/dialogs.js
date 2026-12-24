@@ -1,6 +1,7 @@
 /** 內建的存檔清單和模組清單。視窗、{#saves}、{#mods} 用的是同一份。 */
 
 import { isBundle } from '../core/save.js';
+import { tell } from '../core/text.js';
 import { button, confirmButton, focused, make } from './prose.js';
 
 function pick(accept, onFiles, directory = false) {
@@ -24,12 +25,12 @@ function when(time, lang) {
 }
 
 /** 有沒有存檔可以接著玩；存了、刪了就再問一次。 */
-export function hasSaves({ on, signal }, saves, tell) {
+export function hasSaves({ on, signal }, saves, answer) {
   const ask = async () => {
     const newest = await saves.newest().catch(() => null);
-    if (!signal.aborted) tell(newest !== null);
+    if (!signal.aborted) answer(newest !== null);
   };
-  tell(false);
+  answer(false);
   on('saved', ask);
   ask();
 }
@@ -37,7 +38,7 @@ export function hasSaves({ on, signal }, saves, tell) {
 /** 「繼續遊戲」：讀最近的存檔。 */
 export function continueButton(el, api, saves, label) {
   const { E, notify } = api;
-  const node = button(label ?? E.t('繼續遊戲'), () => saves.continue().then((ok) => ok && notify(E.t('已讀取')), (error) => notify(error.message, true)));
+  const node = button(label ?? E.t('繼續遊戲'), () => saves.continue().then((ok) => ok && notify(E.t('已讀取')), (error) => notify(tell(error, E.t), true)));
   hasSaves(api, saves, (yes) => void (node.disabled = !yes));
   el.append(node);
 }
@@ -45,7 +46,7 @@ export function continueButton(el, api, saves, label) {
 /** 一格存檔的說明：在哪裡、遊戲時間、什麼時候存的、作者寫的說明。 */
 export function slotText(E, save) {
   const text = make('div');
-  text.append(make('b', '', save.place), make('span', '', [save.clock, when(save.when, E.config.lang)].filter(Boolean).join('　')));
+  text.append(make('b', '', save.place), make('span', '', [save.clock, when(save.when, E.config.lang)].filter(Boolean).join(E.t('　'))));
   if (save.note) text.append(make('span', 'm-slot-note', save.note));
   return text;
 }
@@ -68,7 +69,7 @@ export async function savesList(body, { E, notify, signal, effect }, { saves, re
       if (message) notify(message);
       return true;
     } catch (error) {
-      notify(error.message, true);
+      notify(tell(error, t), true);
       return false;
     }
   };
@@ -252,7 +253,7 @@ export async function modsList(body, { E, notify, signal }, { mods, reload }) {
         changed();
         render();
       } catch (error) {
-        notify(error.message, true);
+        notify(tell(error, t), true);
       }
     }, directory);
   const add = make('div', 'm-row');

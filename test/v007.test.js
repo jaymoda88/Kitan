@@ -73,6 +73,23 @@ test('22 群組：現成的、自己列的、:not()', () => {
   assert.deepEqual(playing(E), []);
 });
 
+test('22 還沒播的也能一起先調；from 是從多大聲開始淡，只用一次', () => {
+  const E = boot();
+  const loaded = [];
+  E.audio.driver = { info: () => ({}), load: (name) => loaded.push(name), unload() {} };
+  say(E, 'audio :all:not(雨) volume=0.4 load'.replace(' volume=0.4', ''), { volume: 0.4 });
+  assert.deepEqual([loaded.includes('海浪'), loaded.includes('雨'), playing(E)], [true, false, []]);
+  say(E, 'audio 海浪 play', { fade: '5s', from: 0.25, volume: 0.75 });
+  assert.deepEqual([E.audio.takeFade('海浪'), E.audio.takeFrom('海浪'), E.audio.takeFrom('海浪')], [5, 0.25, null]);
+  say(E, 'audio 雨', { fade: '3s', from: 0.5, volume: 0.2 });
+  say(E, 'audio 雨 play');
+  assert.deepEqual([E.audio.takeFade('雨'), E.audio.takeFrom('雨')], [null, null], '沒在播時寫的 fade 不留到下次');
+  say(E, 'audio 雨 stop');
+  say(E, 'audio :all play');
+  assert.deepEqual(playing(E), ['海浪'], ':all play 不會把登記過的全部放出來');
+  assert.throws(() => E.audio.run('海浪', 'play', { from: 3 }), /0 到 1/);
+});
+
 test('22 播放清單：換下一首、循環、隨機不連播同一首、關掉隨機留在同一首', () => {
   const E = boot();
   const key = '清單:旅店';

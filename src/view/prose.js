@@ -195,6 +195,25 @@ function listen(el, E, stage) {
  * 把一段劇本畫在 el 裡，數值一變就更新。側欄的面板、自己寫的元件都用這個。
  * given 是段落的名稱，或 { name, args, named }。只換有變的地方，所以打字打到一半不會斷。
  */
+/** {#log}：之前印過的文字。按鈕、輸入框都只剩樣子，打字機和特效也不用再跑一次。 */
+export function pastLog(el, { E, S, effect }) {
+  el.classList.add('m-past');
+  el.inert = true;
+  effect(() => {
+    const entries = [...S._log].map(({ passage, label, html }) => {
+      const node = make('section');
+      node.dataset.from = passage;
+      node.append(draw(E, (label ? `<p class="m-echo">${label}</p>` : '') + html));
+      for (const hidden of node.querySelectorAll('.m-reveal > [hidden], .m-hole:empty')) hidden.remove();
+      for (const one of node.querySelectorAll('[id]')) one.removeAttribute('id');
+      return node;
+    });
+    el.replaceChildren(...entries);
+    // 視窗打開時停在最新的那一段
+    queueMicrotask(() => el.lastElementChild?.scrollIntoView({ block: 'end' }));
+  });
+}
+
 export function passageView(el, api, given, { choices = true } = {}) {
   const { E, effect } = api;
   const target = typeof given === 'string' ? { name: given } : given;
@@ -206,6 +225,7 @@ export function passageView(el, api, given, { choices = true } = {}) {
   let shown = null;
   let drawn = null; // 這一次畫的，下次重畫就收掉
   effect(() => {
+    if (!api.S._passage) return; // 還沒開場，[初始] 還沒跑過
     const { html, items } = E.view(target);
     E.store.untracked(() => {
       const buttons = () => [...el.querySelectorAll('.m-hole > button, .m-choice')];
@@ -397,7 +417,7 @@ function fillHole(E, hole, item) {
   button.dataset.id = item.id;
   button.disabled = Boolean(item.locked);
   button.append(draw(E, item.label));
-  const about = [...item.costs, item.hint].filter(Boolean).map((html) => draw(E, html).textContent).join('　');
+  const about = [...item.costs, item.hint].filter(Boolean).map((html) => draw(E, html).textContent).join(E.t('　'));
   if (about) button.title = about;
   hole.replaceChildren(button);
   if (item.locked) {
@@ -561,7 +581,7 @@ function choiceButton(E, item, number) {
   if (own !== null) {
     node.classList.add('is-own');
     node.append(draw(E, own));
-    const parts = { key: number !== null && number <= 9 ? String(number) : '', label: item.label, cost: item.costs.join('　'), hint: item.hint ?? '' };
+    const parts = { key: number !== null && number <= 9 ? String(number) : '', label: item.label, cost: item.costs.join(E.t('　')), hint: item.hint ?? '' };
     for (const part of node.querySelectorAll('[data-part]')) {
       const html = parts[part.dataset.part.trim()];
       if (html) part.replaceChildren(draw(E, html));
@@ -570,7 +590,7 @@ function choiceButton(E, item, number) {
     return node;
   }
   const key = number === null ? '' : `<kbd aria-hidden="true">${number <= 9 ? number : ''}</kbd>`;
-  const costs = item.costs.length ? `<span class="m-cost">${item.costs.join('　')}</span>` : '';
+  const costs = item.costs.length ? `<span class="m-cost">${item.costs.join(E.t('　'))}</span>` : '';
   const hint = item.hint ? `<span class="m-hint">${item.hint}</span>` : '';
   node.append(draw(E, `${key}<span class="m-label">${item.label}</span>${costs}${hint}`));
   return node;

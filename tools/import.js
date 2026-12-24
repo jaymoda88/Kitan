@@ -270,12 +270,13 @@ function readSettings(script, done) {
 }
 
 function gameFile(world, clean, settings) {
-  const { tracks, groups, lists } = world.audio;
+  const { tracks, groups, lists, background } = world.audio;
   const helpers = [...world.helpers].filter((name) => HELPERS[name]).sort();
   const parts = [];
   if (clean || helpers.length) parts.push(`helpers: {\n${clean ? '  ...setup,\n' : ''}${helpers.map((name) => `  ${name}: ${HELPERS[name].replace(/\n {2}/g, '\n  ').replace(/\n(?=\S| {2})/g, '\n')},`).join('\n')}${helpers.length ? '\n' : ''}},`);
-  const audio = Object.entries({ tracks, groups, lists }).filter(([, value]) => Object.keys(value).length);
+  const audio = Object.entries({ tracks, groups, lists, background }).filter(([, value]) => value === true || Object.keys(value).length);
   if (audio.length) parts.push(`audio: ${JSON.stringify(Object.fromEntries(audio), null, 2)},`);
+  if (world.preload.size) parts.push(`preload: ${JSON.stringify([...world.preload])},`);
   if (Object.keys(settings).length) parts.push(`settings: ${JSON.stringify(settings, null, 2)},`);
   if (!parts.length) return null;
   if (clean) parts.unshift('setup: start,');

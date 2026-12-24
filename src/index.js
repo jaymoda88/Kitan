@@ -5,7 +5,7 @@ import { escapeHtml } from './core/output.js';
 import { compileNow } from './core/lang.js';
 import { mix, spokenAssets } from './core/mix.js';
 import { split } from './core/parse.js';
-import { nameOfLang, packOf, pickLang, translator } from './core/text.js';
+import { nameOfLang, packOf, pickLang, tell, translator } from './core/text.js';
 import { Words } from './core/words.js';
 import { unpack } from './core/zip.js';
 import { retell } from './core/retell.js';
@@ -48,7 +48,7 @@ export async function boot(definition, { target = document.getElementById('mise'
 
   // 存檔庫只需要遊戲的名字，模組要從同一個庫裡讀，所以先開。
   const shelf = new Saves({ config: { id } });
-  const mods = new Mods(shelf, translator(packs[packOf(first)], definition.strings));
+  const mods = new Mods(shelf, translator(packs[packOf(first)], definition.strings, null, first));
   const extra = await mods.load({ stat, escapeHtml, make });
 
   // 有哪些語言：遊戲附的，加上模組帶來的。玩家選過就用他選的，不然看瀏覽器的設定。
@@ -61,7 +61,7 @@ export async function boot(definition, { target = document.getElementById('mise'
   const pack = packOf(speaks);
   const words = pack === null ? {} : (packs[pack] ?? Object.fromEntries(Object.entries(en).map(([one, text]) => [one, table?.look(one) ?? text])));
   document.documentElement.lang = speaks;
-  const t = translator(words, definition.strings, table && ((text) => table.look(text)));
+  const t = translator(words, definition.strings, table && ((text) => table.look(text)), speaks);
   mods.t = t;
 
   // 沒有要改的，就不用打開原文
@@ -77,9 +77,17 @@ export async function boot(definition, { target = document.getElementById('mise'
   for (const [mod, list] of mixed.notes) for (const { text, bad } of list) mods.note(mod, text, bad);
 
   const choice = codes.length > 1 ? { settings: { language: { label: t('語言'), options: Object.fromEntries(codes.map((code) => [code, nameOfLang(code)])), start: speaks } } } : null;
-  const E = new Engine(definition, { plugins: [{ story: mixed.story, assets, layouts, data }, choice], mods: mixed.mods, dev, words, lang: speaks, table, langs: codes });
+  const launch = (list) => new Engine(definition, { plugins: [{ story: mixed.story, assets, layouts, data }, choice], mods: list, dev, words, lang: speaks, table, langs: codes });
+  let E;
+  try {
+    E = launch(mixed.mods);
+  } catch (error) {
+    if (!mixed.mods.length) throw error;
+    E = launch([]); // 寧可一個模組都不裝，也不能整頁空白
+    for (const mod of mixed.mods) mods.note(mod.id, t('模組「{名}」載入失敗，已跳過：{原因}', { 名: mod.name, 原因: tell(error, t) }), true);
+  }
   if (codes.length > 1) Object.entries(spokenAssets(Object.fromEntries(E.assets), speaks)).forEach(([path, url]) => E.assets.set(path, url));
-  for (const { mod, error } of E.broken) mods.note(mod.id, t('模組「{名}」載入失敗，已跳過：{原因}', { 名: mod.name, 原因: error.message }), true);
+  for (const { mod, error } of E.broken) mods.note(mod.id, t('模組「{名}」載入失敗，已跳過：{原因}', { 名: mod.name, 原因: tell(error, t) }), true);
   // 玩家在系統裡關掉了動態效果，就從關掉開始
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches && E.settings.rules.get('motion')?.off === 'off';
   E.settings.attach({ get: () => localStorage.getItem(key), set: (text) => localStorage.setItem(key, text) }, calm ? { motion: 'off' } : {});
@@ -140,7 +148,7 @@ export async function boot(definition, { target = document.getElementById('mise'
     resumed = resume();
     if (!resumed && resumes === 'auto' && !start) resumed = await saves.continue();
   } catch (error) {
-    app.notify(`${E.t('接不回上次的畫面，改從頭開始。')}${error.message}`, true);
+    app.notify(`${E.t('接不回上次的畫面，改從頭開始。')}${tell(error, E.t)}`, true);
   }
   if (!resumed) {
     restart();
@@ -150,7 +158,7 @@ export async function boot(definition, { target = document.getElementById('mise'
   let count = 0;
   E.on('turn:done', ({ input }) => {
     if (input.type === 'timer' && input.from === E.S._passage) return; // 每秒都在動的計時不用每秒存
-    if (E.config.autosave && ++count % E.config.autosave === 0) saves.auto().catch((error) => app.notify(E.t('自動存檔失敗：{原因}', { 原因: error.message }), true));
+    if (E.config.autosave && ++count % E.config.autosave === 0) saves.auto().catch((error) => app.notify(E.t('自動存檔失敗：{原因}', { 原因: tell(error, E.t) }), true));
   });
   document.addEventListener('visibilitychange', () => document.hidden && keep());
   addEventListener('pagehide', keep);

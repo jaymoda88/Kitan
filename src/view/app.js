@@ -3,10 +3,11 @@ import { apiFactory } from './api.js';
 import { answerMotion } from './calm.js';
 import { audioSystem } from './audio.js';
 import { devPanel } from './dev.js';
+import { draw } from './draw.js';
 import { continueButton, modsList, savesList, slotText } from './dialogs.js';
 import { Images } from './images.js';
 import { layoutSystem } from './layout.js';
-import { attach, button, choicesPanel, float, logPanel, make, passageView } from './prose.js';
+import { attach, button, choicesPanel, float, logPanel, make, passageView, pastLog } from './prose.js';
 import { scenePanel } from './scene.js';
 import { applySettings, settingControl, settingsForm } from './settings.js';
 import { placePanel, vitalsPanel } from './status.js';
@@ -61,8 +62,12 @@ export function mountApp(root, { E, saves, mods, restart, reload, images = new I
 
   function report({ error, where, soft }) {
     console.error(`[Mise] ${where}`, error);
-    notify(soft ? t('有一塊畫面更新失敗。') : t('這一步出了問題，已經還原到按下之前。'), true, `${where}\n${error.message}`, where);
+    // 詳細的說明是寫給作者的。玩家只看得到檔名和行號，回報時有用
+    const place = /^[^\s（：]+:\d+/.exec(where)?.[0] ?? '';
+    notify(soft ? t('有一塊畫面更新失敗。') : t('這一步出了問題，已經還原到按下之前。'), true, E.dev ? `${where}\n${error.message}` : place, where);
   }
+
+  E.on('refused', ({ reasons }) => notify(reasons.map((why) => draw(E, why).textContent).join(t('；')), true));
 
   const open = { saves: () => E.open('saves'), settings: () => E.open('settings') };
   const makeApi = apiFactory({ E, images, ticker, notify, open, popup: (...args) => windows.open(...args), isCut: () => cut });
@@ -86,6 +91,7 @@ export function mountApp(root, { E, saves, mods, restart, reload, images = new I
   E.mounts.set('@setting', (el, own) => (own.props.id === null ? settingsForm(el, own) : settingControl(el, own, own.props.id)));
   E.mounts.set('@saves', (el, own) => savesList(el, own, { saves, restart }));
   E.mounts.set('@continue', (el, own) => continueButton(el, own, saves, own.props.label));
+  E.mounts.set('@log', (el, own) => pastLog(el, own));
   E.mounts.set('@mods', (el, own) => modsList(el, own, { mods, reload }));
 
   const stage = layoutSystem(app, makeApi(), { settings: open.settings, openSaves: open.saves, restart, saves });

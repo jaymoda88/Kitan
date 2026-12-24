@@ -152,6 +152,7 @@
   @keyframes m-in { from { opacity: 0; translate: 0 5px; } }
   .m-echo { font: 500 var(--m-t2)/1.6 var(--m-ui); color: var(--m-muted); }
   .m-echo::before { content: '› '; }
+  .m-past { display: grid; gap: 1.2em; font: 400 var(--m-t4) / var(--m-leading) var(--m-prose); }
   .m-entry.is-old .m-echo { color: inherit; }
   .m-say { display: grid; grid-template-columns: auto 1fr; column-gap: .9em; align-items: baseline; }
   .m-who { font-weight: 700; color: var(--who, var(--m-text)); }

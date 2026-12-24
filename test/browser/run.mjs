@@ -108,7 +108,7 @@ if (!tool) {
   };
   /** 哪一頁要怎麼跑。 */
   const jobs = {
-    game: [['#1,2,4,5,6'], ['#7,8,9,10,11,13'], ['#12,14,15']], dev: [[]], ui: [[]], uiDev: [[], ['?start=倉庫#start']], en: [[]], files: [[]], sound: [[]],
+    game: [['#1,2,4,5,6'], ['#7,8,9,10,11,13'], ['#12,14,15,26']], dev: [[]], ui: [[]], uiDev: [[], ['?start=倉庫#start']], en: [[]], files: [[]], sound: [[]],
     presets: [[], ['', { width: 390, height: 780 }]], react: [[]], lang: [[]],
   };
   const results = (await Promise.all([...only.flatMap((name) => jobs[name].map((job) => run(pages[name], ...job))), ...(pages.sound ? [blocked(pages.sound)] : [])])).flat();

@@ -21,10 +21,10 @@ const fail = (message, line) => {
 export const DATA_EXT = /\.(csv|tsv|ya?ml|json|txt|md)$/i;
 
 /** 一份檔案的內容 → 資料。text 是已經解好碼的字。 */
-export function parseData(file, text) {
+export function parseData(file, text, short = null) {
   const type = path.extname(file).toLowerCase();
-  if (type === '.csv') return parseCsv(text);
-  if (type === '.tsv') return parseCsv(text, '\t');
+  if (type === '.csv') return parseCsv(text, null, short);
+  if (type === '.tsv') return parseCsv(text, '\t', short);
   if (type === '.yaml' || type === '.yml') return parseYaml(text);
   if (type === '.json') return parseJson(text);
   return text.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
@@ -63,7 +63,8 @@ const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 /** 沒加引號的字：看起來是數字就變數字，TRUE、FALSE 變成 true、false。007 這種開頭有 0 的還是文字。 */
 const plainValue = (text) => (NUMBER.test(text) ? Number(text) : /^true$/i.test(text) ? true : /^false$/i.test(text) ? false : text);
 
-export function parseCsv(text, separator = null) {
+/** short 會收到少了幾格的那幾列：{ line, have, want }。少的當成空的。 */
+export function parseCsv(text, separator = null, short = null) {
   text = text.replace(/^\uFEFF/, '');
   separator ??= guess(text);
   const rows = [];
@@ -114,6 +115,7 @@ export function parseCsv(text, separator = null) {
     if (name && names.indexOf(name) !== i) fail(`有兩欄都叫「${name}」。`, top);
     if (name === '__proto__') fail('「__proto__」不能當欄位名稱。', top);
   });
+  if (short) for (const { row: cells, line: at } of body) if (cells.length < names.length && names.slice(cells.length).some(Boolean)) short({ line: at, have: cells.length, want: names.length });
   return body.map(({ row: cells, line: at }) => {
     const extra = cells.findIndex((one, i) => one !== '' && !names[i]);
     if (extra >= 0) fail(`第 ${extra + 1} 欄有「${cells[extra]}」，但第一列沒有這一欄的標題。字裡面有逗號的話，整格要用引號包起來。`, at);
@@ -153,13 +155,16 @@ function wrongLine(text) {
       return !/end of JSON|Unterminated/.test(message) && at < part.trimEnd().length;
     }
   };
+  // 多出來的逗號：錯在寫逗號的那一行，不是後面的括號
+  const extra = /,(?=\s*[}\]])/.exec(text.replace(/"(?:[^"\\\n]|\\.)*"/g, (part) => ' '.repeat(part.length)));
   let [low, high] = [1, lines.length];
   while (low < high) {
     const middle = (low + high) >> 1;
     if (broken(middle)) high = middle;
     else low = middle + 1;
   }
-  return low;
+  const comma = extra ? text.slice(0, extra.index).split('\n').length : Infinity;
+  return Math.min(low, comma);
 }
 
 // ---------------------------------------------------------------------------
@@ -437,6 +442,7 @@ export async function readDataFiles(dir, files, lang) {
   const errors = [];
   const notes = [];
   const from = new Map();
+  const texts = {};
   const skipped = files.filter((file) => !DATA_EXT.test(file));
   if (skipped.length) notes.push(`data/ 裡只讀 csv、tsv、yaml、json、txt、md，這些沒有讀進來：${skipped.join('、')}`);
   for (const file of files.filter((one) => DATA_EXT.test(one))) {
@@ -448,7 +454,8 @@ export async function readDataFiles(dir, files, lang) {
       if (twin) fail(`跟 data/${twin[1]} 的名稱撞在一起了，請改一個名字。`);
       const { text, encoding } = decode(await readFile(path.join(dir, file)), lang);
       if (encoding && encoding !== 'UTF-16') notes.push(`data/${file} 不是 UTF-8，當成 ${encoding} 讀。字不對的話，請另存成 UTF-8。`);
-      const value = parseData(file, text);
+      texts[file] = text;
+      const value = parseData(file, text, ({ line, have, want }) => notes.push(`data/${file}:${line}  這一列只有 ${have} 格，第一列有 ${want} 欄。少的當成空的；如果是中間漏了一格，後面的會全部往前擠。`));
       const last = keys.pop();
       let node = data;
       for (const key of keys) node = node[key] ??= {};
@@ -459,5 +466,5 @@ export async function readDataFiles(dir, files, lang) {
       errors.push(`data/${file}:${error.line}  ${error.message}`);
     }
   }
-  return { data, errors, notes };
+  return { data, errors, notes, files: Object.fromEntries(from), texts };
 }

@@ -213,7 +213,7 @@ test('2 E.asset：短路徑、多寫 assets/、編碼過的中文都認得，外
 });
 
 test('2 檢查工具：內文的檔名打錯會指出行號，有變數的走到了也會說', async (t) => {
-  const files = { 'assets/衣/雨衣.png': 'x', 'assets/夜.mp4': 'x' };
+  const files = { 'assets/衣/雨衣.png': Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'assets/夜.mp4': 'x' };
   const wrong = await project(t, { ...files, 'game.js': game(), 'story/a.mise': ':: a [結局]\n一\n\n<video src="業.mp4"></video>\n![圖](衣/雨衣.png)' });
   assert.deepEqual((await check(wrong, { runs: 1, steps: 1 })).errors, ['a.mise:4  找不到素材「業.mp4」。是不是要用「夜.mp4」？']);
   const dynamic = await project(t, { ...files, 'game.js': game("state: { 穿: '雨衣' }"), 'story/a.mise': ':: a\n+ 換 -> b\n  @set $穿 = "雪衣"\n:: b [結局]\n好。\n\n<img src="衣/{$穿}.png">' });

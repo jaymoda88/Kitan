@@ -197,8 +197,20 @@ function styles() {
 /**
  * 在 Shadow DOM 裡，最外層的 .m-app 要叫做 :host。
  * 把「[data-tags~="夜"] .fight」改成「:host([data-tags~="夜"]) .fight」，作者就能照平常的寫法寫。
+ * 包在 :is()、:where()、:not() 裡的，和前面寫了 html、body、:root 的也認得。
  */
-const OUTER = /(^|,\s*)((?:\.m-app|\[data-(?:passage|tags|scene|phase|layout|preset|theme|motion)(?:[~|^$*]?=(?:"(?:[^"\\]|\\.)*"|[^\]"]*))?\])+)(?=$|[\s>,:])/g;
+const MARK = String.raw`\[data-(?:passage|tags|scene|phase|layout|preset|theme|motion)(?:[~|^$*]?=(?:"(?:[^"\\]|\\.)*"|[^\]"]*))?\]`;
+const ONE = String.raw`(?:\.m-app|${MARK})`;
+const GROUP = String.raw`:(?:is|where|not)\(\s*${ONE}+(?:\s*,\s*${ONE}+)*\s*\)`;
+const OUTER = new RegExp(String.raw`(^|,\s*)((?:html|body|:root)?)((?:${ONE}|${GROUP})*)(?=$|[\s>,:])`, 'g');
+
+export const toHost = (selector) =>
+  selector.replace(OUTER, (all, before, page, marks, at) => {
+    if (!page && !marks) return all;
+    // 只寫 :root { … } 的是在設整頁的變數，不是在選版面
+    if (page && !/^\s*[>\s]\s*[^\s,]/.test(selector.slice(at + all.length))) return all;
+    return `${before}:host${marks ? `(${marks})` : ''}`;
+  });
 
 const translated = new WeakSet();
 function translate(sheet) {
@@ -206,8 +218,8 @@ function translate(sheet) {
   translated.add(sheet);
   const visit = (rules) => {
     for (const rule of rules) {
-      if (rule.selectorText && /\.m-app|\[data-/.test(rule.selectorText)) {
-        const text = rule.selectorText.replace(OUTER, '$1:host($2)');
+      if (rule.selectorText && /\.m-app|\[data-|html|body|:root/.test(rule.selectorText)) {
+        const text = toHost(rule.selectorText);
         if (text !== rule.selectorText) rule.selectorText = text;
       }
       if (rule.cssRules) visit(rule.cssRules);
@@ -298,9 +310,20 @@ function drawer(root, node, scope, E, S) {
   const name = regionOf(node.dataset.toggle.trim());
   const zone = [...root.querySelectorAll('[data-zone]')].find((one) => regionOf(one.dataset.zone.trim()) === name);
   if (!zone) return void E.warn(`版面的 data-toggle：這一頁沒有 data-zone="${node.dataset.toggle}"。`);
-  const label = E.t('收起或打開側欄');
-  if (!node.hasAttribute('aria-label')) Object.assign(node, { ariaLabel: label, title: label });
-  const isOpen = () => getComputedStyle(zone).display !== 'none';
+  // 按鈕上已經有字，或作者自己寫了說明，就不用再加
+  if (!node.hasAttribute('aria-label') && !node.title && !/\p{L}/u.test(node.textContent)) {
+    const label = E.t('收起或打開側欄');
+    Object.assign(node, { ariaLabel: label, title: label });
+  }
+  // 藏起來的方法由作者決定：display、visibility、寬度變 0、移到畫面外都算。
+  // 有動畫的話位置還在變，所以按過之後看 data-open，不量位置
+  const isOpen = () => {
+    const { display, visibility } = getComputedStyle(zone);
+    if (display === 'none' || zone.dataset.open === 'no') return false;
+    if (zone.dataset.open === 'yes') return true;
+    const { width, height, left, right } = zone.getBoundingClientRect();
+    return visibility !== 'hidden' && width > 0 && height > 0 && right > 0 && left < innerWidth;
+  };
   const floats = () => getComputedStyle(zone).position === 'fixed';
   const set = (open) => {
     zone.dataset.open = open ? 'yes' : 'no';

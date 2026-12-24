@@ -27,6 +27,7 @@ const entriesOf = (state) => [['', state._log], ...(state._dialogs ?? []).map((o
 export function rewrite(E, saves, kept, save) {
   const steps = [...(save.past?.steps ?? []).map(({ note }) => note), save.past?.base];
   const told = new Map(); // 哪一句 → 新的字
+  const opened = entriesOf(save.state).flatMap(([, { html }]) => [...html.matchAll(/data-revealed="([^"]+)"/g)].map(([, id]) => id));
   const turns = [...new Set(entriesOf(save.state).map(([, { turn }]) => turn))].sort((a, b) => a - b);
   for (const turn of turns) {
     const at = steps.findIndex((note) => note?.turn === turn);
@@ -44,13 +45,15 @@ export function rewrite(E, saves, kept, save) {
     } catch {
       continue;
     }
+    // 玩家點開過的 {reveal} 照樣點開，內容要趁這一步的變數還在時算
+    for (const id of opened) if (entriesOf(E.S).some(([, { html }]) => html.includes(`data-reveal="${id}"`))) E.reveal(id);
     const fresh = entriesOf(E.S);
     for (const [key, { html, label }] of fresh) if (told.has(key) || key.split('|')[2] === String(turn)) told.set(key, { html, label });
   }
   for (const [key, entry] of entriesOf(save.state)) {
     const next = told.get(key);
     if (!next) continue;
-    // 玩家點開過的 {reveal} 照樣是開的
+    // 舊存檔裡內容藏在 HTML 裡的，在這裡點開
     entry.html = [...entry.html.matchAll(/data-revealed="([^"]+)"/g)].reduce((html, [, id]) => openReveal(html, id) ?? html, next.html);
     if (next.label) entry.label = next.label;
   }
@@ -61,4 +64,5 @@ function again(E, [what, ...args]) {
   else if (what === 'go') E.go(...args);
   else if (what === 'open') E.open(...args);
   else if (what === 'tick') E.tick(...args);
+  else if (what === 'ticks') for (const [id, times] of args[0]) for (let i = 0; i < times; i++) E.tick(id);
 }

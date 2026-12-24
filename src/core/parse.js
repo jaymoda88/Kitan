@@ -162,6 +162,13 @@ class Cursor {
   }
 }
 
+/**
+ * <style> 裡面是 CSS，{ } * # 都不是劇本的寫法：先換成不會被認出來的字，產生程式時由 unshield() 換回來。
+ */
+const SHIELD = 0xe000;
+const shield = (text) => text.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/gi, (_, open, css, close) => open + css.replace(/[^\p{L}\p{N}\s]/gu, (char) => (char.charCodeAt(0) < 128 ? String.fromCharCode(SHIELD + char.charCodeAt(0)) : char)) + close);
+export const unshield = (text) => text.replace(/[\ue000-\ue07f]/g, (char) => String.fromCharCode(char.charCodeAt(0) - SHIELD));
+
 function parseBlock(cursor, isEnd, inChoice = false) {
   const nodes = [];
   let text = null;
@@ -181,6 +188,17 @@ function parseBlock(cursor, isEnd, inChoice = false) {
       continue;
     }
     if (trimmed.startsWith('//')) continue;
+
+    if (/<style\b/i.test(trimmed)) {
+      const css = [raw];
+      while (!/<\/style\s*>/i.test(css.at(-1))) {
+        if (cursor.done) cursor.fail('<style> 沒有 </style>。', line);
+        css.push(cursor.next().text);
+      }
+      text ??= { type: 'text', lines: [], line };
+      text.lines.push({ text: shield(css.map((one) => one.trim()).join(' ')), line, indent: indentOf(raw) });
+      continue;
+    }
 
     const directive = DIRECTIVE.exec(trimmed);
     const closer = CLOSER.exec(trimmed);
@@ -365,6 +383,7 @@ function parseDirective(cursor, name, rest, line, inChoice) {
     case 'need':
     case 'cost':
     case 'id':
+    case 'quiet':
       return cursor.fail(`@${name} 只能寫在選項底下，而且要縮排。`, line);
     default: {
       const end = cursor.pairs.get(line);
@@ -408,7 +427,7 @@ function parseChoice(cursor, [, mark, head], raw, line) {
   let depth = 0;
   for (const entry of inner) {
     const text = entry.text.trim();
-    const meta = /^@(hint|need|cost|id)\s+(.+)$/.exec(text);
+    const meta = /^@(hint|need|cost|id)\s+(.+)$/.exec(text) ?? /^@(quiet)$/.exec(text);
     if (!meta) {
       const swaps = /^@(?:replace|append|prepend)\s+(.+)$/.exec(text);
       if (OPENS.test(text) || text === '@js' || /^@slot\b/.test(text) || (swaps && tokens(swaps[1]).length === 1) || cursor.pairs.has(entry.line)) depth++;
@@ -418,6 +437,7 @@ function parseChoice(cursor, [, mark, head], raw, line) {
     }
     if (depth > 0) cursor.fail(`@${meta[1]} 要直接寫在選項底下，不能放進 @if 之類的區塊。條件不同時，請用 @if 包兩個選項。`, entry.line);
     if (meta[1] === 'hint') node.hint = { text: node.hint ? `${node.hint.text} ${meta[2]}` : meta[2], line: entry.line };
+    else if (meta[1] === 'quiet') node.quiet = true;
     else if (meta[1] === 'cost') node.costs.push({ text: meta[2], line: entry.line });
     else if (meta[1] === 'id') node.name = meta[2].trim();
     else {

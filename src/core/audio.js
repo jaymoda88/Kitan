@@ -3,6 +3,7 @@
  *
  * S._audio 的鍵是誰在播：'bgm'、'ambient'（@bgm、@ambient），音軌的名稱（@audio），
  * '清單:名稱'（@playlist），':master'（作者控制的總音量）。
+ * S._tuned 是沒在播的聲音調好的音量、靜音、循環，下次播的時候用。
  */
 
 import { toRaw } from './store.js';
@@ -15,7 +16,7 @@ const VERBS = {
   playlist: ['play', 'pause', 'stop', 'skip', 'shuffle', 'unshuffle', 'loop', 'unloop', 'mute', 'unmute', 'load', 'unload'],
   bgm: ['play', 'pause', 'stop', 'loop', 'unloop', 'mute', 'unmute'],
 };
-const OPTIONS = new Set(['volume', 'fade', 'time', 'goto', 'channel', 'loop']);
+const OPTIONS = new Set(['volume', 'fade', 'from', 'time', 'goto', 'channel', 'loop']);
 const STATES = {
   all: () => true,
   playing: (one) => !one.paused,
@@ -58,6 +59,7 @@ function shuffled(count, seed) {
 export class Sound {
   #E;
   #fades = new Map(); // 這次的變化要花幾秒。只給畫面層看，不進存檔
+  #froms = new Map(); // 這次的變化從多大聲開始
   #count = 0;
   /** 發出聲音的那一邊，由 view/audio.js 接上：{ info(鍵), load(名稱), unload(名稱) } */
   driver = null;
@@ -108,6 +110,12 @@ export class Sound {
     return { sources: [name], volume: 1, channel: null, loop: false };
   }
 
+  /** 前面多寫 assets/ 也認得，跟圖片一樣。 */
+  #plain(word) {
+    const short = word.replace(/^(?:\.\/)?assets\//, '');
+    return short !== word && !this.tracks.has(word) && this.#E.assets.has(short) ? short : word;
+  }
+
   /** 聲音可以叫的名字，打錯字時拿來提示。 */
   names() {
     return [...this.tracks.keys(), ...[...this.#E.assets.keys()].filter((name) => /\.(?:mp3|ogg|oga|opus|m4a|aac|flac|wav|weba|webm|mp4)$/i.test(name))];
@@ -121,7 +129,7 @@ export class Sound {
    */
   parse(kind, words, { unsure = () => false, known = null } = {}) {
     const verbs = VERBS[kind];
-    const rest = words.map(String);
+    const rest = words.map((word) => this.#plain(String(word)));
     const targets = [];
     const actions = [];
     const lost = (word) => new Error(this.#E.unknown(kind === 'audio' ? '聲音或動作' : '動作或聲音', word, [...this.names(), ...verbs, ...(kind === 'audio' ? this.#groupNames() : [])]));
@@ -169,7 +177,9 @@ export class Sound {
       const inside = Object.hasOwn(STATES, name) ? Boolean(one && STATES[name](one, this.#loops(key, one))) : members ? members.includes(key) : Boolean(one && this.#channel(key, one) === name);
       return inside && !except.some((other) => other.has(key));
     };
-    return { has, members: members?.filter((key) => !except.some((other) => other.has(key))) ?? null };
+    const left = (keys) => keys.filter((key) => !except.some((other) => other.has(key)));
+    // every：登記過的每一個，不管有沒有在播。先調音量、先載好時用
+    return { has, members: members && left(members), every: name === 'all' ? left([...this.tracks.keys()]) : [] };
   }
 
   // ---- 動作 ---------------------------------------------------------------
@@ -186,15 +196,16 @@ export class Sound {
       }
       const group = one.startsWith(':') ? this.#pick(one) : null;
       const active = Object.keys(this.#E.S._audio).filter((key) => key !== MASTER);
-      const start = verbs.some((verb) => verb === 'play' || verb === 'load' || verb === 'unload');
-      const keys = !group ? [one] : [...new Set([...(start && group.members ? group.members : []), ...active.filter(group.has)])];
+      // :all play 只接著播已經開始的，不會把登記過的全部放出來
+      const keys = !group ? [one] : [...new Set([...(group.members ?? []), ...(verbs.includes('play') ? [] : group.every), ...active.filter(group.has)])];
       for (const key of keys) this.#act(key, verbs, given, CHANNELS.has(key) || key.startsWith(LIST) ? null : key);
     }
   }
 
   /** @bgm、@ambient：同時只有一首，換歌時舊的淡出、新的淡入。 */
   channel(key, words, options = {}) {
-    const verbs = words.map(String).filter((word) => VERBS.bgm.includes(word) && !this.track(word));
+    words = words.map((word) => this.#plain(String(word)));
+    const verbs = words.filter((word) => VERBS.bgm.includes(word) && !this.track(word));
     const [name] = words.filter((word) => !verbs.includes(String(word)));
     const given = this.#given(options, verbs, key);
     if (name === undefined) {
@@ -213,12 +224,14 @@ export class Sound {
     const key = LIST + name;
     const old = S._audio[key] ? structuredClone(toRaw(S._audio[key])) : null;
     if (given.fade !== null) this.#fades.set(key, given.fade);
-    if (verbs.includes('stop')) return void delete S._audio[key];
+    if (given.from !== null) this.#froms.set(key, given.from);
+    if (verbs.includes('stop')) return this.#end(key);
     const names = tracks.length ? tracks : (old?.tracks ?? this.lists.get(name)?.map((one) => one.name) ?? []);
     for (const verb of ['load', 'unload']) if (verbs.includes(verb)) for (const one of names) this.driver?.[verb](one);
-    if (!old && !verbs.includes('play')) return undefined;
+    if (verbs.includes('unload')) return this.#end(key, true);
+    if (!old && !verbs.includes('play')) return this.#tune(key, verbs, given, true);
     const fresh = !old || (tracks.length && JSON.stringify(old.tracks) !== JSON.stringify(tracks));
-    const next = fresh ? { list: name, ...(tracks.length ? { tracks } : {}), i: 0, volume: 1 } : old;
+    const next = fresh ? { list: name, ...(tracks.length ? { tracks } : {}), i: 0, volume: 1, ...this.#tuned(key) } : old;
     if (verbs.includes('shuffle') && next.seed === undefined) {
       if (!fresh) next.first = this.#order(next).at(next.i % names.length); // 正在播的這首不要斷
       Object.assign(next, { seed: Math.floor(this.#E.roll() * 2 ** 31), i: 0 });
@@ -229,7 +242,7 @@ export class Sound {
       delete next.first;
     }
     this.#adjust(next, verbs, given, true);
-    if (verbs.includes('skip') && !this.#advance(next)) return void delete S._audio[key];
+    if (verbs.includes('skip') && !this.#advance(next)) return this.#end(key);
     S._audio[key] = next;
     return undefined;
   }
@@ -247,6 +260,7 @@ export class Sound {
     return {
       volume: has('volume') ? level(options.volume) : null,
       fade: has('fade') ? seconds(options.fade) : null,
+      from: has('from') ? level(options.from) : null,
       time: has('time') ? seconds(options.time) : null,
       goto: has('goto') ? String(options.goto) : null,
       channel: has('channel') ? String(options.channel) : null,
@@ -269,18 +283,56 @@ export class Sound {
     if (verbs.includes('pause')) one.paused = true;
   }
 
+  /** 停掉。音量、靜音、循環留著，下次再播還是一樣。now 是馬上停，不淡出。 */
+  #end(key, now = false) {
+    const { S } = this.#E;
+    const one = S._audio[key];
+    if (now) this.#fades.set(key, 0);
+    if (!one) return;
+    if (!CHANNELS.has(key)) this.#remember(key, one);
+    delete S._audio[key];
+  }
+
+  #remember(key, one) {
+    const { S } = this.#E;
+    const keep = Object.fromEntries(['volume', 'muted', 'loop', 'channel'].filter((id) => one[id] !== undefined && !(id === 'volume' && one[id] === 1)).map((id) => [id, one[id]]));
+    if (one.goto !== undefined) delete keep.loop; // 為了播完換段落才不循環的
+    if (Object.keys(keep).length) S._tuned[key] = keep;
+    else delete S._tuned[key];
+  }
+
+  /** 還沒播就先調。 */
+  #tune(key, verbs, given, normal) {
+    const one = { volume: 1, ...this.#tuned(key) };
+    this.#adjust(one, verbs, { ...given, goto: null }, normal);
+    this.#remember(key, one);
+  }
+
+  #tuned(key) {
+    const one = this.#E.S._tuned[key];
+    return one && typeof one === 'object' && (one.volume === undefined || Number.isFinite(one.volume)) ? structuredClone(toRaw(one)) : {};
+  }
+
   #act(key, verbs, given, name) {
     const { S } = this.#E;
     if (given.channel !== null && !this.#E.settings.rules.has(`volume.${given.channel}`)) throw new Error(`沒有「${given.channel}」這種音量。可以用的有 ${this.#channels().join('、')}。要自己加，在 game.js 的 settings 寫 'volume.${given.channel}'。`);
-    if (given.fade !== null) this.#fades.set(key, given.fade);
+    // 沒在播的沒有東西可淡，不要留到下次播才用掉
+    if (S._audio[key] || verbs.includes('play')) {
+      if (given.fade !== null) this.#fades.set(key, given.fade);
+      if (given.from !== null) this.#froms.set(key, given.from);
+    }
     if (name !== null) for (const verb of ['load', 'unload']) if (verbs.includes(verb)) this.driver?.[verb](name);
-    if (verbs.includes('stop')) delete S._audio[key];
-    if (verbs.includes('stop') && !verbs.includes('play')) return;
+    if (verbs.includes('stop')) this.#end(key);
+    if (verbs.includes('unload')) this.#end(key, true);
+    if ((verbs.includes('stop') || verbs.includes('unload')) && !verbs.includes('play')) return;
     const old = S._audio[key] ? structuredClone(toRaw(S._audio[key])) : null;
-    if (!old && !(verbs.includes('play') && name !== null)) return;
+    if (!old && !(verbs.includes('play') && name !== null)) {
+      if (name !== null) this.#tune(key, verbs, given, Boolean(this.track(name)?.loop));
+      return;
+    }
     const fixed = CHANNELS.has(key);
     const fresh = !old || (name !== null && fixed && old.src !== name);
-    const next = fresh ? { src: name, volume: 1 } : old;
+    const next = fresh ? { src: name, volume: 1, ...(fixed ? {} : this.#tuned(key)) } : old;
     if (fixed && verbs.includes('play') && name !== null && given.volume === null) next.volume = 1; // @bgm 檔名 每次都是完整的寫法
     const normal = fixed || next.list !== undefined || Boolean(this.track(next.src)?.loop);
     const resumed = Boolean(old?.paused);
@@ -297,7 +349,7 @@ export class Sound {
   #master(verbs, given) {
     const { S } = this.#E;
     if (given.fade !== null) for (const key of Object.keys(S._audio)) this.#fades.set(key, given.fade);
-    if (verbs.includes('stop')) for (const key of Object.keys(S._audio)) if (key !== MASTER) delete S._audio[key];
+    if (verbs.includes('stop')) for (const key of Object.keys(S._audio)) if (key !== MASTER) this.#end(key);
     const next = { volume: given.volume ?? S._audio[MASTER]?.volume ?? 1 };
     if (verbs.includes('mute') || (S._audio[MASTER]?.muted && !verbs.includes('unmute'))) next.muted = true;
     if (next.volume === 1 && !next.muted) delete S._audio[MASTER];
@@ -367,6 +419,7 @@ export class Sound {
         lasting: Boolean(items) || this.#loops(key, one),
         channel: this.#channel(key, one),
         volume: one.volume * item.volume * (this.track(item.name)?.volume ?? 1) * master,
+        scale: item.volume * (this.track(item.name)?.volume ?? 1) * master,
         muted: silent || Boolean(one.muted),
         paused: Boolean(one.paused),
       }];
@@ -389,6 +442,13 @@ export class Sound {
     return fade;
   }
 
+  /** 這次的變化從多大聲開始；沒有指定就是 null。拿過就沒了。 */
+  takeFrom(key) {
+    const from = this.#froms.get(key) ?? null;
+    this.#froms.delete(key);
+    return from;
+  }
+
   /** 播完要換段落的那些。人已經不在那一段就不算。 */
   cues() {
     const { S } = this.#E;
@@ -407,11 +467,11 @@ export class Sound {
     }
     const jump = this.cues().includes(key) ? one.goto : null;
     if (jump === null) {
-      delete S._audio[key];
+      this.#end(key);
       return true;
     }
     return this.#E.turn({ type: 'timer', name: null, from: S._passage }, (o) => {
-      delete S._audio[key];
+      this.#end(key);
       o.goto(jump);
     });
   }
@@ -433,8 +493,9 @@ export class Sound {
     this.driver?.load(name);
   }
 
-  /** 先載好的不要了。 */
+  /** 不要了：正在播就停掉，先載好的也丟掉。 */
   unload(name) {
+    this.#end(name, true);
     this.driver?.unload(name);
   }
 }

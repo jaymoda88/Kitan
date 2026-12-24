@@ -1,0 +1,20 @@
+<!-- 黑底上只有字和粒子。沒有框、沒有底色、沒有陰影 -->
+<div class="總機">
+  <div class="星" data-panel="星"></div>
+  <header class="上">
+    <span class="標誌"><svg viewBox="0 0 20 18" width="20" height="18" aria-hidden="true"><defs><linearGradient id="漸" x1="0" y1="0" x2="1" y2="1"><stop offset=".35" stop-color="#8052ff"/><stop offset="1" stop-color="#15846e"/></linearGradient></defs><path d="M10 0 20 18 11 12.5 0 18Z" fill="url(#漸)"/></svg><b data-bind="@title"></b></span>
+    <nav>
+      <button data-action="back">上一步</button>
+      <button data-goto="@dialog 通話紀錄">紀錄</button>
+      <button data-action="saves">存檔</button>
+      <button data-action="settings">設定</button>
+      <button data-action="mute">靜音</button>
+    </nav>
+    <span class="剩" aria-hidden="true">電池 <b data-bind="電"></b></span>
+  </header>
+  <main class="話">
+    <div data-panel="log" tabindex="-1"></div>
+    <div data-panel="choices"></div>
+  </main>
+  <footer data-panel="電池"></footer>
+</div>

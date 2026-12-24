@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import { readFile, readdir, stat } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { existsSync, realpathSync } from 'node:fs';
+import { SourceMap, createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -9,7 +9,7 @@ import { compile } from '../src/core/lang.js';
 import { bareNames, legacy } from '../src/core/legacy.js';
 import { packOf } from '../src/core/text.js';
 import { WORD_FILES, readWords } from '../src/core/words.js';
-import { decode, parseData, readDataFiles } from './data.js';
+import { decode, parseData, parseJson, readDataFiles } from './data.js';
 
 export const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -41,7 +41,9 @@ const friendly = (text) => Object.assign(new Error(text), { friendly: true });
 export async function openProject(dir) {
   const root = path.resolve(dir);
   if (!existsSync(path.join(root, 'game.js')) && !(await storyFiles({ root })).length) {
-    throw friendly(`${root} 裡沒有劇本。放一個 .mise 檔進去就能玩，或用 mise new 開一個新遊戲。`);
+    const { strays } = await import('./lint.js');
+    const [stray] = await strays(root);
+    throw friendly(`${root} 裡沒有劇本。${stray ? `有一個「${stray.name}」，是不是要叫「${stray.want}」？` : '放一個 .mise 檔進去就能玩，或用 mise new 開一個新遊戲。'}`);
   }
   const configFile = path.join(root, 'mise.json');
   let config = {};
@@ -51,6 +53,7 @@ export async function openProject(dir) {
     } catch (error) {
       throw friendly(`mise.json:${error.line}  ${error.message}`);
     }
+    if (config === null || typeof config !== 'object' || Array.isArray(config)) throw friendly('mise.json:1  整份要用大括號包起來，例如 { "title": "我的遊戲" }。');
   }
   return { root, config, title: config.title ?? path.basename(root) };
 }
@@ -140,7 +143,7 @@ export async function readData({ root, config }) {
 export async function readLangs({ root }) {
   const all = await walk(path.join(root, 'lang'));
   const skipped = all.filter((file) => !WORD_FILES.test(file));
-  const [langs, files, errors] = [{}, {}, []];
+  const [langs, files, errors, texts] = [{}, {}, [], {}];
   for (const file of all.filter((one) => WORD_FILES.test(one))) {
     const code = file.split('/')[0].replace(/\.\w+$/, '');
     try {
@@ -150,29 +153,35 @@ export async function readLangs({ root }) {
       continue;
     }
     try {
-      const rows = readWords(file, decode(await readFile(path.join(root, 'lang', file))).text);
+      const { text } = decode(await readFile(path.join(root, 'lang', file)));
+      if (/\.json$/i.test(file)) parseJson(text); // 寫錯時說得出是哪一行
+      const rows = readWords(file, text);
+      texts[file] = text;
       (langs[code] ??= []).push(...rows);
       (files[code] ??= []).push(file);
     } catch (error) {
-      errors.push(`lang/${file}  ${error.message}`);
+      errors.push(`lang/${file}${error.line ? `:${error.line}` : ''}  ${error.message}`);
     }
   }
-  return { langs, files, errors, notes: skipped.length ? [`lang/ 裡只讀 csv、tsv、json，這些沒有讀進來：${skipped.join('、')}`] : [] };
+  return { langs, files, texts, errors, notes: skipped.length ? [`lang/ 裡只讀 csv、tsv、json，這些沒有讀進來：${skipped.join('、')}`] : [] };
 }
 
 /** 壓縮成一段文字放進網頁，見 src/core/zip.js 的 unpack()。 */
 const packed = (value) => gzipSync(JSON.stringify(value), { level: 9 }).toString('base64');
 
 /** 作者自己寫的 JavaScript，全部接在一起。檢查名稱有沒有在程式裡用到時用。 */
-export async function readScripts({ root }) {
-  const outside = /^(?:node_modules|dist|assets|vendor|story|data|lang)$/;
+export const readScripts = async (project) => (await scriptFiles(project)).map(([, text]) => text).join('\n');
+
+/** 同上，一個檔一份：[[檔名, 原文], …]，game.js 排第一。vendor 是 true 就連 vendor/ 的也算。 */
+export async function scriptFiles({ root }, { vendor = false } = {}) {
+  const outside = vendor ? /^(?:node_modules|dist|assets|story|data|lang)$/ : /^(?:node_modules|dist|assets|vendor|story|data|lang)$/;
   const parts = [];
   for (const entry of await readdir(root, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || outside.test(entry.name)) continue;
     const files = entry.isDirectory() ? (await walk(path.join(root, entry.name))).map((file) => path.join(entry.name, file)) : [entry.name];
-    for (const file of files) if (/\.(?:m?jsx?|tsx?|html)$/.test(file)) parts.push(await readFile(path.join(root, file), 'utf8'));
+    for (const file of files) if (/\.(?:m?jsx?|tsx?|html)$/.test(file)) parts.push([file.split(path.sep).join('/'), await readFile(path.join(root, file), 'utf8')]);
   }
-  return parts.join('\n');
+  return parts.sort(([a], [b]) => (b === 'game.js') - (a === 'game.js'));
 }
 
 export const listAssets = ({ root }) => walk(path.join(root, 'assets'));
@@ -330,6 +339,13 @@ async function ownPlugins({ root, config }) {
   }));
 }
 
+/** 從遊戲的資料夾算起的路徑。資料夾是捷徑（symlink）時，esbuild 給的是真正的位置。 */
+function within({ root }, file) {
+  const full = path.resolve(file);
+  const near = [path.relative(root, full), path.relative(realpathSync(root), full)].find((one) => !one.startsWith('..'));
+  return (near ?? path.relative(root, full)).split(path.sep).join('/');
+}
+
 /** start 是 { passage, run }：開發時直接從那一段開始，見 src/index.js 的 boot()。 */
 export async function bundle(project, { inline = true, dev = false, minify = !dev, start = null } = {}) {
   const story = await readStory(project);
@@ -354,13 +370,16 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
     define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', global: 'globalThis' },
     plugins: [plugin(project, { story, layouts, data, langs, inline, dev, start }), ...(await ownPlugins(project))],
   }).catch((error) => {
-    const text = (error.errors ?? []).map((e) => `${e.location ? `${e.location.file}:${e.location.line}  ` : ''}${e.text}`).join('\n');
+    // esbuild 的路徑從執行指令的資料夾算起，作者看的是從遊戲的資料夾算起
+    const text = (error.errors ?? []).map((e) => `${e.location ? `${within(project, e.location.file)}:${e.location.line}  ` : ''}${e.text}`).join('\n');
     throw Object.assign(new Error(text || error.message), { friendly: true });
   });
   const pick = (ext) => result.outputFiles.find((file) => file.path.endsWith(ext))?.text ?? '';
   const classic = (await walk(path.join(project.root, 'vendor'))).filter((file) => file.endsWith('.js'));
   const vendor = await Promise.all(classic.map(async (file) => ({ file, code: await readFile(path.join(project.root, 'vendor', file), 'utf8') })));
-  return { js: pick('.js'), css: pick('.css'), vendor, notes: [...story.notes, ...about, ...aboutWords, ...notes], ...(await readShell(project, inline)) };
+  // 樣式寫錯時 esbuild 只提醒，畫面卻會少一塊
+  const warnings = result.warnings.filter(({ location }) => location && !/^(?:\.\.|node_modules)\//.test(within(project, location.file)) && /\.s?css$/.test(location.file)).map(({ text, location }) => `${within(project, location.file)}:${location.line}  ${text}`);
+  return { js: pick('.js'), css: pick('.css'), vendor, warnings, notes: [...story.notes, ...about, ...aboutWords, ...notes], ...(await readShell(project, inline)) };
 }
 
 /** 內嵌腳本時，字串裡的 </script 與 <!-- 會讓瀏覽器提早結束標籤。 */
@@ -382,8 +401,8 @@ async function readShell(project, inline) {
   if (!existsSync(file)) return { icon, shell: null };
   let shell = await readFile(file, 'utf8');
   const lineOf = (at) => shell.slice(0, at).split('\n').length;
-  for (const tag of ['</head>', '</body>']) if (!shell.toLowerCase().includes(tag)) throw friendly(`shell.html 裡沒有 ${tag}。它要是一個完整的網頁。`);
-  if (!/\sid\s*=\s*["']?mise["'\s>]/.test(shell)) throw friendly('shell.html 裡要有 <div id="mise"></div>，遊戲會放在那裡。裡面可以先放載入時的畫面。');
+  for (const tag of ['</head>', '</body>']) if (!shell.toLowerCase().includes(tag)) throw friendly(`shell.html:1  裡面沒有 ${tag}。它要是一個完整的網頁。`);
+  if (!/\sid\s*=\s*["']?mise["'\s>]/.test(shell)) throw friendly('shell.html:1  裡面要有 <div id="mise"></div>，遊戲會放在那裡。裡面可以先放載入時的畫面。');
   // 指到 assets/ 的檔案：打包成單一檔案時要一起塞進去
   for (const [whole, before, name] of shell.matchAll(/(\s(?:href|src|poster)\s*=\s*["'])assets\/([^"'?#]+)/g)) {
     const found = await url(decodeURIComponent(name));
@@ -429,22 +448,63 @@ ${scripts}
 `;
 }
 
-/** 在 Node 裡讀出 game.js 的定義（給檢查工具用）。 */
-export async function loadDefinition(project) {
+/** 只有瀏覽器裡才有的名稱。game.js 一開始就用到時，用假的代替，檢查才走得下去。 */
+const BROWSER = new Set('window document self navigator location history screen localStorage sessionStorage matchMedia innerWidth innerHeight devicePixelRatio addEventListener removeEventListener getComputedStyle requestAnimationFrame cancelAnimationFrame Image Audio AudioContext HTMLElement Element Node customElements FontFace ResizeObserver IntersectionObserver MutationObserver alert confirm prompt CSS'.split(' '));
+const dummy = new Proxy(function () {}, {
+  get: (_, key) => (key === Symbol.toPrimitive ? (hint) => (hint === 'number' ? 0 : '') : key === Symbol.iterator ? function* () {} : key === 'then' ? undefined : key === 'length' ? 0 : key === 'prototype' ? Object.prototype : dummy),
+  apply: () => dummy,
+  construct: () => dummy,
+  set: () => true,
+  has: () => true,
+});
+
+/**
+ * 在 Node 裡讀出 game.js 的定義（給檢查工具用）。
+ * fakes 收集用到的瀏覽器東西；extra(名稱) 說這個名稱是不是 vendor/ 的套件給的。沒給 fakes 就不代替，直接丟錯。
+ * 丟出來的錯誤有 lines：「檔案:行號  說明」。
+ */
+export async function loadDefinition(project, { fakes = null, extra = () => false } = {}) {
   if (!existsSync(path.join(project.root, 'game.js'))) return plainGame(project);
-  const result = await build({
-    entryPoints: [path.join(project.root, 'game.js')],
-    bundle: true,
-    write: false,
-    outdir: path.join(project.root, 'dist'),
-    format: 'esm',
-    platform: 'node',
-    jsx: 'automatic',
-    logLevel: 'silent',
-    loader: { ...Object.fromEntries(DATA_FILES.map((ext) => [ext, 'empty'])), ...textLoaders, '.css': 'empty' },
-    plugins: [plugin(project, { story: { code: 'export default []' }, inline: false, dev: false }), ...(await ownPlugins(project))],
-  });
+  let result;
+  try {
+    result = await build({
+      entryPoints: [path.join(project.root, 'game.js')],
+      bundle: true,
+      write: false,
+      outdir: path.join(project.root, 'dist'),
+      format: 'esm',
+      platform: 'node',
+      jsx: 'automatic',
+      logLevel: 'silent',
+      sourcemap: 'external',
+      absWorkingDir: project.root,
+      loader: { ...Object.fromEntries(DATA_FILES.map((ext) => [ext, 'empty'])), ...textLoaders, '.css': 'empty' },
+      plugins: [plugin(project, { story: { code: 'export default []' }, inline: false, dev: false }), ...(await ownPlugins(project))],
+    });
+  } catch (error) {
+    if (error.errors) error.lines = error.errors.map(({ text, location }) => `${location ? `${within(project, path.resolve(project.root, location.file))}:${location.line}` : 'game.js'}  ${text}`);
+    throw error;
+  }
   const code = result.outputFiles.find((file) => file.path.endsWith('.js')).contents;
-  const module = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-  return { ...fallback(project), ...module.default };
+  for (let round = 0; ; round++) {
+    try {
+      const module = await import(`data:text/javascript;base64,${Buffer.from(`${Buffer.from(code).toString()}\n//${round}`).toString('base64')}`);
+      if (module.default === undefined) throw Object.assign(new Error('game.js 沒有匯出遊戲。最外層要寫 export default defineGame({ … })。'), { lines: ['game.js:1  沒有匯出遊戲。最外層要寫 export default defineGame({ … })。'] });
+      return { ...fallback(project), ...module.default };
+    } catch (error) {
+      const missing = /^(\S+) is not defined$/.exec(error.message)?.[1];
+      if (missing && fakes && round < 40 && !(missing in globalThis) && (BROWSER.has(missing) || extra(missing))) {
+        globalThis[missing] = dummy;
+        fakes.add(missing);
+        continue;
+      }
+      if (!error.lines) {
+        const [, line, column] = /base64,[^\s:)]*:(\d+):(\d+)/.exec(error.stack ?? '') ?? [];
+        const map = line && new SourceMap(JSON.parse(result.outputFiles.find((file) => file.path.endsWith('.map')).text)).findEntry(line - 1, column - 1);
+        const from = map?.originalSource && within(project, path.resolve(project.root, 'dist', map.originalSource));
+        error.lines = [`${from ? `${from}:${map.originalLine + 1}` : 'game.js'}  ${error.message}`];
+      }
+      throw error;
+    }
+  }
 }

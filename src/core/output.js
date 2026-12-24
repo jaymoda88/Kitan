@@ -90,7 +90,7 @@ export class Output {
   v(value, inTag = false) {
     if (value === undefined || value === null) {
       if (this.quiet) return;
-      const text = `${this.where()} 這裡的表達式沒有值，畫面會留空。`;
+      const text = `${this.where()} 這裡的表達式沒有值${value === undefined ? '（undefined），可能還沒寫入過，或名稱打錯' : '（null）'}，畫面會留空。`;
       this.E.warn(text);
       if (this.E.dev && !inTag) this.html += `<span class="m-flag" data-at="${escapeHtml(this.at())}" title="${escapeHtml(text)}">?</span>`;
       return;
@@ -220,12 +220,25 @@ export class Output {
     this.html += `<span class="m-fx" data-fx="${escapeHtml(name)}" data-props="${escapeHtml(JSON.stringify(props))}">`;
   }
 
-  /** {reveal 文字}內容{/reveal}：內容先藏著，點了文字才換上來。 */
-  reveal(label) {
+  /**
+   * {reveal 文字}內容{/reveal}：先只印文字，點了才算內容，見 Engine.reveal()。
+   * held 是內容會用到的迴圈變數；holes 是內容裡的 {+ 選項}，點開前不要跑到選項區。
+   */
+  reveal(label, index, held = {}, holes = []) {
     this.#lasting('{reveal}');
-    this.html += `<span class="m-reveal" data-reveal="${this.E.S._turn}-${++this.nth}"><button type="button" class="m-link">`;
+    const id = `${this.nest ?? this.E.S._turn}-${++this.nth}`;
+    if (Object.keys(held).length) this.scope[`@開:${id}`] = held;
+    const at = JSON.stringify([this.passage.name, index, this.path]);
+    this.html += `<span class="m-reveal" data-reveal="${escapeHtml(id)}" data-late="${escapeHtml(at)}"><button type="button" class="m-link">`;
     label();
-    this.html += '</button><span hidden>';
+    this.html += '</button>';
+    for (const hole of holes) this.html += `<i hidden data-hole="${escapeHtml(placeKey(this.path, hole))}"></i>`;
+    this.html += '</span>';
+  }
+
+  /** 選項、連結在迴圈裡時，把 _變數 當下的值留給它。見 Engine.kept()。 */
+  keep(key, values) {
+    if (!this.fixed) this.scope[key] = values;
   }
 
   /** {slot 名稱}：之後可以用 @replace 換掉裡面的東西。 */
@@ -251,7 +264,7 @@ export class Output {
   }
 
   /** 輸入框。to 是要改哪裡：["S","人物","名字"]；_變數 是 ["T",…]。 */
-  field(kind, to, args, named, of) {
+  field(kind, to, args, named, of, own = null) {
     const { E } = this;
     const { label, enter, text, value: saved, once, ...attrs } = named;
     const spec = { to: this.#place(to), kind };
@@ -261,13 +274,13 @@ export class Output {
     for (const flag of args.filter((arg) => FLAGS.has(arg))) attrs[flag] = true;
     args = args.filter((arg) => !FLAGS.has(arg));
     if (kind === 'select' || kind === 'cycle') {
-      const pairs = of && !Array.isArray(of) && typeof of === 'object' ? Object.entries(of) : [...(of ?? args)].map((value) => {
+      if (of instanceof Map) of = Object.fromEntries(of);
+      // own 是直接寫在後面的選項，照寫的順序：[顯示的字, 值]，沒寫名稱的就是值本身
+      const pairs = own ? own.filter(([, value]) => !FLAGS.has(value)).map(([name, value]) => [name ?? String(value), value]) : of && typeof of === 'object' && typeof of[Symbol.iterator] !== 'function' ? Object.entries(of) : [...(of ?? args)].map((value) => {
         if (value === null || typeof value !== 'object') return [String(value), value];
         if (!text || !saved) throw new Error(`選項是物件時，要寫顯示哪個欄位、存哪個欄位：{${kind} $名稱 of 清單 text=名 value=編號}`);
         return [String(value[text]), value[saved]];
       });
-      if (!of) for (const [name, value] of Object.entries(attrs)) if (!FIELD_ATTRS.test(name)) pairs.push([name, value]);
-      if (!of) for (const [name] of pairs) if (!FIELD_ATTRS.test(name)) delete attrs[name];
       spec.list = pairs;
       if (once) spec.once = true;
       if (!pairs.length) E.warn(`${this.where()} {${kind}} 一個選項都沒有。`);
@@ -539,7 +552,7 @@ export const brief = (text, limit = 16) => {
 const FLAGS = new Set(['autofocus', 'required', 'disabled', 'readonly']);
 
 /** 這些寫在 {select} 後面時是屬性，其他的 名字=值 是選項。 */
-const FIELD_ATTRS = /^(?:id|class|title|style|disabled|required|size|autofocus|aria-.+|data-.+)$/;
+export const FIELD_ATTRS = /^(?:id|class|title|style|disabled|required|size|autofocus|aria-.+|data-.+)$/;
 
 // ---------------------------------------------------------------------------
 // 改已經印出來的文字
@@ -596,16 +609,25 @@ function inlined(html) {
   });
 }
 
-/** 點開 {reveal}：把藏著的內容換上來。找不到就回傳 null。 */
-export function openReveal(html, id) {
+/** 這段 HTML 裡叫 id 的 {reveal} 要印哪一段的第幾個內容：[段落, 第幾個, 位置]。舊存檔的內容直接藏在 HTML 裡，沒有這個。 */
+export function lateReveal(html, id) {
+  const late = new RegExp(`data-reveal="${escapeHtml(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" data-late="([^"]*)"`).exec(html)?.[1];
+  return late === undefined ? null : JSON.parse(unescapeHtml(late));
+}
+
+/** 點開 {reveal}：換成內容。fresh 是剛算好的；不給就用藏在 HTML 裡的。找不到就回傳 null。 */
+export function openReveal(html, id, fresh = null) {
   const at = html.indexOf(`data-reveal="${escapeHtml(id)}"`);
   if (at < 0) return null;
   const from = html.lastIndexOf('<', at);
   const whole = element(html, from);
-  const hidden = html.indexOf('<span hidden>', element(html, whole.inner).end);
-  if (hidden < 0) return null;
-  const { inner, close } = element(html, hidden);
-  return `${html.slice(0, from)}<span class="m-revealed" data-revealed="${escapeHtml(id)}">${html.slice(inner, close)}</span>${html.slice(whole.end)}`;
+  if (fresh === null) {
+    const hidden = html.indexOf('<span hidden>', element(html, whole.inner).end);
+    if (hidden < 0 || hidden > whole.end) return null;
+    const { inner, close } = element(html, hidden);
+    fresh = html.slice(inner, close);
+  } else fresh = inlined(fresh);
+  return `${html.slice(0, from)}<span class="m-revealed" data-revealed="${escapeHtml(id)}">${fresh}</span>${html.slice(whole.end)}`;
 }
 
 /**

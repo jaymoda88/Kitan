@@ -699,8 +699,8 @@ test('15 @timer、@every、@stop：每次觸發算一步，換段落自動取消
   assert.equal(reload(E, story).S._timers.length, 1);
   assert.equal(E.tick(late.id), true);
   assert.deepEqual([E.S._passage, E.S.到, E.S._timers.length], ['b', true, 0]);
-  E.back();
-  assert.deepEqual([E.S._passage, E.S._timers.length], ['a', 1]);
+  E.back(); // 回到剛進來的樣子，兩個計時都從頭走
+  assert.deepEqual([E.S._passage, E.S.秒, E.S._timers.length], ['a', 0, 2]);
   pick(E, '走');
   assert.equal(E.S._timers.length, 0);
 });

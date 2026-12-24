@@ -6,9 +6,10 @@ import { compilePieces } from './lang.js';
 import { applyStep } from './patching.js';
 import { nearest } from './store.js';
 import { split } from './parse.js';
+import { tell } from './text.js';
 
 /** 兩個模組都換掉同一個時，要說出來的東西。 */
-export const SHARED = { npcs: 'NPC', scenes: '場景', actors: '立繪', panels: '面板', dialogs: '視窗', directives: '指令', mounts: '元件', layouts: '版面', assets: '素材' };
+export const SHARED = { npcs: 'NPC', scenes: '場景', actors: '立繪圖', panels: '面板', dialogs: '視窗', directives: '指令', mounts: '元件', layouts: '版面', assets: '素材' };
 
 /**
  * 照 after、before 排順序；沒寫的維持玩家排的。少了 needs 的拿掉。
@@ -64,7 +65,7 @@ function spoken(passage, piece, words, fault) {
     }
     return made;
   };
-  return { ...passage, body: (...args) => get().body(...args), menu: (...args) => get().menu(...args), get lives() { return get().lives; }, ...(passage.timers ? { get timers() { return get().timers; } } : {}) };
+  return { ...passage, body: (...args) => get().body(...args), menu: (...args) => get().menu(...args), get lives() { return get().lives; }, get reveals() { return get().reveals; }, ...(passage.timers ? { get timers() { return get().timers; } } : {}) };
 }
 
 /**
@@ -117,7 +118,7 @@ export function mix({ story, files = null, mods = [], words = null, t, fault = (
       try {
         compiled.set(name, compilePieces([next])[0]);
       } catch (error) {
-        note(mod, t('改了「{段落}」之後劇本壞掉，這一段沒有改：{原因}', { 段落: name, 原因: error.reason ?? error.message }), true);
+        note(mod, t('改了「{段落}」之後劇本壞掉，這一段沒有改：{原因}', { 段落: name, 原因: tell(error, t) }), true);
         continue;
       }
       pieces.set(name, next);

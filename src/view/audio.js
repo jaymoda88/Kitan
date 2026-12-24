@@ -3,13 +3,14 @@
 const TYPES = { mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg; codecs=opus', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', wav: 'audio/wav', weba: 'audio/webm', webm: 'audio/webm', mp4: 'audio/mp4' };
 const STEP = 40;
 
-export function audioSystem({ E, effect, on, settings, signal, cleanup }) {
+export function audioSystem({ E, effect, on, settings, signal, cleanup, notify }) {
   const { audio: sound } = E;
   const voices = new Map(); // 鍵 → 正在播的
   const leaving = new Set(); // 正在淡出、播完就丟的
   const effects = new Set(); // @sfx
   const pool = new Map(); // 先載好的：名稱 → <audio>
   const misses = new Map(); // 清單連續幾首放不出來
+  let back = false; // 剛接回進度：瀏覽器擋住聲音時要說一聲，不然玩家以為壞了
   let quiet = false; // 讀檔、回上一步：不循環的聲音不要再響一次
 
   const get = (id, normal) => settings.get(id) ?? normal; // 作者可能把那一條設定拿掉
@@ -36,6 +37,7 @@ export function audioSystem({ E, effect, on, settings, signal, cleanup }) {
     clearInterval(voice.timer);
     voice.timer = 0;
     voice.to = to;
+    voice.ramps = (voice.ramps ?? 0) + 1;
     const { audio } = voice;
     const from = audio.muted ? 0 : audio.volume;
     if (!(time > 0) || Math.abs(from - to) < 0.001) {
@@ -78,15 +80,19 @@ export function audioSystem({ E, effect, on, settings, signal, cleanup }) {
     voice.waiting = false;
     voice.stopping = false;
     if (document.hidden && !sound.background) return;
+    const { ramps } = voice;
     voice.audio.play().then(
       () => {
         if (voice.gone || voice.stopping) return;
         misses.delete(voice.key);
         tell('play', voice);
-        ramp(voice, voice.to, time);
+        if (voice.ramps === ramps) ramp(voice, voice.to, time); // 等瀏覽器答應的時候又調過音量，就照新的
       },
       (error) => {
-        if (error.name === 'NotAllowedError') Object.assign(voice, { waiting: true, time });
+        if (error.name !== 'NotAllowedError') return;
+        Object.assign(voice, { waiting: true, time });
+        if (back && voice.lasting && voice.to > 0) notify(E.t('點一下畫面，聲音就會繼續'));
+        back = false;
       },
     );
   }
@@ -96,14 +102,14 @@ export function audioSystem({ E, effect, on, settings, signal, cleanup }) {
     else if (at > 0) audio.addEventListener('loadedmetadata', () => void (audio.currentTime = at), { once: true });
   }
 
-  function open(want, to, time) {
+  function open(want, to, time, start) {
     const list = urls(want.name);
     const audio = pool.get(want.name) ?? new Audio();
     pool.delete(want.name);
     const voice = { key: want.key, name: want.name, n: want.n, audio, to, timer: 0, paused: want.paused, waiting: false, failed: false, gone: false, lasting: want.lasting, list };
     voices.set(want.key, voice);
     audio.loop = want.loop;
-    setVolume(audio, time > 0 ? 0 : to);
+    setVolume(audio, time > 0 ? (start ?? 0) : to);
     audio.addEventListener('ended', () => finish(voice));
     audio.addEventListener('error', () => {
       if (voice.gone) return;
@@ -147,6 +153,8 @@ export function audioSystem({ E, effect, on, settings, signal, cleanup }) {
       const given = sound.takeFade(key);
       const time = given ?? (want.lasting ? sound.fade : 0);
       const to = loudness(want.channel, want.volume, want.muted);
+      const from = sound.takeFrom(key);
+      const start = from === null ? null : loudness(want.channel, from * want.scale, want.muted);
       let voice = voices.get(key);
       if (voice && (voice.name !== want.name || (want.list !== null && voice.n !== want.n))) {
         drop(voice, voice.over ? 0 : time);
@@ -154,10 +162,11 @@ export function audioSystem({ E, effect, on, settings, signal, cleanup }) {
       }
       if (!voice) {
         // 一次性的聲音不補播：讀檔、回上一步時早就響過了
-        if (want.lasting || !quiet) open(want, to, time);
+        if (want.lasting || !quiet) open(want, to, time, start);
         continue;
       }
       voice.audio.loop = want.loop;
+      if (start !== null) setVolume(voice.audio, start);
       if (voice.n !== want.n) {
         voice.n = want.n;
         if (!quiet) {
@@ -180,7 +189,7 @@ export function audioSystem({ E, effect, on, settings, signal, cleanup }) {
         continue;
       }
       if (want.paused) voice.to = to;
-      else if (Math.abs(voice.to - to) > 0.001) {
+      else if (Math.abs(voice.to - to) > 0.001 || start !== null) {
         if (voice.waiting || voice.audio.paused) voice.to = to;
         else ramp(voice, to, given ?? (quick ? 0.1 : time));
       }
@@ -198,7 +207,8 @@ export function audioSystem({ E, effect, on, settings, signal, cleanup }) {
     for (const one of effects) setVolume(one.audio, loudness('sfx', one.volume));
   });
   for (const name of ['load', 'back', 'forward']) on(name, () => void (quiet = true));
-  on('turn:before', () => void (quiet = false));
+  on('load', () => void (back = true));
+  on('turn:before', () => void (quiet = back = false));
 
   // 瀏覽器規定要先有一次點擊或按鍵才能出聲
   for (const type of ['pointerdown', 'pointerup', 'keydown']) {

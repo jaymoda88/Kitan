@@ -15,6 +15,16 @@ const LINE_START = '\uE000'; // 這一行開頭的記號是故意的，不用跳
 /** 印不出東西、只做事的 macro。 */
 const QUIET = new Set('set run unset goto audio playlist masteraudio cacheaudio waitforaudio createaudiogroup createplaylist removeaudiogroup removeplaylist replace append prepend remove stop script silently silent addclass removeclass toggleclass redo repeat widget dialog='.split(' '));
 const PRINTS = new Set('print = - link button click linkappend linkprepend linkreplace back return checkbox radiobutton textbox textarea numberbox listbox cycle copy actions choice'.split(' '));
+/** <<do>> 裡擲了骰子的，<<redo>> 才需要真的重算一次。 */
+const ROLLS = /\b(?:random\w*|either|pluck\w*|shuffle\w*)\s*\(/;
+const tagsOf = (args) => {
+  const words = readArgs(args);
+  const at = words.findIndex(({ value }) => value === 'tag');
+  return (at < 0 ? '' : (words[at + 1]?.value ?? '')).split(/\s+/).filter(Boolean);
+};
+/** 重擲用的計數變數。 */
+const redoOf = (tag = '') => `$redo${tag ? `_${tag.replace(/[^\w]/g, '_')}` : ''}`;
+const redone = (args) => (args.trim() ? args.replace(/["']/g, '').trim().split(/\s+/).map((tag) => redoOf(tag)) : [redoOf()]);
 const DICE = /\b(?:random|randomFloat|either|pick|pluck|shuffle|chance)\(/;
 const PLACE = /^[$_][A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[[^[\]]*\])*$/;
 const flat = (text) => text.replace(/\s+/g, ' ').trim();
@@ -31,7 +41,8 @@ export class World {
     this.media = media; // 圖片、聲音段落 → 存成的檔案
     this.names = new Map(story.passages.map(({ name }) => [name, safeName(name)]));
     this.helpers = new Set();
-    this.audio = { tracks: {}, groups: {}, lists: {} };
+    this.audio = { tracks: {}, groups: {}, lists: {}, background: false };
+    this.preload = new Set(); // 開場前先載好的聲音
     this.styles = [];
     this.nobr = nobr;
     this.files = new Set(); // 用到的圖片、聲音
@@ -43,6 +54,8 @@ export class World {
     this.widgets = new Map();
     this.temps = new Set(['_args', '_contents']);
     this.slots = new Set();
+    this.rolls = new Set(); // 哪些 <<redo>> 要真的重擲
+    this.redos = new Set(); // 真的有人叫的 <<redo>>
     this.html = new Set(); // 裡面存著 HTML 的變數
     this.markup = new Set(); // 裡面存著 SugarCube 語法的變數
     const boards = new Set();
@@ -61,6 +74,8 @@ export class World {
           const id = target?.kind === 'text' && /^#([\p{L}\p{N}_-]+)$/u.exec(target.value)?.[1];
           if (id) this.slots.add(id);
         }
+        if (node.name === 'redo') for (const one of redone(node.args)) this.redos.add(one);
+        if (node.name === 'do' && ROLLS.test(node.src)) for (const tag of ['', ...tagsOf(node.args)]) this.rolls.add(redoOf(tag));
         if (node.name === 'widget') {
           const [title, kind] = readArgs(node.args);
           if (title?.value) this.widgets.set(title.value, { name: title.value, body: node.body ?? [], container: kind?.value === 'container', nobr: tags.includes('nobr'), from: name });
@@ -636,18 +651,32 @@ class Writer {
    * 點下去的東西。只是換段落，或順便改幾個變數的，寫成 [[文字->段落][程式]]；
    * 其他的寫成選項，按鈕用 {+ 名稱} 放在原本的位置。
    */
-  link(label, target, setter, body, ctx, node, { attrs = '' } = {}) {
+  link(label, target, setter, body, ctx, node, { attrs = [] } = {}) {
+    const wrap = this.wrapper(attrs, 1);
     const to = target === null ? null : target.startsWith('@') ? target : this.target(target);
     const simple = this.simple(body);
     const steps = [setter ? this.code(setter) : null, simple].filter(Boolean).join('; ');
-    if (attrs) this.notes.add('連結的 class、id 沒有帶過來');
     if (to !== null && simple !== null) {
       if (steps && /^(?:https?|mailto):/.test(to)) throw new Todo('站外連結又要改變數');
-      return `[[${label.s}->${to}]${steps ? `[${steps}]` : ''}]`;
+      return `${wrap[0]}[[${label.s}->${to}]${steps ? `[${steps}]` : ''}]${wrap[1]}`;
     }
-    if (ctx.option) return this.outside(node, label, to, setter, body);
+    if (ctx.option) return `${wrap[0]}${this.outside(node, label, to, setter, body)}${wrap[1]}`;
     const name = this.key(label.s);
-    return { s: `{+ ${name}}`, defs: this.option(label.s, name, to, setter, body) };
+    return { s: `${wrap[0]}{+ ${name}}${wrap[1]}`, defs: this.option(label.s, name, to, setter, body) };
+  }
+
+  /** 後面寫的 class "甲" id "乙" element "div" → 包在外面的一層：['<span class="甲" id="乙">', '</span>']。 */
+  wrapper(words, from) {
+    const found = {};
+    for (let i = from; i < words.length - 1; i++) {
+      const { kind, quoted, value } = words[i];
+      if (kind === 'text' && !quoted && ['class', 'id', 'role', 'element'].includes(value)) found[value] = words[++i];
+    }
+    const { element, ...attrs } = found;
+    if (!element && !Object.keys(attrs).length) return ['', ''];
+    const tag = /^[a-z][a-z\d]*$/i.exec(element?.value ?? '')?.[0] ?? 'span';
+    if (Object.keys(attrs).length) this.notes.add('按鈕、連結、打字機的 class 和 id 寫在外面包的一層。樣式裡寫 a.名稱、button.名稱 的要改');
+    return [`<${tag}${Object.entries(attrs).map(([name, one]) => ` ${name}="${one.kind === 'code' ? `{${this.code(one.value).replaceAll('"', "'")}}` : one.value.replaceAll('"', '&quot;')}"`).join('')}>`, `</${tag}>`];
   }
 
   /** 內容只有 set、run 的話，回傳合成一句的程式；不是就回傳 null。 */
@@ -778,18 +807,27 @@ class Writer {
         const time = this.time(first);
         if (this.panel || ctx.loop) throw new Todo(`${this.panel ? '側欄' : '迴圈'}裡不能計時`);
         const quiet = !this.world.prints(node.body);
+        if (time < 100) this.notes.add(`<<repeat ${first.value}>> 改成每 0.1 秒一次，那是 @every 最快的速度`);
         return [`@every ${Math.max(time, 100)}ms`.replace(/(\d+)000ms$/, '$1s'), ...this.finish(quiet ? this.quietly(node.body, { ...ctx, option: true }) : this.emit(trim(node.body), { ...ctx, option: true })), '@end'];
       }
       case 'timed': return this.timed(node, first, ctx);
       case 'script': return this.script(node, first);
       case 'silently':
       case 'silent': return this.finish(this.quietly(node.body ?? [], ctx));
-      case 'redo':
-        this.notes.add('<<redo>> 拿掉了：Mise 的數值一變，@live 就自己更新');
-        return [];
+      case 'redo': {
+        const all = redone(args);
+        const rolls = all.filter((one) => this.world.rolls.has(one));
+        this.notes.add(rolls.length ? '擲骰子的 <<do>> 用一個計數變數重擲。按別的選項時也可能跟著重擲' : '<<redo>> 拿掉了：數值一變，<<do>> 的內容就自己更新');
+        return rolls.map((one) => `@set ${one} += 1`);
+      }
       case 'waitforaudio':
+        // 到這裡為止登記過的，開場前先載好
+        for (const files of Object.values(this.world.audio.tracks)) this.world.preload.add([files].flat()[0]);
+        return [];
       case 'removeaudiogroup':
       case 'removeplaylist':
+        this.notes.add('聲音的群組和清單都列在 game.js，不用拆掉');
+        return [];
       case 'widget': return [];
       case 'break':
       case 'continue': return [`@${name}`];
@@ -908,7 +946,12 @@ class Writer {
   sound(name, target, words) {
     const found = [];
     let volume = null;
+    let from = null; // 淡入淡出之前寫的 volume，是從多大聲開始
     let play = false;
+    const fade = (time) => {
+      from = volume;
+      found.push(`fade=${time}s`);
+    };
     for (let i = 0; i < words.length; i++) {
       const { value } = words[i];
       const next = () => this.value(words[++i]);
@@ -918,26 +961,36 @@ class Writer {
         const to = words[++i];
         found.push(`goto=${this.token({ kind: 'text', value: this.target(to.target ?? to.value) })}`);
       } else if (value === 'fadein') {
-        volume = null;
+        fade(5); // SugarCube 沒寫時間就是 5 秒
+        volume = 1;
         play = true;
-        found.push('fade=1s');
       } else if (value === 'fadeout') {
+        found.push('pause');
+        fade(5);
         volume = null;
-        found.push('pause', 'fade=1s');
       } else if (value === 'fadeto' || value === 'fadeoverto') {
-        const time = value === 'fadeto' ? 1 : next();
+        fade(value === 'fadeto' ? 5 : next());
         volume = next();
-        play = true;
-        found.push(`fade=${time}s`);
+        // 淡到 0 就停在那裡，跟 fadeout 一樣
+        if (Number(volume) === 0) {
+          found.push('pause');
+          volume = null;
+        } else play = true;
       } else if (value === 'play') play = true;
       else if (['pause', 'stop', 'mute', 'unmute', 'loop', 'unloop', 'load', 'unload', 'shuffle', 'unshuffle', 'skip'].includes(value)) found.push(value);
       else throw new Todo(`聲音的「${value}」沒有對應的寫法`);
     }
-    return [`@${name} ${[/^:/.test(target) ? target.replace(/:not\(:/g, ':not(') : target, play ? 'play' : null, ...found, volume === null ? null : `volume=${volume}`].filter(Boolean).join(' ')}`];
+    return [`@${name} ${[target, play ? 'play' : null, ...found.filter((one) => !one.includes('=')), ...found.filter((one) => one.includes('=')), from === null ? null : `from=${from}`, volume === null ? null : `volume=${volume}`].filter(Boolean).join(' ')}`];
   }
 
   master(words) {
-    if (words.some(({ value }) => /^(?:no)?muteonhide$/.test(value))) return words[0].value === 'muteonhide' ? [] : [];
+    const hide = words.find(({ value }) => /^(?:no)?muteonhide$/.test(value))?.value;
+    if (hide) {
+      if (hide === 'nomuteonhide') this.world.audio.background = true; // 遊戲裡會關掉的，就當作一直播
+      this.notes.add(hide === 'muteonhide' ? '切到別的分頁時，Mise 本來就會先停掉聲音' : '切到別的分頁也繼續播，寫在 game.js 的 audio.background，玩到一半不能換');
+      const rest = words.filter(({ value }) => !/^(?:no)?muteonhide$/.test(value));
+      return rest.length ? this.master(rest) : [];
+    }
     const all = words.some(({ value }) => ['stop', 'load', 'unload'].includes(value));
     return this.sound('audio', all ? ':all' : ':master', words);
   }
@@ -1033,15 +1086,18 @@ class Writer {
         const inner = this.inline(trim(node.body ?? []), ctx);
         if (!inner) return null;
         const start = words.findIndex(({ value }) => value === 'start');
-        if (words.length > (start < 0 ? 1 : 3)) this.notes.add('打字機的 class、id、游標設定沒有帶過來');
-        return { ...inner, s: `{fx type speed=${this.time(first)}ms${start > 0 ? ` delay=${this.time(words[start + 1])}ms` : ''}}${inner.s.trim()}{/fx}` };
+        if (words.some(({ value }) => ['keep', 'none', 'skipkey'].includes(value))) this.notes.add('打字機的游標和跳過鍵的設定沒有帶過來。Mise 按一下就跳完');
+        const wrap = this.wrapper(words, 1);
+        return { ...inner, s: `${wrap[0]}{fx type speed=${this.time(first)}ms${start > 0 ? ` delay=${this.time(words[start + 1])}ms` : ''}}${inner.s.trim()}{/fx}${wrap[1]}` };
       }
       case 'do': {
         if (ctx.loop || ctx.option) return null;
         const only = trim(node.body ?? []);
         if (only.length !== 1) return null;
-        if (only[0].t === 'var') return `{live: ${this.code(only[0].code)}}`;
-        if (['print', '=', '-'].includes(only[0].name)) return `{live: ${this.code(only[0].args)}}`;
+        const roll = this.roll(node);
+        const live = (code) => `{live: ${roll ? `(${roll}, ${code})` : code}}`;
+        if (only[0].t === 'var') return live(this.code(only[0].code));
+        if (['print', '=', '-'].includes(only[0].name)) return live(this.code(only[0].args));
         return null;
       }
       case 'timed': {
@@ -1131,13 +1187,12 @@ class Writer {
   linkMacro(node, words, ctx) {
     const [first, second] = words;
     if (!first) throw new Todo('少了參數');
-    const extra = words.some((one, i) => i > 0 && one.kind === 'text' && ['class', 'id', 'role'].includes(one.value));
     const body = node.body ?? [];
-    if (first.kind === 'link') return this.link(this.label(first.text), first.target, first.setter, body, ctx, node, { attrs: extra });
-    if (first.kind === 'img') return this.link({ s: this.picture(first) }, first.target, first.setter, body, ctx, node, { attrs: extra });
+    if (first.kind === 'link') return this.link(this.label(first.text), first.target, first.setter, body, ctx, node, { attrs: words });
+    if (first.kind === 'img') return this.link({ s: this.picture(first) }, first.target, first.setter, body, ctx, node, { attrs: words });
     const label = first.kind === 'code' ? this.label(first.value, true) : this.label(first.value);
     const to = second && !(second.kind === 'text' && !second.quoted && ['class', 'id', 'role'].includes(second.value)) ? (second.target ?? second.value) : null;
-    return this.link(label, to, null, body, ctx, node, { attrs: extra });
+    return this.link(label, to, null, body, ctx, node, { attrs: words });
   }
 
   goBack(name, words, node) {
@@ -1175,6 +1230,9 @@ class Writer {
       defs: [`+ ${label.s}`, ...(name === label.s ? [] : [`  @id ${name}`]), `  @replace ${hole}`, ...(node.name === 'linkappend' ? [`    ${label.s}`] : []), ...lines.map((one) => `    ${one}`), ...(node.name === 'linkprepend' ? [`    ${label.s}`] : []), '  @end'],
     };
   }
+
+  /** <<do>> 要跟著哪幾個計數變數重擲。 */
+  roll = (node) => (ROLLS.test(node.src) ? ['', ...tagsOf(node.args)].map((tag) => redoOf(tag)).filter((one) => this.world.redos.has(one)).join(', ') : '');
 
   choices(node, words) {
     const place = this.place(words[0]);
@@ -1261,7 +1319,7 @@ class Writer {
       case 'timed': return this.timed(node, first, ctx).map(cmd);
       case 'do':
         if (ctx.loop) throw new Todo('@live 不能放在迴圈裡');
-        return [cmd('@live'), ...inner(node.body ?? [], { live: true }), cmd('@end')];
+        return [cmd('@live'), ...(this.roll(node) ? [cmd(`@set _redo = [${this.roll(node)}]`)] : []), ...inner(node.body ?? [], { live: true }), cmd('@end')];
       case 'type': {
         const speed = this.time(first);
         this.notes.add('打字機的內容有好幾行，每一行各打各的');
