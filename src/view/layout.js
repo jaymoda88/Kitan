@@ -32,7 +32,7 @@ export function layoutSystem(app, api, run) {
   };
 
   /** 這款遊戲沒有立繪、場景、數值時，內建的那塊面板是空的。 */
-  const blank = (id) => !E.panels.has(id) && ((id === 'actor' && !E.actors.size) || (id === 'scene' && !E.scenes.size) || (id === 'vitals' && !Object.values(E.schema).some((rule) => isStat(rule) && rule.hidden !== true)));
+  const blank = (id) => !E.panels.has(id) && ((id === 'actor' && !E.actors.size) || (id === 'stage' && !E.actors.size) || (id === 'scene' && !E.scenes.size) || (id === 'vitals' && !Object.values(E.schema).some((rule) => isStat(rule) && rule.hidden !== true)));
 
   /** preset 的某一塊沒有東西可放時收起來，位置讓給別塊。 */
   function fold() {
@@ -463,4 +463,9 @@ export function waiting(E, name, payload) {
   return Promise.race([Promise.allSettled(list), new Promise((done) => setTimeout(done, 5000))]);
 }
 const parentOf = (node) => node.assignedSlot ?? node.parentElement ?? node.getRootNode().host ?? null;
+/** 舞台黏在這一層的上緣時，它擋掉多高。 */
+export function stuckTop(scroller) {
+  const stage = document.querySelector('.m-app > [data-panel="stage"]:not([hidden])');
+  return stage && getComputedStyle(stage).position === 'sticky' && scrollerOf(stage) === scroller ? stage.offsetHeight : 0;
+}
 export const viewTop = (scroller) => (scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top);

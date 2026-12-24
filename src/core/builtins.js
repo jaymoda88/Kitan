@@ -1,6 +1,20 @@
 import { PRESET_NAMES, hasLayout } from './layout.js';
 
+/** 舞台上的位置：左到右是 0 到 100。 */
+export const PLACES = new Map([['左', 22], ['中', 50], ['右', 78], ['最左', 8], ['最右', 92], ['left', 22], ['center', 50], ['right', 78]]);
+const SIDES = new Map([['左', 'left'], ['右', 'right'], ['下', 'bottom'], ['left', 'left'], ['right', 'right'], ['bottom', 'bottom'], ['none', 'none']]);
+
+/** 中 → 50，30 → 30。看不懂就回傳 undefined。 */
+export const placeOf = (at) => PLACES.get(String(at)) ?? (at !== '' && Number(at) >= 0 && Number(at) <= 100 ? Number(at) : undefined);
+export const sideOf = (from) => SIDES.get(String(from));
+
 /** 內建的指令和設定。寫法和外掛完全相同，不喜歡就用同名的蓋掉。 */
+
+const poseOf = (E, { looks = {} }, name) => {
+  if (name === 'reset') return {};
+  if (!Object.hasOwn(looks, name)) throw new Error(E.unknown('表情組合', name, Object.keys(looks)));
+  return looks[name];
+};
 
 export const builtins = {
   /** 玩家的設定。作者可以改（只寫不一樣的地方）、設成 false 拿掉，或加自己的，寫法相同。 */
@@ -75,8 +89,43 @@ export const builtins = {
       }
     },
 
-    /** @look 微笑 ／ @look mouth=open ／ @look reset */
-    look(o, [preset], named) {
+    /** @show 顏 ／ @show 顏 微笑 at=左 ／ @show 顏 mouth=open flip from=右：上舞台，或改已經在台上的人 */
+    show(o, [id, ...words], { at, flip, from, ...look }) {
+      if (id === undefined) throw new Error('@show 後面要有立繪的名稱，例如 @show 顏 at=左。');
+      const def = this.actors.get(id);
+      if (!def) throw new Error(this.unknown('立繪', id, this.actors.keys()));
+      const old = this.S._stage[id];
+      const turn = words.indexOf('flip');
+      if (turn >= 0) words.splice(turn, 1);
+      if (words.length > 1) throw new Error(`@show 一次只能讓一個人上場，「${words[1]}」是多出來的。每個人各寫一行。`);
+      if (at !== undefined && placeOf(at) === undefined) throw new Error(`${this.unknown('舞台位置', at, PLACES.keys())}也可以寫 0 到 100，0 是最左邊。`);
+      if (from !== undefined && !sideOf(from)) throw new Error(this.unknown('進場的方向', from, SIDES.keys()));
+      o.moods.delete(id); // 這一行寫的比前面台詞裡的新
+      this.S._stage[id] = {
+        at: at !== undefined ? placeOf(at) : (old?.at ?? null),
+        look: { ...(words.length ? poseOf(this, def, words[0]) : old?.look), ...look },
+        flip: turn >= 0 || (flip !== undefined ? flip !== false && flip !== 'false' : (old?.flip ?? false)),
+        from: from !== undefined ? sideOf(from) : (old?.from ?? null),
+      };
+    },
+
+    /** @hide 顏 ／ @hide all */
+    hide(o, [id]) {
+      if (id === undefined) throw new Error('@hide 後面要有立繪的名稱，全部退場寫 @hide all。');
+      if (id === 'all') this.S._stage = {};
+      else if (!this.actors.has(id)) throw new Error(this.unknown('立繪', id, this.actors.keys()));
+      else delete this.S._stage[id];
+    },
+
+    /** @look 微笑 ／ @look mouth=open ／ @look reset ／ @look 顏 微笑（顏在舞台上時） */
+    look(o, [preset, ...rest], named) {
+      if (rest.length && this.actors.has(preset)) {
+        const one = this.S._stage[preset];
+        if (!one) throw new Error(`「${preset}」不在舞台上，先用 @show ${preset}。`);
+        o.moods.delete(preset);
+        one.look = { ...poseOf(this, this.actors.get(preset), rest[0]), ...named };
+        return;
+      }
       const looks = this.actors.get(this.S._actor)?.looks ?? {};
       this.posed = true;
       if (preset === 'reset') this.S._look = {};
@@ -87,10 +136,10 @@ export const builtins = {
       Object.assign(this.S._look, named);
     },
 
-    /** @actor 顏：右側換成另一個角色的立繪 */
+    /** @actor 顏：右側換成另一個角色的立繪；@actor none 是不顯示 */
     actor(o, [id]) {
-      if (!this.actors.has(id)) throw new Error(this.unknown('立繪', id, this.actors.keys()));
-      this.S._actor = id;
+      if (id !== 'none' && !this.actors.has(id)) throw new Error(this.unknown('立繪', id, this.actors.keys()));
+      this.S._actor = id === 'none' ? null : id;
       this.S._look = {};
     },
 

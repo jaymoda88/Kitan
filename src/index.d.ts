@@ -21,6 +21,10 @@ export interface State {
   /** 目前的場景、立繪、版面、主題 */
   readonly _scene: string | null;
   readonly _actor: string | null;
+  /** @show 請上舞台的人，照出場順序。at 是 0 到 100，沒指定是 null */
+  readonly _stage: Record<string, { at: number | null; look: Record<string, any>; flip: boolean; from: 'left' | 'right' | 'bottom' | 'none' | null }>;
+  /** 舞台上正在說話的人 */
+  readonly _talk: string | null;
   readonly _layout: string | null;
   readonly _theme: string | null;
   /** 開著的視窗，最後一個在最上面。用程式畫的不算 */
@@ -100,7 +104,10 @@ export interface ActorLayer {
 }
 
 export interface Actor {
+  /** 說話時印的名字，也唸給看不到圖的玩家聽。npcs 有同一個人時以 npcs 為準 */
   name?: string;
+  /** 說話時名字的顏色 */
+  color?: string;
   size?: Pair;
   pixelated?: boolean;
   fps?: number;
@@ -111,8 +118,8 @@ export interface Actor {
   layers?: ActorLayer[];
   /** 立繪底下的說明 */
   describe?: OrFn<string | (string | false | null | undefined)[], [S: State, E: Engine]>;
-  /** 自己畫：Live2D、Spine、WebGL。狀態變了會叫 sync */
-  mount?(stage: HTMLElement, api: Api): void | { sync?(): void };
+  /** 自己畫：Live2D、Spine、WebGL。狀態變了會叫 sync；look() 是他現在的差分 */
+  mount?(stage: HTMLElement, api: Api, look: () => Record<string, any>): void | { sync?(): void };
 }
 
 export interface SceneLayer {
@@ -158,6 +165,8 @@ export interface Scene {
   pixelated?: boolean;
   layers?: SceneLayer[];
   spots?: Record<string, Spot>;
+  /** 可以點的地方，選項用 @click 名稱 連過來。[x, y, 寬, 高]，或多邊形的每一個點 */
+  areas?: Record<string, number[] | Pair[]>;
   light?: OrFn<Light | null, [S: State, clock: Clock]>;
   /** 場景底下的說明。不寫就列出在場的人在做什麼 */
   describe?: OrFn<string, [S: State, clock: Clock]>;
@@ -202,6 +211,8 @@ export interface Action {
   once?: boolean;
   run?(o: Output, S: State, H: Helpers, E: Engine): void;
   goto?: OrFn<string, [S: State, H: Helpers, E: Engine]>;
+  /** 點場景的哪裡也能做這件事，和選項底下的 @click 一樣：'窗'、'窗 only' */
+  click?: string;
 }
 
 // ---- 面板與事件 ------------------------------------------------------------
@@ -602,6 +613,8 @@ export interface Choice {
   locked: string[] | null;
   /** 已經用 {+ 名稱} 放進文字裡了 */
   placed?: boolean;
+  /** 場景上的哪裡也點得到；only 是不用再列在選項區 */
+  click?: { at: string; only: boolean };
 }
 
 /** 段落執行時的輸出端：directives、事件、E.act 裡的 o。 */

@@ -7,7 +7,7 @@
   .m-preset { position: relative; isolation: isolate; }
   .m-put { display: contents; }
   /* 放進背景的東西鋪滿。變數會傳進面板裡；場景底下那句話只留給報讀軟體 */
-  .m-back { position: fixed; inset: 0; z-index: -1; overflow: hidden; opacity: var(--m-back, .25); --m-scene-height: 100%; --m-scene-fit: cover; --m-caption-position: absolute; --m-caption-clip: inset(50%); --m-panel-position: absolute; --m-panel-inset: 0; }
+  .m-back { position: fixed; inset: 0; z-index: -1; overflow: hidden; opacity: var(--m-back, .25); --m-scene-height: 100%; --m-scene-fit: cover; --m-areas: none; --m-caption-position: absolute; --m-caption-clip: inset(50%); --m-panel-position: absolute; --m-panel-inset: 0; }
   .m-top, .m-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 24px; }
   .m-top > *, .m-bottom > * { min-width: 0; }
   .m-brand { font: var(--m-display-weight) var(--m-t4)/1.3 var(--m-display); font-stretch: var(--m-display-width); }
@@ -129,8 +129,8 @@
   }
 
   /* == 視覺小說 == */
-  .m-novel > .m-back { position: absolute; opacity: var(--m-back, 1); --m-caption-clip: none; }
-  .m-novel { display: grid; grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) auto; height: 100dvh; overflow: hidden; }
+  .m-novel > .m-back { position: absolute; opacity: var(--m-back, 1); --m-caption-clip: none; --m-areas: block; }
+  .m-novel { display: grid; grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) auto; height: 100dvh; overflow: hidden; position: relative; isolation: isolate; }
   .m-novel > :is(.m-top, .m-left, .m-right, .m-bottom) { z-index: 1; }
   .m-novel > .m-top { grid-area: 1 / 1 / 2 / 4; justify-content: space-between; padding: 14px 18px; }
   .m-novel > .m-left { grid-area: 2 / 1; width: var(--m-left, 230px); padding: 0 0 12px 18px; gap: 10px; }
@@ -146,6 +146,11 @@
   [data-preset='視覺小說'] [data-panel='actor'] canvas { width: auto; max-width: 100%; height: var(--m-portrait, 100%); margin-inline: auto; object-fit: contain; object-position: bottom; }
   [data-preset='視覺小說'] .m-actor { display: grid; grid-template-rows: minmax(0, 1fr); align-items: end; }
   [data-preset='視覺小說'] .m-actor-text { display: none; }
+  /* 台上的人要看得清楚、站得開；人和背景中間不擋點擊，後面的場景才點得到 */
+  .m-novel:has(> .m-center) { --m-stage: 100%; --m-stage-position: static; --m-stage-ground: none; }
+  [data-preset='視覺小說'] [data-panel='stage'] { width: 100vw; height: 100%; min-height: 0; }
+  .m-novel > .m-center { pointer-events: none; }
+  [data-preset='視覺小說'] :is([data-panel='actor'], [data-panel='stage']) { pointer-events: none; }
   /* 疊在背景上的面板要有底色才看得清楚 */
   .m-novel > :is(.m-top, .m-left, .m-right) { --m-hud: 82%; --m-hud-pad: 8px 14px; }
   [data-preset='視覺小說'] .m-panel { padding: var(--m-hud-pad, 0); border-radius: var(--m-radius); background: color-mix(in srgb, var(--m-bg) var(--m-hud, 0%), transparent); }
@@ -187,6 +192,7 @@
   [data-preset='手機'] .m-scene-text { position: absolute; clip-path: inset(50%); }
   [data-preset='手機'] .m-actor-text { display: none; }
   [data-preset='手機'] [data-panel='actor'] canvas { width: auto; max-width: 100%; max-height: var(--m-portrait, 18dvh); margin-inline: auto; }
+  .m-phone { --m-stage: 24dvh; }
   [data-preset='手機'] .m-choices { margin-block-start: 0; }
   [data-preset='手機'] .m-choice { background: var(--m-raise-2); }
   [data-preset='手機'] .m-tools .m-button { background: none; }

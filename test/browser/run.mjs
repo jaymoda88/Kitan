@@ -1,5 +1,5 @@
 /**
- * 瀏覽器檢查。先把 game/、ui/、en/、files/、sound/、presets/、react/、lang/、health/ 九個小遊戲打包成 out/checks*.html（-dev 是開發版），再用找得到的瀏覽器打開。
+ * 瀏覽器檢查。先把 game/、ui/、en/、files/、sound/、presets/、react/、lang/、health/、stage/ 十個小遊戲打包成 out/checks*.html（-dev 是開發版），再用找得到的瀏覽器打開。
  *
  *   npm run test:browser              用 Chromium 跑
  *   npm run test:browser -- --only=lang,react   只跑其中幾頁
@@ -20,7 +20,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export async function buildPage({ dev = false, game = 'game' } = {}) {
   const project = await openProject(path.join(here, game));
-  const files = game === 'game' ? ['checks.js', 'checks-layout.js', 'checks-api.js', 'checks-story.js'] : game === 'presets' ? ['checks.js', 'checks-presets.js'] : game === 'lang' ? ['checks-lang.js'] : game === 'react' ? ['checks.js', 'checks-react.js'] : game === 'sound' ? ['checks.js', 'checks-sound.js'] : game === 'files' ? ['checks.js', 'checks-files.js'] : game === 'health' ? ['checks.js', 'checks-health.js'] : ['checks.js', 'checks-ui.js'];
+  const files = game === 'game' ? ['checks.js', 'checks-layout.js', 'checks-api.js', 'checks-story.js'] : game === 'presets' ? ['checks.js', 'checks-presets.js'] : game === 'lang' ? ['checks-lang.js'] : game === 'react' ? ['checks.js', 'checks-react.js'] : game === 'sound' ? ['checks.js', 'checks-sound.js'] : game === 'files' ? ['checks.js', 'checks-files.js'] : game === 'health' ? ['checks.js', 'checks-health.js'] : game === 'stage' ? ['checks.js', 'checks-stage.js'] : ['checks.js', 'checks-ui.js'];
   const parts = await Promise.all(files.map((name) => readFile(path.join(here, name), 'utf8')));
   // 文件「常用的 class」表格裡寫到的，頁面上都要找得到。
   const table = /\| class \| 是什麼 \|([\s\S]*?)\n\n/.exec(await readFile(path.join(here, '../../docs/layout.md'), 'utf8'))[1];
@@ -54,7 +54,7 @@ async function playwright() {
 }
 
 /** 每一頁的名字，和它怎麼打包。 */
-const PAGES = { game: {}, dev: { dev: true }, ui: { game: 'ui' }, uiDev: { game: 'ui', dev: true }, en: { game: 'en' }, files: { game: 'files' }, sound: { game: 'sound' }, presets: { game: 'presets' }, react: { game: 'react' }, lang: { game: 'lang' }, health: { game: 'health' } };
+const PAGES = { game: {}, dev: { dev: true }, ui: { game: 'ui' }, uiDev: { game: 'ui', dev: true }, en: { game: 'en' }, files: { game: 'files' }, sound: { game: 'sound' }, presets: { game: 'presets' }, react: { game: 'react' }, lang: { game: 'lang' }, health: { game: 'health' }, stage: { game: 'stage' } };
 const only = process.argv.find((one) => one.startsWith('--only='))?.slice(7).split(',') ?? Object.keys(PAGES);
 const pages = Object.fromEntries(await Promise.all(only.map(async (name) => [name, await buildPage(PAGES[name])])));
 const files = Object.values(pages);
@@ -109,7 +109,7 @@ if (!tool) {
   /** 哪一頁要怎麼跑。 */
   const jobs = {
     game: [['#1,2,4,5,6'], ['#7,8,9,10,11,13'], ['#12,14,15,26']], dev: [[]], ui: [[]], uiDev: [[], ['?start=倉庫#start']], en: [[]], files: [[]], sound: [[]],
-    presets: [[], ['', { width: 390, height: 780 }]], react: [[]], lang: [[]], health: [[]],
+    presets: [[], ['', { width: 390, height: 780 }]], react: [[]], lang: [[]], health: [[]], stage: [[], ['', { width: 390, height: 780 }]],
   };
   const results = (await Promise.all([...only.flatMap((name) => jobs[name].map((job) => run(pages[name], ...job))), ...(pages.sound ? [blocked(pages.sound)] : [])])).flat();
   for (const { ok, name, why } of results) console.log(`${ok ? '✓' : '✗'} ${name}${why ? `\n    ${why}` : ''}`);

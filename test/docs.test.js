@@ -160,7 +160,7 @@ test('E、E.store、o 的公開成員都有文件和型別', () => {
   const inside = {
     Engine: ['initialState', 'turn', 'local', 'iterate', 'passage', 'unknown', 'lost', 'describeCost', 'schema', 'defaults', 'again', 'posed', 'returning', 'read', 'write', 'fit', 'put', 'reveal', 'kept', 'mark', 'submit', 'retouch', 'tick', 'piece', 'openings', 'guessed', 'unknownTag', 'edgesOf', 'window', 'shut', 'curtain', 'panelList', 'steady', 'popups', 'script', 'scripts', 'ours', 'suspect'],
     Store: ['readonly', 'tail', 'recover', 'locked', 'declare', 'effect', 'untracked', 'flush', 'begin', 'abort', 'forget', 'undo', 'lastStepSize', 'replace', 'merge', 'absorb', 'track', 'trigger', 'note', 'notes', 'redo'],
-    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'keep', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet', 'fixed', 'tip', 'insert', 'params', 'at', 'base', 'H', 'dialogs', 'stage', 'wants', 'spot', 'host'],
+    Output: ['url', 'live', 'include', 'where', 'finish', 'E', 'html', 'line', 'from', 'path', 'depth', 'act', 'hole', 'fx', 'reveal', 'slot', 'swap', 'field', 'bind', 'timer', 'stop', 'keep', 'endless', 'scope', 'content', 'given', 'frames', 'nth', 'quiet', 'fixed', 'tip', 'insert', 'params', 'at', 'base', 'H', 'dialogs', 'stage', 'wants', 'spot', 'host', 'talk', 'moods'],
   };
   const check = (Type, all, page) => {
     for (const name of inside[Type]) assert.ok(all.includes(name), `${Type}.${name} 已經不在了，可以從內部清單拿掉`);

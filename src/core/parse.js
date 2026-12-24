@@ -109,8 +109,8 @@ export function parseBody(passage) {
 
 /** 引擎自己的關鍵字，元件不能同名。 */
 export const RESERVED = new Set(
-  `if else elseif end for while break continue switch case default live after timer every stop js set do goto include mise remember forget group hint need cost id args content slot replace append prepend remove
-  scene cast look actor layout theme advance restart mount dialog emote effect bgm ambient sfx audio playlist`.split(/\s+/),
+  `if else elseif end for while break continue switch case default live after timer every stop js set do goto include mise remember forget group hint need cost id click args content slot replace append prepend remove
+  scene cast look show hide actor layout theme advance restart mount dialog emote effect bgm ambient sfx audio playlist`.split(/\s+/),
 );
 
 /**
@@ -383,6 +383,7 @@ function parseDirective(cursor, name, rest, line, inChoice) {
     case 'need':
     case 'cost':
     case 'id':
+    case 'click':
     case 'quiet':
       return cursor.fail(`@${name} 只能寫在選項底下，而且要縮排。`, line);
     default: {
@@ -427,7 +428,7 @@ function parseChoice(cursor, [, mark, head], raw, line) {
   let depth = 0;
   for (const entry of inner) {
     const text = entry.text.trim();
-    const meta = /^@(hint|need|cost|id)\s+(.+)$/.exec(text) ?? /^@(quiet)$/.exec(text);
+    const meta = /^@(hint|need|cost|id|click)\s+(.+)$/.exec(text) ?? /^@(quiet)$/.exec(text);
     if (!meta) {
       const swaps = /^@(?:replace|append|prepend)\s+(.+)$/.exec(text);
       if (OPENS.test(text) || text === '@js' || /^@slot\b/.test(text) || (swaps && tokens(swaps[1]).length === 1) || cursor.pairs.has(entry.line)) depth++;
@@ -440,6 +441,7 @@ function parseChoice(cursor, [, mark, head], raw, line) {
     else if (meta[1] === 'quiet') node.quiet = true;
     else if (meta[1] === 'cost') node.costs.push({ text: meta[2], line: entry.line });
     else if (meta[1] === 'id') node.name = meta[2].trim();
+    else if (meta[1] === 'click') node.click = { ...readClick(meta[2]), line: entry.line };
     else {
       const [test, ...rest] = splitTop(meta[2], '::');
       const reason = rest.join('::').trim();
@@ -450,6 +452,12 @@ function parseChoice(cursor, [, mark, head], raw, line) {
   node.nodes = parseBlock(new Cursor(body, cursor.file, cursor.pairs), () => false, true);
   if (target) node.nodes.push({ type: 'goto', target, line });
   return node;
+}
+
+/** 「窗 only」→ { at: '窗', only: true }。only 是只能點場景，選項區不再列一次。 */
+export function readClick(text) {
+  const [, at, only] = /^\s*(.*?)(\s+only)?\s*$/s.exec(text);
+  return { at, only: Boolean(only) };
 }
 
 /** 指令參數：以空白分隔，但 {…}、[…] 和引號內的空白保留。 */

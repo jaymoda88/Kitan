@@ -12,7 +12,7 @@ const FADE = 180;
 const call = (value, ...args) => (typeof value === 'function' ? value(...args) : value);
 
 export function actorPanel(el, api) {
-  const { E, S, images, ticker, effect, cleanup } = api;
+  const { E, S, images, effect, cleanup } = api;
   const stage = document.createElement('div');
   stage.className = 'm-actor';
   const caption = document.createElement('div');
@@ -27,7 +27,7 @@ export function actorPanel(el, api) {
     stage.replaceChildren();
     shown = id;
     const def = E.actors.get(id);
-    view = def ? (def.mount ? custom(stage, def, api) : layered(stage, def, { E, S, images, ticker })) : null;
+    view = def ? portrait(stage, def, api, () => S._look) : null;
   };
 
   effect(() => {
@@ -51,14 +51,17 @@ export function actorPanel(el, api) {
   cleanup(() => view?.stop());
 }
 
+/** 一個人的立繪：{ sync, redraw, stop }。look() 是他現在的差分。右邊那一格和舞台上的每個人都用它。 */
+export const portrait = (stage, def, api, look) => (def.mount ? custom(stage, def, api, look) : layered(stage, def, api, look));
+
 /** Live2D、Spine、Three.js 之類的自訂渲染器：給一個 div，剩下都歸它管。 */
-function custom(stage, def, api) {
+function custom(stage, def, api, look) {
   const child = api.child();
-  const handle = def.mount(stage, child) ?? {};
+  const handle = def.mount(stage, child, look) ?? {};
   return { sync: () => handle.sync?.(), redraw() {}, stop: () => child.dispose() };
 }
 
-function layered(stage, def, { E, S, images, ticker }) {
+function layered(stage, def, { E, S, images, ticker }, look) {
   const [w, h] = def.size;
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -72,9 +75,11 @@ function layered(stage, def, { E, S, images, ticker }) {
   layers.sort((a, b) => (a.layer.z ?? 0) - (b.layer.z ?? 0) || a.i - b.i);
   let first = true;
 
+  const pin = () => images.hold(canvas, layers.flatMap(({ now, old }) => [now, old]).filter((one) => one?.path));
+
   /** 算出每一層現在該長怎樣。讀到的狀態會被追蹤，變了才重算。 */
   function sync() {
-    const vars = { ...def.vars?.(S, E), ...S._look };
+    const vars = { ...def.vars?.(S, E), ...look() };
     for (const slot of layers) {
       const { layer } = slot;
       const visible = layer.when ? Boolean(layer.when(S, vars, E)) : true;
@@ -103,7 +108,7 @@ function layered(stage, def, { E, S, images, ticker }) {
       slot.vars = vars;
     }
     first = false;
-    images.hold(canvas, layers.flatMap(({ now, old }) => [now, old]).filter((look) => look?.path));
+    pin();
     task.invalidate();
   }
 
@@ -145,6 +150,7 @@ function layered(stage, def, { E, S, images, ticker }) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, w, h);
     let fading = false;
+    let dropped = false;
     let rest = Infinity; // 幾毫秒之後才會再變
     for (const slot of layers) {
       let blinking = false;
@@ -162,10 +168,15 @@ function layered(stage, def, { E, S, images, ticker }) {
         fading = true;
         paint(slot, slot.old, slot.now ? 1 : 1 - progress, t, false);
         paint(slot, slot.now, progress, t, blinking);
-      } else if (paint(slot, slot.now, 1, t, blinking)) slot.old = null;
-      else paint(slot, slot.old, 1, t, false); // 新圖還沒載完，先沿用舊圖
+      } else if (paint(slot, slot.now, 1, t, blinking)) {
+        if (slot.old) {
+          slot.old = null;
+          dropped = true;
+        }
+      } else paint(slot, slot.old, 1, t, false); // 新圖還沒載完，先沿用舊圖
     }
     ctx.globalAlpha = 1;
+    if (dropped) pin();
     if (fading) task.invalidate();
     return rest === Infinity ? false : rest;
   }

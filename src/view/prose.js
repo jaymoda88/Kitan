@@ -1,6 +1,7 @@
 import { dialogOf, isCurrent, renderLive } from '../core/output.js';
+import { onlyInScene } from './areas.js';
 import { draw } from './draw.js';
-import { isStill, scrollerOf, sideScroller, viewTop, waiting } from './layout.js';
+import { isStill, scrollerOf, sideScroller, stuckTop, viewTop, waiting } from './layout.js';
 import { BUILTIN_DIALOGS, currentLayout } from '../core/layout.js';
 import { toRaw } from '../core/store.js';
 import { wireInputs } from './inputs.js';
@@ -268,7 +269,7 @@ function scrollTo(node) {
   }
   const scroller = scrollerOf(node);
   const top = node.getBoundingClientRect().top - viewTop(scroller) + scroller.scrollTop;
-  scroller.scrollTo({ top: Math.max(0, top - 24 - (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0)), behavior });
+  scroller.scrollTo({ top: Math.max(0, top - 24 - (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0) - stuckTop(scroller)), behavior });
 }
 
 /** 連結的狀態，給 style.css 用：去過的、指到不存在段落的、已經離開不能按的。 */
@@ -437,8 +438,8 @@ export function choicesPanel(el, api) {
   effect(() => {
     void S._turn;
     const placed = new Set(currentLayout(E).action.map(({ name }) => `action:${name}`));
-    // 已經在文字裡，或做成版面按鈕了，就不用再列一次
-    keyed = drawChoices(el, api, E.menu().filter((item) => !item.placed && !placed.has(item.id)), { numbered: true });
+    // 已經在文字裡、做成版面按鈕，或在場景上點得到了，就不用再列一次
+    keyed = drawChoices(el, api, E.menu().filter((item) => !item.placed && !placed.has(item.id) && !onlyInScene(E, item)), { numbered: true });
   });
   el.addEventListener('click', (event) => pickFrom(event, E, null));
   digitKeys(api, () => keyed, null, () => document.querySelector('dialog[open]') === null);

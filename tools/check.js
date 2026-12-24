@@ -2,15 +2,16 @@ import { existsSync } from 'node:fs';
 import { Engine } from '../src/core/engine.js';
 import { Store } from '../src/core/store.js';
 import { compileNow } from '../src/core/lang.js';
-import { builtins } from '../src/core/builtins.js';
+import { PLACES, builtins, placeOf, sideOf } from '../src/core/builtins.js';
 import { startValues } from '../src/core/expr.js';
 import { brief, dialogOf, element, isExternal, unescapeHtml as unescape, visibleText, windowOf } from '../src/core/output.js';
-import { boardOf, isWidget, tagged } from '../src/core/parse.js';
+import { boardOf, isWidget, readClick, tagged } from '../src/core/parse.js';
 import { candidates } from '../src/core/sanitize.js';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { ZONE_NAMES, compose, regionOf } from '../src/core/presets.js';
 import { BINDINGS, BUILTIN_ACTIONS, BUILTIN_DIALOGS, BUILTIN_PANELS, OVERLAY, PRESET_NAMES, allLayouts, bindName, currentLayout, hasLayout, holds, layoutOf, readLayout } from '../src/core/layout.js';
+import { shapeOf as outline } from '../src/view/areas.js';
 import { filesOf } from '../src/view/preload.js';
 import { Places, checkCss, checkDefinition, checkFiles, checkHtml, doubleKeys, effectNames, near, noComments, scriptsInData, slips, unplayable, wrongLang } from './lint.js';
 import { bundle, listAssets, loadDefinition, readData, readLangs, readLayouts, readScripts, readStory, scriptFiles, storyFiles } from './project.js';
@@ -121,8 +122,9 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
     await checkWords();
 
     const say = (kind, id, list) => E.unknown(kind, id, list);
-    const firstArg = { layout: ['版面', { has: (name) => hasLayout(E, name), keys: () => ['default', ...E.layouts.keys(), ...PRESET_NAMES] }], scene: ['場景', E.scenes], cast: ['NPC', E.npcs], actor: ['立繪', E.actors], mount: ['元件', E.mounts], emote: ['NPC', E.npcs] };
+    const firstArg = { layout: ['版面', { has: (name) => hasLayout(E, name), keys: () => ['default', ...E.layouts.keys(), ...PRESET_NAMES] }], scene: ['場景', E.scenes], cast: ['NPC', E.npcs], actor: ['立繪', E.actors], mount: ['元件', E.mounts], emote: ['NPC', E.npcs], show: ['立繪', E.actors], hide: ['立繪', { has: (name) => name === 'all' || E.actors.has(name), keys: () => ['all', ...E.actors.keys()] }] };
     checkVars();
+    checkClicks();
     // setting('難度') 和 {#setting 難度} 的名字
     const effects = await effectNames(styles);
     for (const { file, text } of sources) {
@@ -172,6 +174,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
         const wrongSound = checkSound(call);
         if (wrongSound) errors.push(at(line) + wrongSound);
         if (name === 'cast') checkCast(call, at(line));
+        if (name === 'show' || name === 'look') checkPose(call, at(line));
         if (name === 'effect' && id && !/^[{$_]/.test(id) && !effects.has(id)) {
           const text = `${at(line)}${say('效果', id, effects)}自己的效果要在樣式裡寫 .do-${id}。`;
           if (near(id, effects)) errors.push(text);
@@ -179,8 +182,10 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
         }
       }
       for (const { name, line } of p.effects) if (!E.textFx.has(name) && !Object.hasOwn(TEXT_FX, name)) errors.push(at(line) + say('文字特效', name, [...E.textFx.keys(), ...Object.keys(TEXT_FX)]));
-      const people = [...E.npcs].flatMap(([id, def]) => [id, def.name].filter(Boolean));
-      for (const { name, line } of p.speakers) {
+      const people = [...E.npcs, ...E.actors].flatMap(([id, def]) => [id, def.name].filter(Boolean));
+      for (const { name, mood, line } of p.speakers) {
+        const looks = Object.keys(E.actors.get(name)?.looks ?? {});
+        if (mood && near(mood, looks)) remark(`${at(line)}「${name}」沒有叫「${mood}」的表情，只有「${near(mood, looks)}」。是不是打錯？`);
         const who = !people.includes(name) && near(name, people);
         if (who) remark(`${at(line)}說話的是「${name}」，可是人物裡只有「${who}」。是不是打錯？`);
       }
@@ -205,6 +210,46 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
         if (!name || /^[{$_]/.test(name) || !list.length || list.includes(name) || name === 'idle') continue;
         if (near(name, list)) errors.push(at + say(kind, name, list));
         else remark(at + say(kind, name, list));
+      }
+    }
+
+    /** @show 顏 微笑 at=左 from=右、@look 微笑：表情、站哪、從哪邊來有沒有打錯。 */
+    function checkPose({ name, args, given = {} }, at) {
+      const unsure = (word) => word === undefined || /^[{$_]/.test(word);
+      if (E.directives.get(name) !== builtins.directives[name]) return;
+      const own = name === 'show' || (args.length > 1 && E.actors.has(args[0]));
+      const poses = own ? args.slice(1).filter((word) => word !== 'flip') : args.slice(0, 1);
+      const people = own ? [E.actors.get(args[0])].filter(Boolean) : [...E.actors.values()];
+      const looks = new Set(['reset', ...people.flatMap((def) => Object.keys(def.looks ?? {}))]);
+      if (people.length && !unsure(poses[0]) && !looks.has(poses[0])) errors.push(at + say('表情組合', poses[0], looks));
+      if (name !== 'show') return;
+      if (!unsure(given.at) && placeOf(given.at) === undefined) errors.push(`${at}${say('舞台位置', given.at, PLACES.keys())}也可以寫 0 到 100，0 是最左邊。`);
+      if (!unsure(given.from) && !sideOf(given.from)) errors.push(at + say('進場的方向', given.from, ['左', '右', '下', 'none']));
+    }
+
+    /** 場景上可以點的地方：@click 的名字要找得到，areas 的形狀要對，寫了要有人用。 */
+    function checkClicks() {
+      const clicks = all.flatMap((p) => p.clicks.map((one) => ({ ...one, at: `${p.file}:${one.line}  ` })));
+      for (const [id, def] of E.actions) if (typeof def?.click === 'string') clicks.push({ name: readClick(def.click).at, at: `${places.of(['actions', id, 'click']) ?? 'game.js'}  ` });
+      const areas = [...E.scenes].flatMap(([scene, def]) => Object.entries(def.areas ?? {}).map(([name, area]) => ({ scene, name, area })));
+      const names = new Set([...areas.map(({ name }) => name), ...E.npcs.keys()]);
+      const open = clicks.some(({ name }) => name.includes('{'));
+      for (const { name, at } of clicks) {
+        if (name.includes('{') || names.has(name)) continue;
+        errors.push(`${at}${say('場景上的地方', name, names)}可以點的地方寫在場景的 areas，也可以直接寫 NPC 的名稱。`);
+      }
+      const isPoint = (one) => Array.isArray(one) && one.length === 2 && one.every(Number.isFinite);
+      for (const { scene, name, area } of areas) {
+        const at = `${places.of(['scenes', scene, 'areas', name]) ?? places.of(['scenes', scene]) ?? 'game.js'}  場景「${scene}」的 areas「${name}」`;
+        const box = Array.isArray(area) && area.length === 4 && area.every(Number.isFinite);
+        if (!box && !(Array.isArray(area) && area.length > 2 && area.every(isPoint))) {
+          errors.push(`${at}要寫成 [x, y, 寬, 高]，或三個以上的點 [[x, y], [x, y], [x, y]]。`);
+          continue;
+        }
+        const { box: [x, y, w, h] } = outline(area);
+        const [W, H] = E.scenes.get(scene).size;
+        if (x >= W || y >= H || x + w <= 0 || y + h <= 0) errors.push(`${at}整塊在場景外面，場景是 ${W}×${H}。`);
+        else if (!open && !clicks.some((one) => one.name === name)) remark(`${at}沒有選項用到。在選項底下寫 @click ${name} 才點得到。`);
       }
     }
 
@@ -363,6 +408,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
     errors.push(...checkLayouts(E, say, remark, places), ...(await checkThemes(project, all, remark)));
     for (const [name, html] of allLayouts(E)) {
       if (!holds(readLayout(html), 'choices', 'center')) remark(`版面「${name}」沒有放選項區（data-panel="choices"）。用這個版面的段落，要靠內文連結或版面上的按鈕才能往下走。`);
+      if (all.some((p) => p.calls.some((one) => one.name === 'show')) && !holds(readLayout(html), 'stage', 'center')) remark(`版面「${name}」沒有放舞台（data-panel="stage"）。用這個版面的段落，@show 請上來的人看不到。`);
     }
     const start = E.config.start ?? E.passages.keys().next().value;
     if (!E.passages.has(start)) errors.push(`game.js 的 start：指到不存在的段落「${start}」。`);

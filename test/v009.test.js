@@ -139,6 +139,7 @@ test('圖片快取有上限，正在用的和剛用過的不會被丟掉', () =>
     assert.equal(images.styled(file(0), { tint: '#f00' }), mine, '正在用的還是同一張');
     images.hold(me);
     for (let i = 200; i < 300; i++) images.styled(file(i), { tint: '#f00' });
+    assert.deepEqual([mine.width, mine.height], [0, 0], '被丟掉的畫布要歸零');
     assert.notEqual(images.styled(file(0), { tint: '#f00' }), mine, '不用了就會丟');
   });
 });

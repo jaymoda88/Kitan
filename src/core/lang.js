@@ -31,7 +31,7 @@ export const HELPERS = [
 /** 值是網址的屬性。用到變數時，印出前要檢查。 */
 const URL_ATTRS = new Set(['href', 'src', 'poster', 'action', 'formaction', 'data', 'xlink:href']);
 /** 內建指令不會帶選項進來，選單可以略過它們。 */
-const PLAIN = new Set('scene cast look actor layout theme advance restart mount dialog emote effect bgm ambient sfx audio playlist'.split(' '));
+const PLAIN = new Set('scene cast look actor show hide layout theme advance restart mount dialog emote effect bgm ambient sfx audio playlist'.split(' '));
 /** 可以綁的位置：$名稱、$人物.名字、$清單[_i].數量、_暫存。 */
 const PLACE = /^([$_])([\p{ID_Start}_][\p{ID_Continue}]*)((?:\.[\p{ID_Start}_][\p{ID_Continue}]*|\[[^[\]]*\])*)$/u;
 const FIELD = /^(input|textarea|number|range|check|radio|select|cycle)\s+([$_](?:[^\s[]|\[[^\]]*\])*)(?:\s+(.*))?$/s;
@@ -79,6 +79,7 @@ class Generator {
     this.turns = []; // 要跑起來才知道去哪一段的連結
     this.prints = []; // 當劇本印的運算式
     this.speakers = []; // [人名] 台詞
+    this.clicks = []; // @click 的名字
     this.effects = []; // {fx 名稱}
     this.bare = []; // 忘了加大括號的 $名稱
     this.notes = []; // 沒有錯，但八成不是作者要的
@@ -669,8 +670,10 @@ class Generator {
     Object.assign(this, { inMenu, inLive, showing });
     // 迴圈裡的一次性選項用「哪一樣東西」來認，不是第幾圈：清單前面多一樣、少一樣都不會認錯
     const once = node.once && this.rounds.length ? [str(id), ...this.rounds.map(({ node: round, k }) => (round.type === 'for' ? `E.mark(${round.item},${k})` : k))].join('+":"+') : node.once;
+    if (node.click) this.clicks.push({ name: node.click.at, line: node.click.line });
+    const click = node.click ? `click:{at:${this.words(node.click.at, node.click.line, scope)},only:${node.click.only}},` : '';
     const add = (
-      `m.line=${node.line};m.add({id:${this.keyed(id)},line:${node.line},once:${once},${last?.type === 'goto' && !last.target.startsWith('{') ? `to:${str(last.target)},` : ''}${hole ? 'hole:true,' : ''}${alone ? `jump:${str(jump)},` : ''}${node.quiet ? 'quiet:true,' : ''}label:${html({ text: node.label, line: node.line })},` +
+      `m.line=${node.line};m.add({id:${this.keyed(id)},line:${node.line},once:${once},${last?.type === 'goto' && !last.target.startsWith('{') ? `to:${str(last.target)},` : ''}${hole ? 'hole:true,' : ''}${alone ? `jump:${str(jump)},` : ''}${node.quiet ? 'quiet:true,' : ''}${click}label:${html({ text: node.label, line: node.line })},` +
       `hint:${node.hint ? html(node.hint) : 'null'},needs:[${needs}],cost:${this.cost(node.costs, scope)},` +
       `run(E,S,T,H,o){${kept}${helpers}{${run}}}});${this.later(node.nodes, scope)}`
     );
@@ -777,7 +780,7 @@ class Generator {
     for (const { text, line } of blocks(wholeLines(node.lines))) {
       const say = SAY.exec(text);
       if (say && !flow.container.solid) {
-        if (!say[1].includes('{')) this.speakers.push({ name: say[1].trim(), line });
+        if (!say[1].includes('{')) this.speakers.push({ name: say[1].trim(), mood: say[2]?.trim() ?? null, line });
         code += `${this.endParagraph()}o.line=${line};o.say(${this.words(say[1], line, scope)},${say[2] ? this.words(say[2], line, scope) : 'null'},()=>{${this.inline(say[3], line, scope)}});`;
         first = true;
         continue;
@@ -1274,6 +1277,7 @@ function generate(passage, nodes, partial = false) {
   const wrap = (code) => `(E,S,T,H,o)=>{${names}{${code}}}`;
   const extra = [];
   if (g.asks) extra.push('asks:true');
+  if (g.calls.some(({ name }) => name === 'show')) extra.push('shows:true');
   if (g.reveals.length) extra.push(`reveals:[${g.reveals.map(wrap)}]`);
   if (g.timers.length) extra.push(`timers:[${g.timers.map(wrap)}]`);
   const writes = new Set(g.wrote.map(({ name, kind }) => str([name, kind])));
@@ -1291,7 +1295,7 @@ function generate(passage, nodes, partial = false) {
     code, name, tags, file, line, params,
     links: g.links, vars: [...g.vars].map(([id, at]) => ({ name: id, line: at, times: g.uses.get(id) })), calls: g.calls, assets: g.assets,
     offers: g.choices.length > 0, leaves: g.leaves, writes: g.wrote, slots: g.slots, swaps: g.swaps, bare: g.bare, notes: g.notes,
-    reads: g.reads, sets: [...new Set([...g.sets, ...g.temps])], turns: g.turns, prints: g.prints, speakers: g.speakers, effects: g.effects, memories: g.memories,
+    reads: g.reads, sets: [...new Set([...g.sets, ...g.temps])], turns: g.turns, prints: g.prints, speakers: g.speakers, clicks: g.clicks, effects: g.effects, memories: g.memories,
   };
 }
 

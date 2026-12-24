@@ -25,6 +25,7 @@
 | `_previous` | 上一個段落 |
 | `_visits` | 每個段落來過幾次 |
 | `_scene` `_actor` `_layout` `_theme` | 目前的場景、立繪、版面、主題 |
+| `_stage` `_talk` | 舞台上有誰（`{ 顏: { at, look, flip, from } }`）、正在說話的是誰 |
 | `_time` | 遊戲時間，從第 1 天 00:00 起算的分鐘數 |
 | `_rng` | 亂數走到哪裡 |
 | `_dialogs` | 開著的視窗，最後一個在最上面。每個有 `key` `name` `title` |

@@ -3,11 +3,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { layers } from './hero.js';
+import { cast } from './cast.js';
 import { sheets } from './npc.js';
 import * as scenes from './scenes.js';
 
 const assets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../assets');
-for (const dir of ['hero', 'npc', 'scene', 'sound']) mkdirSync(path.join(assets, dir), { recursive: true });
+for (const dir of ['hero', 'npc', 'scene', 'sound', ...Object.keys(cast).map((name) => `cast/${name}`)]) mkdirSync(path.join(assets, dir), { recursive: true });
 let count = 0;
 const save = (dir, set, prefix = '') => {
   for (const [name, image] of Object.entries(set)) {
@@ -17,6 +18,7 @@ const save = (dir, set, prefix = '') => {
 };
 save('hero', layers);
 save('npc', sheets);
+for (const [name, set] of Object.entries(cast)) save(`cast/${name}`, set);
 for (const [name, set] of Object.entries(scenes)) save('scene', set, `${name}-`);
 
 /** 雨聲：濾過的雜訊，頭尾交疊，循環時聽不出接縫。 */

@@ -120,6 +120,33 @@
   .m-actor canvas { display: block; width: 100%; height: auto; max-height: var(--m-portrait, none); object-fit: contain; }
   .is-pixelated { image-rendering: pixelated; }
 
+  /* 舞台：好幾個人站在一起。--x 是左右位置，--n 是有幾個人 */
+  /* 文字往下長的時候，人留在上面不動。滑到底下的字由底色遮住 */
+  .m-panel[data-panel='stage'] { position: var(--m-stage-position, sticky); top: 0; z-index: 2; background: var(--m-stage-ground, var(--m-bg)); }
+  .m-panel[data-panel='stage']:not([hidden], [data-empty]) ~ .m-panel :is(.m-choice, .m-link, .m-field) { scroll-margin-top: calc(var(--m-stage, clamp(200px, 40dvh, 460px)) + 12px); }
+  .m-stage { position: relative; height: var(--m-stage, clamp(200px, 40dvh, 460px)); overflow: hidden; container-type: size; }
+  .m-person { position: absolute; bottom: 0; left: calc(var(--x) * 1%); height: 100%; translate: -50%; transition: left .35s var(--m-ease), filter var(--m-speed); }
+  .m-person > canvas { display: block; height: 100%; width: auto; max-width: min(100cqw, 150cqw / var(--n)); object-fit: contain; object-position: bottom; }
+  .m-person.is-flipped > * { transform: scaleX(-1); }
+  .m-person.is-dim { filter: brightness(.55) saturate(.8); }
+  .m-person.is-talking { z-index: 1; }
+  .m-mood.is-posed { position: absolute; clip-path: inset(50%); }
+
+  /* 場景上可以點的地方。平常看不到，滑過去或用鍵盤移到才有框 */
+  .m-areas { display: var(--m-areas, block); position: absolute; overflow: hidden; border-radius: var(--m-radius); pointer-events: none; }
+  .m-area { position: absolute; padding: 0; background: none; border: 0; border-radius: var(--m-radius); cursor: pointer; pointer-events: auto; transition: background var(--m-speed); -webkit-tap-highlight-color: transparent; }
+  .m-area:hover, .m-area:focus-visible { background: rgb(255 255 255 / .12); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .7); }
+  .m-app .m-area:focus-visible { outline-offset: -2px; }
+  .m-area.is-locked { cursor: not-allowed; }
+  .m-area.is-locked:hover { background: rgb(0 0 0 / .25); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3); }
+  .m-area-tip { position: absolute; z-index: 1; max-width: 100%; padding: 4px 10px; font: 500 var(--m-t1)/1.5 var(--m-ui); color: var(--m-text); background: var(--m-raise-2); border: 1px solid var(--m-line); border-radius: var(--m-radius); }
+  .m-area-tip small { display: block; color: var(--m-muted); font-size: inherit; }
+  .m-area-tip.is-locked { color: var(--m-muted); }
+  /* 手指沒有滑過去這回事，用小點告訴玩家哪裡能點 */
+  @media (hover: none) {
+    .m-area:not(.is-locked)::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: 8px; height: 8px; translate: -50% -50%; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgb(0 0 0 / .35); }
+  }
+
   /* 數值 */
   .m-vitals { display: grid; gap: 9px; }
   .m-vital { position: relative; display: grid; grid-template-columns: 4.5em 1fr; align-items: baseline; column-gap: 10px; row-gap: 5px; }

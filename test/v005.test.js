@@ -161,7 +161,7 @@ test('16 面板清單：內建、劇本、game.js、版面指名的，照順序�
   });
   const list = E.panelList().map(({ id, region, passage }) => [id, region, passage]);
   assert.deepEqual(list, [
-    ['place', 'left', undefined], ['log', 'center', undefined], ['actor', 'right', undefined], ['自己', 'right', undefined], ['欄', 'left', '欄'],
+    ['stage', 'center', undefined], ['place', 'left', undefined], ['log', 'center', undefined], ['actor', 'right', undefined], ['自己', 'right', undefined], ['欄', 'left', '欄'],
     ['choices', 'center', undefined], ['vitals', 'left', undefined], ['牆', null, '牆'], ['tools', 'left', undefined], ['記', 'center', '記'],
   ]);
 });

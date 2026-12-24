@@ -1,8 +1,9 @@
 /**
- * 場景：左側的小劇場。純觀賞，不接受任何輸入。
+ * 場景：左側的小劇場。可以點的地方由 areas.js 疊在上面。
  * 背景圖層、天氣、燈光，加上依照狀態自己走位、做事的 NPC。
  */
 
+import { areaLayer } from './areas.js';
 import { SCENE_FX } from './scene-fx.js';
 import { lively } from './ticker.js';
 
@@ -34,6 +35,7 @@ export function scenePanel(el, api) {
   let layers = [];
   let light = null;
   const people = new Map();
+  let areas = null;
 
   function open(id) {
     def = E.scenes.get(id) ?? null;
@@ -233,6 +235,7 @@ export function scenePanel(el, api) {
   function draw(t, dt, moving) {
     if (!def) return false;
     for (const person of [...people.values()]) step(person, t, dt, moving);
+    areas.place();
     ctx.clearRect(0, 0, ...def.size);
     // z 用「腳踩在哪一條線」來比，前景桌椅設成自己的底線就會正確遮住人。
     const items = [
@@ -247,6 +250,19 @@ export function scenePanel(el, api) {
     return false;
   }
 
+  /** 可以點的地方：場景的 areas，或正在場景裡的 NPC。 */
+  function find(name) {
+    if (!def) return null;
+    if (Object.hasOwn(def.areas ?? {}, name)) return def.areas[name];
+    const person = people.get(name);
+    const { sprite } = person?.who.def ?? {};
+    if (!sprite || person.leaving || !images.get(person.src)) return null;
+    const { w, h } = sprite;
+    const [fx, fy] = sprite.foot ?? [w / 2, h];
+    return [Math.round(person.x) - (person.face === 'left' ? w - fx : fx), Math.round(person.y) - fy, w, h];
+  }
+
+  areas = areaLayer(el, canvas, api, { find, size: () => def?.size ?? [1, 1] });
   const task = ticker.add({ draw, fps: 30, el: canvas });
   let shown;
   effect(() => {
@@ -257,6 +273,7 @@ export function scenePanel(el, api) {
     }
     el.hidden = !def;
     sync(cut);
+    if (cut) areas.measure();
   });
   effect(() => {
     const scene = E.scenes.get(S._scene);

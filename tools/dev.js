@@ -12,6 +12,11 @@ export const isLocal = (host = '') => /^(?:(?:[\w-]+\.)*localhost|127\.0\.0\.1|\
 const page = (message) =>
   `<!doctype html><meta charset="utf-8"><title>編譯失敗</title><body style="background:#10191b;color:#e6e2d4;font:16px/1.8 system-ui;padding:40px"><h1 style="font-size:20px">劇本還不能執行</h1><pre style="white-space:pre-wrap;color:#e8a08c">${message.replace(/[&<]/g, (c) => (c === '&' ? '&amp;' : '&lt;'))}</pre><p>修好存檔後會自動重新整理。</p>${RELOAD}`;
 
+const restOf = (project, { js, vendor, story = null, shell = null, icon = null }) => [
+  project.title, project.config.lang ?? '', project.config.description ?? '', icon ?? '', shell ?? '', js, story ?? '',
+  ...vendor.flatMap(({ file, code }) => [file, code]),
+];
+
 /**
  * 開發伺服器：存檔就重新整理，遊戲進度會留著。只改 CSS 的話連重新整理都不用。
  *   /                 遊戲。網址加 ?start=廚房 就從那一段開始
@@ -40,8 +45,8 @@ export async function serve(project, port, { start } = {}) {
       }
       const built = await bundle(project, { inline: false, dev: true, start: start ? { passage: start, run } : null, cache });
       html = toHtml(project, built, RELOAD);
-      const others = toHtml(project, { ...built, css: '' }, RELOAD);
-      if (looks && others === rest) event = 'style';
+      const others = restOf(project, built);
+      if (looks && rest && rest.length === others.length && rest.every((one, i) => one === others[i])) event = 'style';
       [rest, css] = [others, built.css];
       console.log(`✓ ${Math.round(performance.now() - began)} ms`);
       for (const note of built.notes) console.log(`・ ${note}`);

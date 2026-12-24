@@ -9,6 +9,7 @@ import { Images } from './images.js';
 import { layoutSystem } from './layout.js';
 import { attach, button, choicesPanel, float, logPanel, make, passageView, pastLog } from './prose.js';
 import { scenePanel } from './scene.js';
+import { stagePanel } from './stage.js';
 import { applySettings, settingControl, settingsForm } from './settings.js';
 import { placePanel, vitalsPanel } from './status.js';
 import { Ticker } from './ticker.js';
@@ -19,7 +20,7 @@ import { tipSystem, windowSystem } from './windows.js';
  * 畫面由面板組成，內建的也不例外。遊戲可以用同名面板取代任何一塊，設成 false 就是拿掉。
  * 面板只在開機時掛一次，之後不會因為換段落而被清掉，所以裡面放什麼套件都活得好好的。
  */
-const MOUNTS = { place: placePanel, scene: scenePanel, vitals: vitalsPanel, tools: toolsPanel, log: logPanel, choices: choicesPanel, actor: actorPanel };
+const MOUNTS = { place: placePanel, scene: scenePanel, vitals: vitalsPanel, tools: toolsPanel, stage: stagePanel, log: logPanel, choices: choicesPanel, actor: actorPanel };
 
 function toolsPanel(el, { E, S, effect, open }) {
   el.classList.add('m-tools');

@@ -13,6 +13,7 @@ export const BUILTIN_PANELS = {
   scene: { region: 'left', order: 20 },
   vitals: { region: 'left', order: 30 },
   tools: { region: 'left', order: 90 },
+  stage: { region: 'center', order: 5 },
   log: { region: 'center', order: 10 },
   choices: { region: 'center', order: 20 },
   actor: { region: 'right', order: 10 },
@@ -65,13 +66,13 @@ export const PRESETS = new Map(
       main: 'bottom',
       scroll: true, // 文字自己捲，選項一直看得到
       order: ['back', 'top', 'left', 'center', 'right', 'bottom'],
-      zones: { back: panels('scene'), top: `${panels('place')}${own('top')}${panels('tools')}`, left: `${panels('vitals')}${own('left')}`, center: panels('actor'), right: own('right'), bottom: `${panels('log')}${own('center')}${panels('choices')}${own('bottom')}` },
+      zones: { back: panels('scene'), top: `${panels('place')}${own('top')}${panels('tools')}`, left: `${panels('vitals')}${own('left')}`, center: panels('actor', 'stage'), right: own('right'), bottom: `${panels('log')}${own('center')}${panels('choices')}${own('bottom')}` },
     },
     手機: {
       id: 'phone',
       main: 'center',
       order: ['back', 'top', 'left', 'right', 'center', 'bottom'],
-      zones: { top: `${panels('place', 'vitals')}${own('top')}`, left: `${panels('scene')}${own('left')}`, right: `${panels('actor')}${own('right')}`, center: `${panels('log')}${own('center')}`, bottom: `${panels('choices')}${own('bottom')}${panels('tools')}` },
+      zones: { top: `${panels('place', 'vitals')}${own('top')}`, left: `${panels('scene')}${own('left')}`, right: `${panels('actor')}${own('right')}`, center: `${panels('stage', 'log')}${own('center')}`, bottom: `${panels('choices')}${own('bottom')}${panels('tools')}` },
     },
     書頁: {
       id: 'book',

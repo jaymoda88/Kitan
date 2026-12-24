@@ -84,7 +84,7 @@ export function collect({ sources, E, definition = {}, scripts = '', layouts = {
     for (const { text, line, kind, who } of unitsOf(passage.nodes)) {
       const at = `${where(line)}${who && !who.startsWith('{') ? ` ${E?.npcs.get(who)?.name ?? who}` : ''}`;
       if (isWordy(text)) put(text, kind, at);
-      if (who && !who.startsWith('{') && !E?.npcs.has(who)) put(who, '名字', where(line));
+      if (who && !who.startsWith('{') && !(E?.npcs.get(who) ?? E?.actors.get(who)?.name)) put(who, '名字', where(line));
       for (const hole of holesIn(text)) {
         if (FIELD.test(hole)) {
           for (const token of tokens(hole).slice(2)) {

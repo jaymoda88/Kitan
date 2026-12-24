@@ -100,12 +100,13 @@ export class Images {
     let total = [...cache.values()].reduce((sum, { size }) => sum + size, 0);
     if (total <= limit) return;
     const newest = [...cache.keys()].at(-1);
-    for (const [key, { size }] of cache) {
+    for (const [key, entry] of cache) {
       if (total <= limit) return;
       // 還在載的（大小是 0）、剛做好的、正在用的都留著
-      if (!size || key === newest || [...this.#held.values()].some((keys) => keys.has(key))) continue;
+      if (!entry.size || key === newest || [...this.#held.values()].some((keys) => keys.has(key))) continue;
+      if (entry.canvas) entry.canvas.width = entry.canvas.height = 0; // Safari 離屏畫布不歸零不會立刻放掉記憶體
       cache.delete(key);
-      total -= size;
+      total -= entry.size;
     }
   }
 

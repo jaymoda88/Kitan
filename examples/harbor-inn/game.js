@@ -1,6 +1,7 @@
 import { defineGame } from 'mise-engine';
 import { scenes } from './scenes.js';
 import { npcs } from './npcs.js';
+import { actors } from './actors.js';
 import { ledger, wardrobe } from './widgets.js';
 
 const LAST_CALL = 22 * 60; // 末班渡輪 22:00 進港
@@ -76,6 +77,7 @@ export default defineGame({
     },
   },
 
+  actors, // 其他人的立繪，劇本用 @show 請上台
   npcs,
   scenes,
   mounts: { 登記簿: ledger },

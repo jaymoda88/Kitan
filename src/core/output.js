@@ -64,6 +64,8 @@ export class Output {
     /** 這一次輸出裡第幾個可以點開的東西。 */
     this.nth = 0;
     this.quiet = false;
+    this.talk = null; // 舞台上最後說話的人
+    this.moods = new Map(); // 舞台上的人 → 台詞裡寫的表情
     /** 這一步要開的視窗，等段落換完才開。 */
     this.dialogs = [];
     /** 剛印的字要寫進哪一個視窗；null 是主要的文字區。 */
@@ -100,10 +102,15 @@ export class Output {
 
   /** 台詞。speaker 是 NPC 的 id；沒登記過就直接當名字顯示。 */
   say(speaker, mood, text) {
-    const who = this.E.npcs.get(String(speaker));
+    const cast = this.E.actors.get(String(speaker));
+    const who = this.E.npcs.get(String(speaker)) ?? cast;
     const color = who?.color ? ` style="--who:${escapeHtml(who.color)}"` : '';
     this.html += `<p class="m-say" data-who="${escapeHtml(speaker)}"${color}><b class="m-who">${escapeHtml(who?.name ?? this.E.tr(speaker))}</b>`;
-    if (mood) this.html += `<i class="m-mood">${escapeHtml(this.E.tr(mood))}</i>`;
+    const actor = Object.hasOwn(this.E.S._stage, speaker) ? cast : null;
+    if (actor) this.talk = String(speaker);
+    const posed = Boolean(mood && actor?.looks && Object.hasOwn(actor.looks, mood)); // 表情畫得出來，就不用再印字
+    if (posed) this.moods.set(String(speaker), mood);
+    if (mood) this.html += `<i class="m-mood${posed ? ' is-posed' : ''}">${escapeHtml(this.E.tr(mood))}</i>`;
     this.html += '<span class="m-line">';
     text();
     this.html += '</span></p>';

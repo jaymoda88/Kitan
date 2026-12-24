@@ -4,7 +4,7 @@ import { dice, hash, step } from './random.js';
 import { DAY, PHASES, duration, parseTime, readClock } from './clock.js';
 import { startValues } from './expr.js';
 import { compileNow, compileText } from './lang.js';
-import { boardOf, isOpening, isWidget, tagged } from './parse.js';
+import { boardOf, isOpening, isWidget, readClick, tagged } from './parse.js';
 import { builtins } from './builtins.js';
 import { BUILTIN_DIALOGS, BUILTIN_PANELS, allLayouts, readLayout } from './layout.js';
 import { regionOf } from './presets.js';
@@ -32,6 +32,8 @@ const INTERNAL = {
   _cast: {}, // 劇本臨時指定的 NPC 位置與動作
   _actor: null, // 右側顯示哪一個角色
   _look: {}, // 立繪目前的差分
+  _stage: {}, // 舞台上的人：{ 顏: { at, look, flip, from } }，照上場的順序
+  _talk: null, // 舞台上正在說話的人
   _layout: null, // 用哪一個版面；null 是 default
   _theme: null, // 用哪一組顏色；null 是 game.js 的 theme
   _audio: {}, // 持續播放的聲音
@@ -360,8 +362,14 @@ export class Engine {
   initialState() {
     const state = structuredClone(this.defaults);
     if (this.config.clock) state._time = ((this.config.clock.day ?? 1) - 1) * DAY + parseTime(this.config.clock.start ?? '08:00');
-    state._actor = this.actors.keys().next().value ?? null;
+    // 劇本用 @show 排舞台的，右邊那一格只留給主角（actor），不要自己冒出第一個人
+    state._actor = this.actors.has('hero') ? 'hero' : this.#staged ? null : (this.actors.keys().next().value ?? null);
     return state;
+  }
+
+  /** 劇本有沒有用 @show。有的話才需要舞台。 */
+  get #staged() {
+    return this.#shelves().some((shelf) => [...shelf.values()].some(({ shows }) => shows));
   }
 
   start(seed = Math.floor(Math.random() * 2 ** 31)) {
@@ -545,6 +553,7 @@ export class Engine {
     const { stage } = o;
     o.html = '';
     o.stage = null;
+    if (html) this.#talk(o);
     if (!html && (!label || quiet)) return;
     const S = this.S;
     // 在視窗裡做的事，結果寫在視窗裡；視窗關掉了或要換段落，就寫在主要的文字區。
@@ -553,6 +562,16 @@ export class Engine {
     if (label) entry.label = label;
     log.push(entry);
     if (log.length > LOG_LIMIT) log.splice(0, log.length - LOG_LIMIT);
+  }
+
+  /** 剛印出來的台詞：舞台上最後說話的人變亮，寫了 [顏 生氣] 的換表情。只有旁白就大家一樣亮。 */
+  #talk(o) {
+    const { S } = this;
+    for (const [id, mood] of o.moods) if (S._stage[id]) S._stage[id].look = { ...this.actors.get(id).looks[mood] };
+    const talk = o.talk !== null && S._stage[o.talk] ? o.talk : null;
+    if (S._talk !== talk) S._talk = talk;
+    o.talk = null;
+    o.moods.clear();
   }
 
   // ---- 視窗 -------------------------------------------------------------
@@ -1435,6 +1454,7 @@ class Menu {
       group: def.group ?? null,
       ...(typeof def.goto === 'string' ? { to: def.goto } : {}),
       once: Boolean(def.once),
+      ...(def.click ? { click: readClick(def.click) } : {}),
       label,
       hint: def.hint ? escapeHtml(read(def.hint)) : null,
       cost: read(def.cost) ?? null,
