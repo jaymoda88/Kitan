@@ -1,0 +1,1082 @@
+SugarCube 官方文件 docs/core/macros.md 裡所有含 macro 的程式碼，用來量 mise import 轉得多好。
+這些範例的授權：
+
+Copyright (c) 2013-2025, Thomas Michael Edwards <thomasmedwards@gmail.com>.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+===== 1
+<<link "Wake " + $friend + ".">> … <</link>>
+
+===== 2
+<<set _text to "Wake " + $friend + ".">>\
+<<link _text>> … <</link>>
+
+===== 3
+<<link `"Wake " + $friend + "."`>> … <</link>>
+
+===== 4
+→ Using <<capture>> to localize a temporary loop variable for use within a <<linkappend>>
+<<set _what to [
+	"a crab rangoon",
+	"a gaggle of geese",
+	"an aardvark",
+	"the world's smallest violin"
+]>>
+<<for _i to 0; _i lt _what.length; _i++>>
+	<<capture _i>>
+		I spy with my little <<linkappend "eye" t8n>>, _what[_i]<</linkappend>>.
+	<</capture>>
+<</for>>
+
+→ Capturing several variables at once
+<<capture $aStoryVar, $anotherStoryVar, _aTempVar>> … <</capture>>
+
+===== 5
+<<set $cheese to "a nice, sharp cheddar">>  → Assigns "a nice, sharp cheddar" to story variable $cheese
+<<set $chestEmpty to true>>                 → Assigns boolean true to story variable $chestEmpty
+<<set $sum to $a + $b>>                     → Assigns the summation of story variables $a and $b to $sum
+<<set $gold to $gold + 5>>                  → Adds 5 to the value of story variable $gold
+<<set _counter to _counter + 1>>            → Adds 1 to the value of temporary variable _counter
+
+===== 6
+<<set $cheese = "a nice, sharp cheddar">>   → Assigns "a nice, sharp cheddar" to story variable $cheese
+<<set $chestEmpty = true>>                  → Assigns boolean true to story variable $chestEmpty
+<<set $sum = $a + $b>>                      → Assigns the summation of story variables $a and $b to $sum
+<<set $gold += 5>>                          → Adds 5 to the value of story variable $gold
+<<set _counter += 1>>                       → Adds 1 to the value of temporary variable _counter
+
+===== 7
+<<unset $rumors>>
+<<unset _npc>>
+
+<<unset $rumors, _npc, _choices, $job>>
+
+===== 8
+<<unset _choices.b>>
+<<unset $towns['port ulster'].rumors>>
+
+<<unset _choices.b, $towns['port ulster'].rumors, $pc.notes, _park.rides['wheel of death']>>
+
+===== 9
+<<script>>
+	/* JavaScript code */
+<</script>>
+
+===== 10
+<<script TwineScript>>
+	/* TwineScript code */
+<</script>>
+
+===== 11
+<<script>>
+	/*
+		When accessing managed variables in JavaScript, it's often a good idea
+		to cache references to whichever variable store you happen to be using.
+	*/
+	const svars = State.variables;
+	const tvars = State.temporary;
+
+	/* Access the `$items` story variable. */
+	if (svars.items.includes('bloody knife')) {
+		/* Has a bloody knife. */
+	}
+
+	/* Access the `_hit` temporary variable. */
+	tvars.hit += 1;
+<</script>>
+
+===== 12
+<<script TwineScript>>
+	/* Access the `$items` story variable. */
+	if ($items.includes('bloody knife')) {
+		/* Has a bloody knife. */
+	}
+
+	/* Access the `_hit` temporary variable. */
+	_hit += 1;
+<</script>>
+
+===== 13
+<<script>>
+	/* Parse some markup and append the result to the output buffer. */
+	$(output).wiki("Cry 'Havoc!', and let slip the //ponies// of ''friendship''.");
+<</script>>
+
+===== 14
+→ Assuming $gold is 5
+You found <<= $gold>> gold.             → Outputs: You found 5 gold.
+
+→ Assuming $weight is 74.6466266
+You weigh <<= $weight.toFixed(2)>> kg.  → Outputs: You weigh 74.65 kg.
+
+===== 15
+→ Assuming $gold is 5
+You found <<- $gold>> gold.             → Outputs: You found 5 gold.
+
+→ Assuming $weight is 74.6466266
+You weigh <<- $weight.toFixed(2)>> kg.  → Outputs: You weigh 74.65 kg.
+
+===== 16
+<<set $money to 10>>
+
+''Money:'' <<do>>$money<</do>>
+
+<<link "Update money display">>
+	<<set $money += 10>>
+	<<redo>>
+<</link>>
+
+===== 17
+<<set $key to "">> /* no key */
+
+<<do>>
+	<<if $key>>
+		You have the $key key.
+	<<else>>
+		You do not have a key.
+	<</if>>
+<</do>>
+
+<<link "Update key display">>
+	<<set $key to ["", "red", "blue", "skull"].random()>>
+	<<redo>>
+<</link>>
+
+===== 18
+''Foo:'' <<do tag "foo foobar">><<= ["fee", "fie", "foe", "fum"].random()>><</do>>
+''Bar:'' <<do tag "bar foobar">><<= ["alfa", "bravo", "charlie", "delta"].random()>><</do>>
+
+<<link "Update foo">>
+	<<redo "foo">>
+<</link>>
+<<link "Update bar">>
+	<<redo "bar">>
+<</link>>
+<<link "Update foo & bar (1)">>
+	<<redo "foo bar">>
+<</link>>
+<<link "Update foo & bar (2)">>
+	<<redo "foobar">>
+<</link>>
+
+===== 19
+<<include "Go West">>          → Include the passage "Go West"
+<<include [[Go West]]>>        → Include the passage "Go West"
+<<include "Go West" "div">>    → Include the passage "Go West", wrapping it within a <div>
+<<include [[Go West]] "div">>  → Include the passage "Go West", wrapping it within a <div>
+
+===== 20
+→ Given: $feeling eq "blue", outputs: I'd like a blueberry pie.
+I'd like a <<nobr>>
+<<if $feeling eq "blue">>
+blueberry
+<<else>>
+cherry
+<</if>>
+<</nobr>> pie.
+
+===== 21
+→ Assuming $gold is 5
+You found <<print $gold>> gold.             → Outputs: You found 5 gold.
+
+→ Assuming $weight is 74.6466266
+You weigh <<print $weight.toFixed(2)>> kg.  → Outputs: You weigh 74.65 kg.
+
+===== 22
+→ Basic
+<<silent>>
+
+	You'll never see any of this!
+
+<</silent>>
+
+→ Hiding the guts of a countdown timer
+<<set $seconds to 10>>\
+Countdown: <span id="countdown">$seconds seconds remaining</span>!\
+<<silent>>
+	<<repeat 1s>>
+		<<set $seconds to $seconds - 1>>
+		<<if $seconds gt 0>>
+			<<replace "#countdown">>$seconds seconds remaining<</replace>>
+		<<else>>
+			<<replace "#countdown">>Too Late<</replace>>
+			/* do something useful here */
+			<<stop>>
+		<</if>>
+	<</repeat>>
+<</silent>>
+
+===== 23
+<<type 40ms>>
+	Type characters from this content every 40 milliseconds.  Including [[links]] and ''other markup''!
+<</type>>
+
+<<type 40ms start 2s>>
+	Type characters from this content every 40 milliseconds, starting after a 2 second delay.
+<</type>>
+
+<<type 40ms class "foo bar">>
+	Type characters from this content every 40 milliseconds, adding classes to the typing container.
+<</type>>
+
+<<type 40ms element "span">>
+	Type characters from this content every 40 milliseconds, using a <span> as the typing container.
+<</type>>
+
+<<type 40ms id "type01">>
+	Type characters from this content every 40 milliseconds, assigning an ID to the typing container.
+<</type>>
+
+<<type 40ms keep>>
+	Type characters from this content every 40 milliseconds, keeping the cursor after typing is complete.
+<</type>>
+
+<<type 40ms skipkey "Control">>
+	Type characters from this content every 40 milliseconds, using the Control (CTRL) key as the skip key.
+<</type>>
+
+===== 24
+<<if $daysUntilLoanDue is 0>><<include "Panic">><</if>>
+
+<<if $cash lt 5>>
+	I'm sorry, ma'am, but you don't have enough for the pie.
+<<else>>
+	<<set $cash -= 5, $hasMeatPie = true>>
+	One meat pie, fresh out of the oven, coming up!
+<</if>>
+
+<<if $affection gte 75>>
+	I love you!
+<<elseif $affection gte 50>>
+	I like you.
+<<elseif $affection gte 25>>
+	I'm okay with you.
+<<else>>
+	Get out of my face.
+<</if>>
+
+<<if $hullBreached>>
+	<<if $wearingHardSuit>>
+		<<include "That was close">>
+	<<elseif $wearingSoftSuit>>
+		<<include "Hole in suit">>
+	<<else>>
+		<<include "You die">>
+	<</if>>
+<</if>>
+
+===== 25
+/* Given the following: */
+<<set $pies to ["Apple", "Blueberry", "Cherry", "Pecan", "Raspberry"]>>
+
+<<for _i to 0; _i lt $pies.length; _i++>>
+<<print _i + 1>>. $pies[_i]
+<</for>>
+
+/* Outputs */
+1. Apple
+2. Blueberry
+3. Cherry
+4. Pecan
+5. Raspberry
+
+===== 26
+/* Given the following: */
+<<set $pies to ["Apple", "Blueberry", "Cherry", "Pecan", "Raspberry"]>>
+
+<<for _i, _name range $pies>>
+<<print _i + 1>>. _name
+<</for>>
+
+/* Outputs */
+1. Apple
+2. Blueberry
+3. Cherry
+4. Pecan
+5. Raspberry
+
+===== 27
+<<for _value range 5>>
+<<print _value + 1>>.
+<</for>>
+
+/* Outputs */
+1.
+2.
+3.
+4.
+5.
+
+===== 28
+→ Without a default case
+<<switch $hairColor>>
+<<case "red" "auburn">>
+	You ginger.
+<<case "black" "brown">>
+	Dark haired, eh?
+<<case "blonde">>
+	You may have more fun.
+<</switch>>
+
+→ With a default case (assume the passage is about a waterfall)
+<<switch visited()>>
+<<case 1>>
+	You gaze in wonder at the magnificent waterfall for the first time, awestruck by its natural beauty.
+<<case 2 3>>
+	You once again gaze upon the magnificent waterfall.
+<<case 4 5>>
+	Yet again, you find yourself looking upon the waterfall.
+<<default>>
+	Oh, look.  It's that waterfall again.  Meh.
+<</switch>>
+
+===== 29
+Strength: <<set $pcStr to 10>><span id="stats-str">$pcStr</span> \
+( <<button "[+]">><<set $pcStr++>><<replace "#stats-str">>$pcStr<</replace>><</button>> \
+| <<button "[-]">><<set $pcStr-->><<replace "#stats-str">>$pcStr<</replace>><</button>> )
+
+===== 30
+<<button "Do the thing, Zhu Li!" "Does the thing">>
+	/* code to run… */
+<</button>>
+
+===== 31
+<<button [[Do the thing, Zhu Li!|Does the thing]]>>
+	/* code to run… */
+<</button>>
+
+===== 32
+<<button [img[doing-the-thing.jpg][Does the thing]]>>
+	/* code to run… */
+<</button>>
+
+===== 33
+<<button "Poke the bear." "Pokes bear" class "bear-poke">><</button>>
+
+===== 34
+<<button "Menu" id "menu-button">>
+	/* open a menu… */
+<</button>>
+
+===== 35
+What pies do you enjoy?
+* <<checkbox "$pieBlueberry" false true autocheck>> Blueberry?
+* <<checkbox "$pieCherry" false true autocheck>> Cherry?
+* <<checkbox "$pieCoconutCream" false true autocheck>> Coconut cream?
+
+===== 36
+What pies do you enjoy?
+* <<checkbox "$pieBlueberry" false true checked>> Blueberry?
+* <<checkbox "$pieCherry" false true>> Cherry?
+* <<checkbox "$pieCoconutCream" false true checked>> Coconut cream?
+
+===== 37
+What pies do you enjoy?
+* <label><<checkbox "$pieBlueberry" false true autocheck>> Blueberry?</label>
+* <label><<checkbox "$pieCherry" false true autocheck>> Cherry?</label>
+* <label><<checkbox "$pieCoconutCream" false true autocheck>> Coconut cream?</label>
+
+===== 38
+What pies do you enjoy?
+* <label><<checkbox "$pieBlueberry" false true checked>> Blueberry?</label>
+* <label><<checkbox "$pieCherry" false true>> Cherry?</label>
+* <label><<checkbox "$pieCoconutCream" false true checked>> Coconut cream?</label>
+
+===== 39
+The answer to the //Ultimate Question of Life, the Universe, and Everything// is?
+<<cycle "$answer" autoselect>>
+	<<option "Towel">>
+	<<option "π" 3.14159>>
+	<<option 42>>
+	<<option 69>>
+	<<option "∞" Infinity>>
+<</cycle>>
+
+===== 40
+→ Given: _pieOptions = ["blueberry", "cherry", "coconut cream"]
+What's your favorite pie?
+<<cycle "$pie" autoselect>>
+	<<optionsfrom _pieOptions>>
+<</cycle>>
+
+===== 41
+→ Given: _pieOptions = { "Blueberry" : "blueberry", "Cherry" : "cherry", "Coconut cream" : "coconut cream" }
+What's your favorite pie?
+<<cycle "$pie" autoselect>>
+	<<optionsfrom _pieOptions>>
+<</cycle>>
+
+===== 42
+You see a large red, candy-like button.
+<<cycle "$presses" once>>
+	<<option "Should you press it?" 0>>
+	<<option "Nothing happened.  Press it again?" 1>>
+	<<option "Again?" 2>>
+	<<option "That time it locked into place with a loud click and began to glow ominously." 3>>
+<</cycle>>
+
+===== 43
+Strength: <<set $pcStr to 10>><span id="stats-str">$pcStr</span> \
+( <<link "[+]">><<set $pcStr++>><<replace "#stats-str">>$pcStr<</replace>><</link>> \
+| <<link "[-]">><<set $pcStr-->><<replace "#stats-str">>$pcStr<</replace>><</link>> )
+
+===== 44
+<<link "Do the thing, Zhu Li!" "Does the thing">>
+	/* code to run… */
+<</link>>
+
+===== 45
+<<link [[Do the thing, Zhu Li!|Does the thing]]>>
+	/* code to run… */
+<</link>>
+
+===== 46
+<<link [img[doing-the-thing.jpg][Does the thing]]>>
+	/* code to run… */
+<</link>>
+
+===== 47
+<<link "Poke the bear." "Pokes bear" class "bear-poke">><</link>>
+
+===== 48
+<<link "Menu" id "menu-link">>
+	/* open a menu… */
+<</link>>
+
+===== 49
+→ Without a transition
+We—We should <<linkappend "take">> away their METAL BAWKSES<</linkappend>>!
+
+→ With a transition
+I spy with my little <<linkappend "eye" t8n>>, a crab rangoon<</linkappend>>.
+
+===== 50
+→ Without a transition
+You see a <<linkprepend "robot">>GIANT <</linkprepend>>.
+
+→ With a transition
+I <<linkprepend "like" t8n>>do not <</linkprepend>> lemons.
+
+===== 51
+→ Without a transition
+I'll have a <<linkreplace "cupcake">>slice of key lime pie<</linkreplace>>, please.
+
+→ With a transition
+<<linkreplace "You'll //never// take me alive!" t8n>>On second thought, don't hurt me.<</linkreplace>>
+
+===== 52
+The answer to the //Ultimate Question of Life, the Universe, and Everything// is?
+<<listbox "$lbanswer" autoselect>>
+	<<option "Towel">>
+	<<option "π" 3.14159>>
+	<<option 42>>
+	<<option 69>>
+	<<option "∞" Infinity>>
+<</listbox>>
+
+===== 53
+→ Given: _pieOptions = ["blueberry", "cherry", "coconut cream"]
+What's your favorite pie?
+<<listbox "$pie" autoselect>>
+	<<optionsfrom _pieOptions>>
+<</listbox>>
+
+===== 54
+→ Given: _pieOptions = { "Blueberry" : "blueberry", "Cherry" : "cherry", "Coconut cream" : "coconut cream" }
+What's your favorite pie?
+<<listbox "$pie" autoselect>>
+	<<optionsfrom _pieOptions>>
+<</listbox>>
+
+===== 55
+→ Creates a number box that modifies $wager
+Wager how much on Buttstallion in the race? <<numberbox "$wager" 100>>
+
+→ Creates an automatically focused number box that modifies $wager
+Wager how much on Buttstallion in the race? <<numberbox "$wager" 100 autofocus>>
+
+→ Creates a number box that modifies $wager and forwards to the "Result" passage
+Wager how much on Buttstallion in the race? <<numberbox "$wager" 100 "Result">>
+
+→ Creates an automatically focused number box that modifies $wager and forwards to the "Result" passage
+Wager how much on Buttstallion in the race? <<numberbox "$wager" 100 "Result" autofocus>>
+
+===== 56
+What's your favorite pie?
+* <<radiobutton "$pie" "blueberry" autocheck>> Blueberry?
+* <<radiobutton "$pie" "cherry" autocheck>> Cherry?
+* <<radiobutton "$pie" "coconut cream" autocheck>> Coconut cream?
+
+===== 57
+What's your favorite pie?
+* <<radiobutton "$pie" "blueberry" checked>> Blueberry?
+* <<radiobutton "$pie" "cherry">> Cherry?
+* <<radiobutton "$pie" "coconut cream">> Coconut cream?
+
+===== 58
+What's your favorite pie?
+* <label><<radiobutton "$pie" "blueberry" autocheck>> Blueberry?</label>
+* <label><<radiobutton "$pie" "cherry" autocheck>> Cherry?</label>
+* <label><<radiobutton "$pie" "coconut cream" autocheck>> Coconut cream?</label>
+
+===== 59
+What's your favorite pie?
+* <label><<radiobutton "$pie" "blueberry" checked>> Blueberry?</label>
+* <label><<radiobutton "$pie" "cherry">> Cherry?</label>
+* <label><<radiobutton "$pie" "coconut cream">> Coconut cream?</label>
+
+===== 60
+→ Creates a text block that modifies $pieEssay
+Write a short essay about pies:
+<<textarea "$pieEssay" "">>
+
+→ Creates an automatically focused text block that modifies $pieEssay
+Write a short essay about pies:
+<<textarea "$pieEssay" "" autofocus>>
+
+===== 61
+→ Creates a text box that modifies $pie
+What's your favorite pie? <<textbox "$pie" "Blueberry">>
+
+→ Creates an automatically focused text box that modifies $pie
+What's your favorite pie? <<textbox "$pie" "Blueberry" autofocus>>
+
+→ Creates a text box that modifies $pie and forwards to the "Cakes" passage
+What's your favorite pie? <<textbox "$pie" "Blueberry" "Cakes">>
+
+→ Creates an automatically focused text box that modifies $pie and forwards to the "Cakes" passage
+What's your favorite pie? <<textbox "$pie" "Blueberry" "Cakes" autofocus>>
+
+===== 62
+→ Creates a link that undoes the most recent moment, with default text
+<<back>>
+
+===== 63
+→ Creates a link that undoes the most recent moment, with text "Home."
+<<back "Home.">>
+
+→ Creates a link that undoes past moments until the most recent "HQ" moment is reached, with text "Home."
+<<back "Home." "HQ">>
+
+===== 64
+→ Creates a link that undoes past moments until the most recent "HQ" moment is reached, with default text
+<<back [[HQ]]>>
+
+→ Creates a link that undoes past moments until the most recent "HQ" moment is reached, with text "Home."
+<<back [[Home.|HQ]]>>
+
+===== 65
+→ Creates a link that undoes the most recent moment, with image "home.png"
+<<back [img[home.png]]>>
+
+→ Creates a link that undoes past moments until the most recent "HQ" moment is reached, with image "home.png"
+<<back [img[home.png][HQ]]>>
+
+===== 66
+→ Creates a link that forwards to the previous passage, with default text
+<<return>>
+
+===== 67
+→ Creates a link that forwards to the previous passage, with text "Home."
+<<return "Home.">>
+
+→ Creates a link that forwards to the "HQ" passage, with text "Home."
+<<return "Home." "HQ">>
+
+===== 68
+→ Creates a link that forwards to the "HQ" passage, with default text
+<<return [[HQ]]>>
+
+→ Creates a link that forwards to the "HQ" passage, with text "Home."
+<<return [[Home.|HQ]]>>
+
+===== 69
+→ Creates a link that forwards to the previous passage, with image "home.png"
+<<return [img[home.png]]>>
+
+→ Creates a link that forwards to the "HQ" passage, with image "home.png"
+<<return [img[home.png][HQ]]>>
+
+===== 70
+<<addclass "body" "day rain">>  → Add the classes "day" and "rain" to the <body> element
+<<addclass "#pie" "cherry">>    → Add the class "cherry" to the element with the ID "pie"
+<<addclass ".joe" "angry">>     → Add the class "angry" to all elements containing the class "joe"
+
+===== 71
+→ Example setup
+I saw a <span id="dog">dog</span>.
+
+→ Append to the contents of the target element
+<<link "Doing">>
+	<<append "#dog">> chasing a cat<</append>>
+<</link>>
+
+→ Result, after clicking
+I saw a <span id="dog">dog chasing a cat</span>.
+
+===== 72
+→ Example setup
+I saw a <span id="dog">dog</span>.
+
+→ Append to the contents of the target element
+<<link "Doing">>
+	<<append "#dog" t8n>> chasing a cat<</append>>
+<</link>>
+
+→ Result, after clicking
+I saw a <span id="dog">dog<span class="macro-append-insert"> chasing a cat</span></span>.
+
+===== 73
+→ Example setup
+I'd like a <span id="snack-source">slice of Key lime pie</span>, please.
+
+I'll have a <span id="snack-dest">breadstick</span>, thanks.
+
+→ Replace the contents of the source target element with a copy of the destination target element
+<<link "Have the same">>
+	<<replace "#snack-dest">><<copy "#snack-source">> too<</replace>>
+<</link>>
+
+→ Result, after the click
+I'd like a <span id="snack-source">slice of Key lime pie</span>, please.
+
+I'll have a <span id="snack-dest">slice of Key lime pie too</span>, thanks.
+
+===== 74
+→ Example setup
+I saw a <span id="dog">dog</span>.
+
+→ Prepend to the contents of the target element
+<<link "Size">>
+	<<prepend "#dog">>big <</prepend>>
+<</link>>
+
+→ Result, after clicking
+I saw a <span id="dog">big dog</span>.
+
+===== 75
+→ Example setup
+I saw a <span id="dog">dog</span>.
+
+→ Prepend to the contents of the target element
+<<link "Size">>
+	<<prepend "#dog" t8n>>big <</prepend>>
+<</link>>
+
+→ Result, after clicking
+I saw a <span id="dog"><span class="macro-prepend-insert">big </span>dog</span>.
+
+===== 76
+→ Given the following
+I'd like a <span id="huge-cupcake">humongous </span>cupcake, please.
+
+→ Remove the target element
+<<link "Go small">>
+	<<remove "#huge-cupcake">>
+<</link>>
+
+→ Result, after the click
+I'd like a cupcake, please.
+
+===== 77
+<<removeclass "body" "day rain">>  → Remove the classes "day" and "rain" from the <body> element
+<<removeclass "#pie" "cherry">>    → Remove the class "cherry" from the element with the ID "pie"
+<<removeclass ".joe" "angry">>     → Remove the class "angry" from all elements containing the class "joe"
+<<removeclass "#begone">>          → Remove all classes from the element with the ID "begone"
+
+===== 78
+→ Example setup
+I saw a <span id="dog">dog</span>.
+
+→ Replace the contents of the target element
+<<link "Breed">>
+	<<replace "#dog">>Catahoula Cur<</replace>>
+<</link>>
+
+→ Result, after clicking
+I saw a <span id="dog">Catahoula Cur</span>.
+
+===== 79
+→ Example setup
+I saw a <span id="dog">dog</span>.
+
+→ Replace the contents of the target element
+<<link "Breed">>
+	<<replace "#dog" t8n>>Catahoula Cur<</replace>>
+<</link>>
+
+→ Result, after clicking
+I saw a <span id="dog"><span class="macro-replace-insert">Catahoula Cur</span></span>.
+
+===== 80
+<<toggleclass "body" "day rain">>  → Toggle the classes "day" and "rain" on the <body> element
+<<toggleclass "#pie" "cherry">>    → Toggle the class "cherry" on the element with the ID "pie"
+<<toggleclass ".joe" "angry">>     → Toggle the class "angry" on all elements containing the class "joe"
+
+===== 81
+→ Start playback of paused tracks
+<<audio ":paused" play>>
+
+→ Pause playback of playing tracks
+<<audio ":playing" pause>>
+
+→ Stop playback of playing tracks
+<<audio ":playing" stop>>
+
+→ Stop playback of all tracks
+<<audio ":all" stop>>
+
+→ Stop playback of playing tracks except those in the ":ui" group
+<<audio ":playing:not(:ui)" stop>>
+
+→ Change the volume of all tracks except those in the ":ui" group
+→ to 40%, without changing the current playback state
+<<audio ":all:not(:ui)" volume 0.40>>
+
+===== 82
+→ Given the following (best done in the StoryInit special passage)
+<<cacheaudio "bgm_space" "media/audio/space_quest.mp3" "media/audio/space_quest.ogg">>
+
+→ Start playback
+<<audio "bgm_space" play>>
+
+→ Start playback at 50% volume
+<<audio "bgm_space" volume 0.5 play>>
+
+→ Start playback at 120 seconds in
+<<audio "bgm_space" time 120 play>>
+
+→ Start repeating playback
+<<audio "bgm_space" loop play>>
+
+→ Start playback and fade from 0% to 100% volume
+<<audio "bgm_space" volume 0 fadein>>
+
+→ Start playback and fade from 75% to 0% volume
+<<audio "bgm_space" volume 0.75 fadeout>>
+
+→ Start playback and fade from 25% to 75% volume
+<<audio "bgm_space" volume 0.25 fadeto 0.75>>
+
+→ Start playback and fade from 25% to 75% volume over 30 seconds
+<<audio "bgm_space" volume 0.25 fadeoverto 30 0.75>>
+
+→ Start playback and goto the "Peace Moon" passage upon ending normally
+<<audio "bgm_space" play goto "Peace Moon">>
+
+→ Pause playback
+<<audio "bgm_space" pause>>
+
+→ Stop playback
+<<audio "bgm_space" stop>>
+
+→ Mute playback, without changing the current playback state
+<<audio "bgm_space" mute>>
+
+→ Unmute playback, without changing the current playback state
+<<audio "bgm_space" unmute>>
+
+→ Change the volume to 40%, without changing the current playback state
+<<audio "bgm_space" volume 0.40>>
+
+→ Seek to 90 seconds in, without changing the current playback state
+<<audio "bgm_space" time 90>>
+
+===== 83
+→ If it's not currently loading, drop existing data buffers and load the track
+<<audio "bgm_space" load>>
+
+→ Unload the track, dropping existing data buffers
+<<audio "bgm_space" unload>>
+
+===== 84
+→ Cache a track with the ID "boom" and one source via relative URL
+<<cacheaudio "boom" "media/audio/explosion.mp3">>
+
+→ Cache a track with the ID "boom" and one source via audio passage
+<<cacheaudio "boom" "explosion">>
+
+→ Cache a track with the ID "bgm_space" and two sources via relative URLs
+<<cacheaudio "bgm_space" "media/audio/space_quest.mp3" "media/audio/space_quest.ogg">>
+
+→ Cache a track with the ID "what" and one source via URL with a format specifier
+<<cacheaudio "what" "mp3|http://an-audio-service.com/a-user/a-track-id">>
+
+===== 85
+→ Given the following (best done in the StoryInit special passage)
+<<cacheaudio "ui_beep"  "media/audio/ui/beep.mp3">>
+<<cacheaudio "ui_boop"  "media/audio/ui/boop.mp3">>
+<<cacheaudio "ui_swish" "media/audio/ui/swish.mp3">>
+
+→ Set up a group ":ui" with the tracks: "ui_beep", "ui_boop", and "ui_swish"
+<<createaudiogroup ":ui">>
+	<<track "ui_beep">>
+	<<track "ui_boop">>
+	<<track "ui_swish">>
+<</createaudiogroup>>
+
+===== 86
+→ Given the following setup (best done in the StoryInit special passage)
+<<cacheaudio "swamped"       "media/audio/Swamped.mp3">>
+<<cacheaudio "heavens_a_lie" "media/audio/Heaven's_A_Lie.mp3">>
+<<cacheaudio "closer"        "media/audio/Closer.mp3">>
+<<cacheaudio "to_the_edge"   "media/audio/To_The_Edge.mp3">>
+
+→ Create a playlist "bgm_lacuna" with the tracks: "swamped", "heavens_a_lie", "closer", and "to_the_edge"
+<<createplaylist "bgm_lacuna">>
+	<<track "swamped"       volume 1>>      → Add "swamped" at 100% volume
+	<<track "heavens_a_lie" volume 0.5>>    → Add "heavens_a_lie" at 50% volume
+	<<track "closer"        own>>           → Add an owned copy of "closer" at its current volume
+	<<track "to_the_edge"   volume 1 own>>  → Add an owned copy of "to_the_edge" at 100% volume
+<</createplaylist>>
+
+===== 87
+→ Stop playback of all registered tracks, no exceptions
+<<masteraudio stop>>
+
+→ Change the master volume to 40%
+<<masteraudio volume 0.40>>
+
+→ Mute the master volume
+<<masteraudio mute>>
+
+→ Unmute the master volume
+<<masteraudio unmute>>
+
+→ Enable automatic muting of the master volume when losing visibility
+<<masteraudio muteonhide>>
+
+→ Disable automatic muting of the master volume when losing visibility
+<<masteraudio nomuteonhide>>
+
+===== 88
+→ If they're not currently loading, drop existing data buffers and load all tracks
+<<masteraudio load>>
+
+→ Unload all tracks, dropping existing data buffers
+<<masteraudio unload>>
+
+===== 89
+→ Given the following (best done in the StoryInit special passage)
+<<cacheaudio "swamped"       "media/audio/Swamped.mp3">>
+<<cacheaudio "heavens_a_lie" "media/audio/Heaven's_A_Lie.mp3">>
+<<cacheaudio "closer"        "media/audio/Closer.mp3">>
+<<cacheaudio "to_the_edge"   "media/audio/To_The_Edge.mp3">>
+<<createplaylist "bgm_lacuna">>
+	<<track "swamped"       volume 1>>
+	<<track "heavens_a_lie" volume 1>>
+	<<track "closer"        volume 1>>
+	<<track "to_the_edge"   volume 1>>
+<</createplaylist>>
+
+→ Start playback
+<<playlist "bgm_lacuna" play>>
+
+→ Start playback at 50% volume
+<<playlist "bgm_lacuna" volume 0.5 play>>
+
+→ Start non-repeating playback
+<<playlist "bgm_lacuna" unloop play>>
+
+→ Start playback with a randomly shuffled playlist
+<<playlist "bgm_lacuna" shuffle play>>
+
+→ Start playback and fade from 0% to 100% volume
+<<playlist "bgm_lacuna" volume 0 fadein>>
+
+→ Start playback and fade from 75% to 0% volume
+<<playlist "bgm_lacuna" volume 0.75 fadeout>>
+
+→ Start playback and fade from 25% to 75% volume
+<<playlist "bgm_lacuna" volume 0.25 fadeto 0.75>>
+
+→ Start playback and fade from 25% to 75% volume over 30 seconds
+<<playlist "bgm_lacuna" volume 0.25 fadeoverto 30 0.75>>
+
+→ Pause playback
+<<playlist "bgm_lacuna" pause>>
+
+→ Stop playback
+<<playlist "bgm_lacuna" stop>>
+
+→ Mute playback, without changing the current playback state
+<<playlist "bgm_lacuna" mute>>
+
+→ Unmute playback, without changing the current playback state
+<<playlist "bgm_lacuna" unmute>>
+
+→ Change the volume to 40%, without changing the current playback state
+<<playlist "bgm_lacuna" volume 0.40>>
+
+→ Set the playlist to randomly shuffle, without changing the current playback state
+<<playlist "bgm_lacuna" shuffle>>
+
+===== 90
+→ If they're not currently loading, drop existing data buffers and load all of the playlist's tracks
+<<playlist "bgm_lacuna" load>>
+
+→ Unload all of the playlist's tracks, dropping existing data buffers
+<<playlist "bgm_lacuna" unload>>
+
+===== 91
+→ Given a group set up via <<createaudiogroup ":ui">>…<</createplaylist>>
+<<removeaudiogroup ":ui">>
+
+===== 92
+→ Given a playlist set up via <<createplaylist "bgm_lacuna">>…<</createplaylist>>
+<<removeplaylist "bgm_lacuna">>
+
+===== 93
+<<cacheaudio "a" "a_track.…">>
+<<cacheaudio "b" "b_track.…">>
+<<cacheaudio "c" "c_track.…">>
+<<cacheaudio "d" "d_track.…">>
+<<waitforaudio>>
+
+===== 94
+→ First, register the tracks that will be needed soon
+<<cacheaudio "a" "a_track.…">>
+<<cacheaudio "b" "b_track.…">>
+
+→ Next, load all currently registered tracks (meaning: "a" and "b")
+<<waitforaudio>>
+
+→ Finally, register any tracks that won't be needed until later
+<<cacheaudio "c" "c_track.…">>
+<<cacheaudio "d" "d_track.…">>
+
+===== 95
+@@#spy;@@
+
+<<done>>
+	<<replace "#spy">>I spy with my little eye, a crab rangoon.<</replace>>
+<</done>>
+
+===== 96
+→ Passage name form
+<<goto "Somewhere over yonder">>
+<<goto $selectedPassage>>
+
+→ Link markup form
+<<goto [[Somewhere over yonder]]>>
+<<goto [[$selectedPassage]]>>
+
+===== 97
+→ A countdown timer
+<<set $seconds to 10>>\
+Countdown: <span id="countdown">$seconds seconds remaining</span>!\
+<<silent>>
+	<<repeat 1s>>
+		<<set $seconds to $seconds - 1>>
+		<<if $seconds gt 0>>
+			<<replace "#countdown">>$seconds seconds remaining<</replace>>
+		<<else>>
+			<<replace "#countdown">>Too Late<</replace>>
+			/* do something useful here */
+			<<stop>>
+		<</if>>
+	<</repeat>>
+<</silent>>
+
+===== 98
+→ Insert some text after 5 seconds with a transition
+I want to go to…<<timed 5s t8n>> WONDERLAND!<</timed>>
+
+→ Replace some text after 10 seconds
+I like green <span id="eggs">eggs</span> and ham!\
+<<timed 10s>><<replace "#eggs">>pancakes<</replace>><</timed>>
+
+→ A execute <<goto>> after 10 seconds
+<<timed 10s>><<goto "To the Moon, Alice">><</timed>>
+
+→ Insert some text in 2 second intervals three times (at: 2s, 4s, 6s)
+<<timed 2s>>Hi! Ho!
+<<next>>Hi! Ho!
+<<next>>It's off to work we go!
+<</timed>>
+
+→ Set a $variable after 4 seconds, 3 seconds, 2 seconds, and 1 second
+<<silent>>
+<<set $choice to 0>>
+<<timed 4s>>
+	<<set $choice to 1>>
+<<next 3s>>
+	<<set $choice to 2>>
+<<next 2s>>
+	<<set $choice to 3>>
+<<next 1s>>
+	<<set $choice to 4>>
+<</timed>>
+<</silent>>
+
+→ Replace some text with a variable interval
+→ Given: _delay is "2s" the interval will be 2 seconds
+I'll have <span id="drink">some water</span>, please.\
+<<timed _delay>><<replace "#drink">>a glass of milk<</replace>>\
+<<next>><<replace "#drink">>a can of soda<</replace>>\
+<<next>><<replace "#drink">>a cup of coffee<</replace>>\
+<<next>><<replace "#drink">>tea, southern style, sweet<</replace>>\
+<<next>><<replace "#drink">>a scotch, neat<</replace>>\
+<<next>><<replace "#drink">>a bottle of your finest absinthe<</replace>>\
+<</timed>>
+
+===== 99
+→ Creating a gender pronoun widget
+<<widget "he">>
+	<<if $pcSex eq "male">>
+		he
+	<<elseif $pcSex eq "female">>
+		she
+	<<else>>
+		it
+	<</if>>
+<</widget>>
+
+→ Using it
+"Are you sure that <<he>> can be trusted?"
+
+===== 100
+→ Creating a silly print widget
+<<widget "pm">>
+	<<if _args[0]>>
+		<<print _args[0]>>
+	<<else>>
+		Mum's the word!
+	<</if>>
+<</widget>>
+
+→ Using it
+<<pm>>        → Outputs: Mum's the word!
+<<pm "Hi!">>  → Outputs: Hi!
+
+===== 101
+→ Creating a simple dialog box widget
+<<widget "say" container>>
+	<div class="say-box">
+		<img class="say-image" @src="'images/' + _args[0].toLowerCase() + '.png'">
+		<p class="say-text">_contents</p>
+	</div>
+<</widget>>
+
+→ Using it
+<<say "Chapel">>Tweego is a pathway to many abilities some consider to be… unnatural.<</say>>

@@ -434,7 +434,7 @@ export interface Definition {
   controls?: Record<string, (el: HTMLElement, api: Api & { props: ControlProps }) => any>;
   /** 一開始的顏色，內建 light；不寫就是深色 */
   theme?: string;
-  /** 介面的語言：zh-Hant、zh-Hans、en。平常寫在 mise.json */
+  /** 劇本是用哪種語言寫的，介面也用它：zh-Hant、zh-Hans、en、ja、ko。平常寫在 mise.json */
   lang?: string;
   /** 換掉介面上的字。左邊寫畫面上看到的那一句 */
   strings?: Record<string, string | ((values: Record<string, any>) => string)>;
@@ -498,6 +498,8 @@ export interface Definition {
   plugins?: (Definition | ((E: Engine) => Definition))[];
   /** 用文字直接加段落。平常放 story/ 就好 */
   story?: string | Passage[];
+  /** 改掉已經有的東西：拿到原本的，回傳改好的。給模組用。{ npcs: { 顏: (old) => ({ ...old, color: 'red' }) } } */
+  change?: Record<string, Record<string, (old: any) => any>>;
 }
 
 // ---- 引擎 ------------------------------------------------------------------
@@ -554,6 +556,8 @@ export interface Helpers {
   tags(...passages: string[]): string[];
   /** 玩家的設定 */
   setting(name: string): any;
+  /** 現在是哪種語言，例如 'en' */
+  lang(): string;
   /** data/ 裡的資料表，唯讀 */
   readonly data: Record<string, any>;
   /** 找出第一欄是 value 的那一列，或那一列的某一欄。找不到會丟出錯誤 */
@@ -619,8 +623,15 @@ export interface Output {
   readonly dest: string | null;
 }
 
+/** 遊戲自己的翻譯：原文 → 譯文。 */
+export interface WordTable {
+  readonly size: number;
+  /** 沒翻的是 undefined。給段落名稱時，先找只給那一段用的譯法 */
+  look(text: string, passage?: string): string | undefined;
+}
+
 export class Engine {
-  constructor(definition: Definition, options?: { plugins?: Definition[]; mods?: Definition[]; dev?: boolean; words?: Record<string, string>; lang?: string });
+  constructor(definition: Definition, options?: { plugins?: Definition[]; mods?: (Definition | { id: string; name: string; parts: (Definition | ((E: Engine) => Definition))[] })[]; dev?: boolean; words?: Record<string, string>; lang?: string; table?: WordTable | null; langs?: string[] });
 
   readonly S: State;
   readonly H: Helpers;
@@ -640,6 +651,12 @@ export class Engine {
   readonly settings: Settings;
   /** 發生過的警告 */
   readonly warnings: string[];
+  /** 有哪些語言，第一個是原文 */
+  readonly langs: string[];
+  /** 目前語言的翻譯；玩原文時是 null */
+  readonly table: WordTable | null;
+  /** 沒裝成功的模組 */
+  readonly broken: { mod: any; error: Error }[];
   /** 這一步裡有規則的數值變了多少 */
   readonly deltas: Map<string, { rule: Stat; change: number }>;
   readonly store: Store;
@@ -702,6 +719,8 @@ export class Engine {
   view(name: string | { text: string } | { name: string; args?: any[]; named?: Record<string, any> }): { html: string; items: Choice[] };
   /** 介面上的字，跟著語言走 */
   t(text: string, values?: Record<string, any>): string;
+  /** 狀態或資料裡的字換成目前的語言；沒翻的、不是字的，原樣還你 */
+  tr<T>(value: T): T;
   /** 時間前進幾分鐘。只能在一步裡面用 */
   advance(minutes: number): void;
   /** 某個 NPC 現在在哪；不在就是 null */
@@ -907,10 +926,32 @@ export function make<K extends keyof HTMLElementTagNameMap>(tag: K, className?: 
 /** 開機。打包工具會自動呼叫 */
 export function boot(definition: Definition, options?: { target?: HTMLElement; dev?: boolean; story?: Passage[]; assets?: Record<string, string>; layouts?: Record<string, string>; data?: Record<string, any>; lang?: string; start?: { passage: string; run: string } | null }): Promise<Engine>;
 
+/** 修補劇本的一件事。 */
+export type Patch =
+  | { find: string | RegExp; replace: string; all?: boolean }
+  | { before: string | RegExp; insert: string; all?: boolean }
+  | { after: string | RegExp; insert: string; all?: boolean }
+  | { top: string }
+  | { bottom: string };
+
+export interface ModDefinition extends Omit<Definition, 'version'> {
+  name?: string;
+  version?: string | number;
+  /** 排在這些模組後面、前面 */
+  after?: string | string[];
+  before?: string | string[];
+  /** 沒裝這些就不載入 */
+  needs?: string | string[];
+  /** 只改某一段的一小部分：{ 廚房: [{ before: '+ 回大廳', insert: '+ 偷吃一口' }] } */
+  patch?: Record<string, Patch | Patch[]>;
+  /** 翻譯：{ en: { 原文: '譯文' } } */
+  langs?: Record<string, Record<string, string>>;
+}
+
 /** 玩家裝的模組檔（.js）裡，Mise 是這個。 */
 export interface ModKit {
-  /** 把一份定義加進遊戲，寫法和外掛一樣 */
-  mod(definition: Definition): void;
+  /** 把一份定義加進遊戲，寫法和外掛一樣，多幾個模組才有的欄位 */
+  mod(definition: ModDefinition | ((E: Engine) => Definition)): void;
   stat: typeof stat;
   escapeHtml: typeof escapeHtml;
   make: typeof make;
@@ -922,5 +963,9 @@ declare global {
     engine: Engine;
     saves: Saves;
     settings: Settings;
+    /** 玩家裝的模組 */
+    mods: any;
+    /** 劇本原文；不給名稱是全部，沒有附就是 null */
+    source(passage?: string): Promise<string | null>;
   };
 }

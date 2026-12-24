@@ -113,7 +113,7 @@ export class Saves {
       game: config.id ?? null,
       version: config.version ?? 0,
       when: this.#lastWhen,
-      place: this.E.scenes.get(S._scene)?.name ?? S._passage,
+      place: this.E.scenes.get(S._scene)?.name ?? this.E.tr(S._passage),
       clock: config.clock ? `${this.t('第 {n} 天', { n: this.E.clock.day })} ${this.E.clock.text}` : null,
       turn: S._turn,
       ...(note ? { note: String(note) } : {}),
@@ -267,7 +267,7 @@ export class Saves {
 
   /** 重新整理網頁之前留著的那一份：加上最近幾步，回來之後還能往回退。 */
   keep() {
-    return JSON.stringify({ ...this.pack(), past: this.E.store.tail(KEEP_STEPS) });
+    return JSON.stringify({ ...this.pack(), lang: this.E.config.lang, past: this.E.store.tail(KEEP_STEPS) });
   }
 
   /** 接回 keep() 留的那一份。只能給自己剛留的。 */

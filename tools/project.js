@@ -4,8 +4,11 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { compile } from '../src/core/lang.js';
 import { bareNames, legacy } from '../src/core/legacy.js';
+import { packOf } from '../src/core/text.js';
+import { WORD_FILES, readWords } from '../src/core/words.js';
 import { decode, parseData, readDataFiles } from './data.js';
 
 export const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,12 +86,14 @@ export async function readStory(project) {
   const skipped = (await walk(path.join(project.root, 'story'))).filter((file) => !used.has(path.join(project.root, 'story', file)));
   const notes = skipped.length ? [`story/ 裡只讀 .mise，和有 :: 段落的 .md，這些沒有讀進來：${skipped.join('、')}`] : [];
   const errors = [];
+  const sources = [];
   const compiled = [];
   const seen = new Map();
   /** 編譯沒過的檔案裡，裸寫的 $名稱。 */
   const bare = [];
   for (const { file, full } of files) {
     const source = await readFile(full, 'utf8');
+    sources.push([file, source]);
     const old = legacy(source);
     const flagged = new Set();
     for (const { line, text, sure } of old) {
@@ -110,7 +115,7 @@ export async function readStory(project) {
       bare.push(...bareNames(source).map((one) => ({ ...one, file })));
     }
   }
-  return { errors, notes, bare, passages: compiled.flatMap((c) => c.passages), code: `export default [${compiled.map((c) => `...${c.code}`).join(',\n')}];` };
+  return { errors, notes, bare, sources, passages: compiled.flatMap((c) => c.passages), code: `export default [${compiled.map((c) => `...${c.code}`).join(',\n')}];` };
 }
 
 /** 讀 layouts/ 裡的版面：{ 名稱: HTML }。 */
@@ -128,9 +133,39 @@ export async function readData({ root, config }) {
   return readDataFiles(dir, await walk(dir), config.lang);
 }
 
+/**
+ * 讀 lang/ 裡的翻譯。lang/en.csv、lang/en/序章.csv 都是英文，一種語言可以拆成好幾個檔。
+ * 回傳 { langs: { en: [[原文, 譯文, 段落], …] }, files: { en: ['en.csv'] }, errors, notes }。
+ */
+export async function readLangs({ root }) {
+  const all = await walk(path.join(root, 'lang'));
+  const skipped = all.filter((file) => !WORD_FILES.test(file));
+  const [langs, files, errors] = [{}, {}, []];
+  for (const file of all.filter((one) => WORD_FILES.test(one))) {
+    const code = file.split('/')[0].replace(/\.\w+$/, '');
+    try {
+      new Intl.Locale(code);
+    } catch {
+      errors.push(`lang/${file}  「${code}」不是語言代號。英文是 en，日文是 ja，簡中是 zh-Hans。`);
+      continue;
+    }
+    try {
+      const rows = readWords(file, decode(await readFile(path.join(root, 'lang', file))).text);
+      (langs[code] ??= []).push(...rows);
+      (files[code] ??= []).push(file);
+    } catch (error) {
+      errors.push(`lang/${file}  ${error.message}`);
+    }
+  }
+  return { langs, files, errors, notes: skipped.length ? [`lang/ 裡只讀 csv、tsv、json，這些沒有讀進來：${skipped.join('、')}`] : [] };
+}
+
+/** 壓縮成一段文字放進網頁，見 src/core/zip.js 的 unpack()。 */
+const packed = (value) => gzipSync(JSON.stringify(value), { level: 9 }).toString('base64');
+
 /** 作者自己寫的 JavaScript，全部接在一起。檢查名稱有沒有在程式裡用到時用。 */
 export async function readScripts({ root }) {
-  const outside = /^(?:node_modules|dist|assets|vendor|story|data)$/;
+  const outside = /^(?:node_modules|dist|assets|vendor|story|data|lang)$/;
   const parts = [];
   for (const entry of await readdir(root, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || outside.test(entry.name)) continue;
@@ -166,7 +201,7 @@ const MEDIA_FILES = /\.(?:mp3|ogg|oga|opus|m4a|aac|flac|wav|mp4|m4v|webm|ogv|mov
 const DATA_FILES = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.woff', '.woff2', '.ttf', '.otf', '.eot'];
 
 /** 打包設定：npm 套件直接 import；套件的 CSS 一律關進 vendor 圖層。 */
-function plugin(project, { story, layouts = {}, data = {}, inline, dev, start = null, entry }) {
+function plugin(project, { story, layouts = {}, data = {}, langs = {}, inline, dev, start = null, entry }) {
   const { root } = project;
   return {
     name: 'mise',
@@ -188,9 +223,9 @@ function plugin(project, { story, layouts = {}, data = {}, inline, dev, start = 
           ...css.map((file) => `import ${JSON.stringify(`mise:layer:${path.join(root, 'vendor', file)}`)};`),
           `import game from ${JSON.stringify(existsSync(path.join(root, 'game.js')) ? path.join(root, 'game.js') : 'mise:game')};`,
           existsSync(path.join(root, 'style.css')) ? `import ${JSON.stringify(path.join(root, 'style.css'))};` : '',
-          "import story from 'mise:story'; import assets from 'mise:assets'; import layouts from 'mise:layouts'; import data from 'mise:data';",
+          "import story from 'mise:story'; import assets from 'mise:assets'; import layouts from 'mise:layouts'; import data from 'mise:data'; import { source, langs, packs } from 'mise:words';",
           "import { boot } from 'mise-engine';",
-          `boot({ ...${JSON.stringify(fallback(project))}, ...game }, ${`{ story, assets, layouts, data, dev: ${dev}${project.config.lang ? `, lang: ${JSON.stringify(project.config.lang)}` : ''}${start ? `, start: ${JSON.stringify(start)}` : ''} }`});`,
+          `boot({ ...${JSON.stringify(fallback(project))}, ...game }, ${`{ story, assets, layouts, data, source, langs, packs, dev: ${dev}${project.config.lang ? `, lang: ${JSON.stringify(project.config.lang)}` : ''}${start ? `, start: ${JSON.stringify(start)}` : ''} }`});`,
         ];
         return { contents: entry ?? lines.join('\n'), resolveDir: root };
       });
@@ -198,6 +233,13 @@ function plugin(project, { story, layouts = {}, data = {}, inline, dev, start = 
       b.onLoad({ filter: /^mise:story$/, namespace: 'mise' }, () => ({ contents: story.code }));
       b.onLoad({ filter: /^mise:layouts$/, namespace: 'mise' }, () => ({ contents: `export default ${JSON.stringify(layouts)}` }));
       b.onLoad({ filter: /^mise:data$/, namespace: 'mise' }, () => ({ contents: JSON.stringify(data), loader: 'json' }));
+      // 劇本原文和翻譯壓縮著放。mise.json 寫 "mods": false 又沒有翻譯的話，就不附原文
+      b.onLoad({ filter: /^mise:words$/, namespace: 'mise' }, () => {
+        const source = project.config.mods === false && !Object.keys(langs).length ? null : packed(story.sources);
+        const packs = new Set([project.config.lang ?? 'zh-Hant', ...Object.keys(langs)].map(packOf).filter((code) => code && !['en', 'zh-Hans'].includes(code)));
+        const lines = [...packs].map((code) => `import { ${code} } from ${JSON.stringify(path.join(ENGINE, `src/strings/${code}.js`))};`);
+        return { contents: `${lines.join(' ')} export const packs = { ${[...packs].join(', ')} }; export const source = ${JSON.stringify(source)}; export const langs = ${JSON.stringify(Object.fromEntries(Object.entries(langs).map(([code, rows]) => [code, packed(rows.filter(([, to]) => to))])))};`, resolveDir: root };
+      });
       // 表格和 YAML 直接轉成資料。想要原本的字就寫 import x from './a.csv' with { type: 'text' }
       b.onLoad({ filter: /\.(?:csv|tsv|ya?ml)$/i }, async ({ path: file, with: how }) => {
         if (how?.type === 'text') return undefined;
@@ -215,7 +257,7 @@ function plugin(project, { story, layouts = {}, data = {}, inline, dev, start = 
       b.onLoad({ namespace: 'file', filter: /[\\/]node_modules[\\/].*\.css$/ }, async ({ path: file }) => {
         const css = await readFile(file, 'utf8');
         if (!css.includes('unicode-range') || project.config.fonts === 'all') return undefined;
-        used ??= usedLetters(project, JSON.stringify([layouts, data]));
+        used ??= usedLetters(project, JSON.stringify([layouts, data, langs]), Object.keys(langs));
         return { contents: pickFaces(css, await used), loader: 'css', resolveDir: path.dirname(file) };
       });
 
@@ -236,12 +278,13 @@ function plugin(project, { story, layouts = {}, data = {}, inline, dev, start = 
 }
 
 /** 遊戲和介面會出現的字。玩家自己打的字、之後裝的模組不在裡面，那些會用電腦上的字型。 */
-async function usedLetters({ root, config }, more) {
-  const words = await import('../src/strings/en.js');
-  const hans = await import('../src/strings/zh-Hans.js');
+async function usedLetters({ root, config }, more, langs = []) {
   const files = (await walk(root)).filter((file) => /\.(?:mise|md|jsx?|tsx?|json|html|css|csv|tsv|ya?ml|txt)$/i.test(file) && !/(?:^|\/)(?:node_modules|dist)\//.test(file));
   const texts = await Promise.all(files.map((file) => readFile(path.join(root, file), 'utf8')));
-  const own = JSON.stringify(config.lang?.startsWith('zh-Hans') || config.lang === 'zh-CN' ? Object.values(Object.values(hans)[0]) : Object.keys(words.en));
+  const own = JSON.stringify(await Promise.all([config.lang ?? 'zh-Hant', ...langs].map(async (code) => {
+    const pack = Object.values(await import(`../src/strings/${packOf(code) ?? 'en'}.js`))[0];
+    return packOf(code) === null ? Object.keys(pack) : Object.values(pack);
+  })));
   let all = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz，。、；：？！「」『』（）…—';
   for (const text of [more, own, ...texts]) all += text;
   return [...new Set(all)].map((letter) => letter.codePointAt(0));
@@ -291,7 +334,8 @@ async function ownPlugins({ root, config }) {
 export async function bundle(project, { inline = true, dev = false, minify = !dev, start = null } = {}) {
   const story = await readStory(project);
   const { data, errors: wrong, notes: about } = await readData(project);
-  if (story.errors.length || wrong.length) throw friendly([...story.errors, ...wrong].join('\n'));
+  const { langs, errors: wrongWords, notes: aboutWords } = await readLangs(project);
+  if (story.errors.length || wrong.length || wrongWords.length) throw friendly([...story.errors, ...wrong, ...wrongWords].join('\n'));
   const { layouts, notes } = await readLayouts(project);
   const result = await build({
     entryPoints: ['mise:entry'],
@@ -308,7 +352,7 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
     logLevel: 'silent',
     loader: { ...Object.fromEntries(DATA_FILES.map((ext) => [ext, 'dataurl'])), ...textLoaders },
     define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', global: 'globalThis' },
-    plugins: [plugin(project, { story, layouts, data, inline, dev, start }), ...(await ownPlugins(project))],
+    plugins: [plugin(project, { story, layouts, data, langs, inline, dev, start }), ...(await ownPlugins(project))],
   }).catch((error) => {
     const text = (error.errors ?? []).map((e) => `${e.location ? `${e.location.file}:${e.location.line}  ` : ''}${e.text}`).join('\n');
     throw Object.assign(new Error(text || error.message), { friendly: true });
@@ -316,7 +360,7 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
   const pick = (ext) => result.outputFiles.find((file) => file.path.endsWith(ext))?.text ?? '';
   const classic = (await walk(path.join(project.root, 'vendor'))).filter((file) => file.endsWith('.js'));
   const vendor = await Promise.all(classic.map(async (file) => ({ file, code: await readFile(path.join(project.root, 'vendor', file), 'utf8') })));
-  return { js: pick('.js'), css: pick('.css'), vendor, notes: [...story.notes, ...about, ...notes], ...(await readShell(project, inline)) };
+  return { js: pick('.js'), css: pick('.css'), vendor, notes: [...story.notes, ...about, ...aboutWords, ...notes], ...(await readShell(project, inline)) };
 }
 
 /** 內嵌腳本時，字串裡的 </script 與 <!-- 會讓瀏覽器提早結束標籤。 */

@@ -7,6 +7,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { compileNow, Engine, HELPERS, Output, Saves, memoryBackend } from '../src/core/index.js';
 import { BINDINGS, BUILTIN_ACTIONS, BUILTIN_PANELS, readLayout } from '../src/core/layout.js';
+import { split } from '../src/core/parse.js';
+import { readPatch } from '../src/core/patching.js';
 import { apiFactory } from '../src/view/api.js';
 import { Images } from '../src/view/images.js';
 import { SCENE_FX } from '../src/view/scene-fx.js';
@@ -139,7 +141,9 @@ test('劇本文件裡的每一段範例都編得過', () => {
   assert.ok(samples.length > 15);
   for (const sample of samples) {
     const text = sample.startsWith('::') ? sample : `:: 範例\n${sample}`;
-    assert.doesNotThrow(() => compileNow(text, '文件.mise'), `這一段範例編不過：\n${sample}`);
+    // [修補] 只有模組能用，所以用模組的讀法驗
+    const run = () => (/^:: .*\[修補\]/.test(text) ? split(text, '文件.mise').forEach(readPatch) : compileNow(text, '文件.mise'));
+    assert.doesNotThrow(run, `這一段範例編不過：\n${sample}`);
   }
 });
 

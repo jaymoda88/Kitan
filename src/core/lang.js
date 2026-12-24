@@ -14,9 +14,10 @@ import { rewrite, writesIn } from './expr.js';
 import { HtmlFlow, PAIRED, PAIR_END, hidesBlock, onlyMedia, onlyOpening, tokenize } from './html-flow.js';
 import { blocks, lineBreaks, pictures, wholeLines } from './markup.js';
 import { dialogOf, escapeHtml, unescapeHtml } from './output.js';
-import { CompileError, boardOf, isOpening, isWidget, parse, parseBody, tokens, walk } from './parse.js';
+import { CompileError, boardOf, isOpening, isWidget, parse, parseBody, settle, split, tagged, tokens, walk } from './parse.js';
 import { candidates } from './sanitize.js';
 import { blank, find, matchBrace, readLink, skipRaw, splitText, splitTop } from './scan.js';
+import { SAY, translate } from './words.js';
 
 export { CompileError, parse };
 
@@ -24,10 +25,9 @@ export { CompileError, parse };
 export const HELPERS = [
   'random', 'randomFloat', 'chance', 'either', 'pick', 'pluck', 'shuffle', 'visited', 'previous', 'lastVisited', 'visitedTags', 'clock',
   'npc', 'present', 'has', 'count', 'removeOne', 'clamp', 'copy', 'fn', 'num', 'setting', 'passage', 'tags',
-  'data', 'lookup', 'recall',
+  'data', 'lookup', 'recall', 'lang',
 ];
 
-const SAY = /^\[(?!\[)(\{[^}]*\}|[^\]\s]+)(?:\s+(\{[^}]*\}|[^\]]+))?\]\s*(.+)$/s;
 /** 值是網址的屬性。用到變數時，印出前要檢查。 */
 const URL_ATTRS = new Set(['href', 'src', 'poster', 'action', 'formaction', 'data', 'xlink:href']);
 /** 內建指令不會帶選項進來，選單可以略過它們。 */
@@ -91,7 +91,8 @@ class Generator {
     for (const { node, loops } of walk(nodes)) {
       if (node.type === 'choice') {
         // 用選項文字當代號，而不是第幾個：改版時在前面插入新選項，用過的一次性選項才不會認錯。
-        const key = node.name ?? node.label;
+        // 翻成別的語言時也用原文，換語言才不會認錯。
+        const key = node.name ?? node.was ?? node.label;
         const seen = labels.get(key) ?? 0;
         labels.set(key, seen + 1);
         this.choices.push({ node, key, loops, id: `${this.id}#${key}${seen ? `~${seen + 1}` : ''}` });
@@ -953,7 +954,7 @@ class Generator {
     if (/^(?:https?:\/\/|mailto:)/i.test(target)) this.fail('連到站外的連結不能帶程式。', line);
     if (!this.acts || !this.here) this.fail('這裡的連結不能帶程式。', line);
     // 用連結的原文當代號：改版後在前面多放一個連結，舊存檔裡的也不會認錯。
-    const source = `${this.id}>${body}`;
+    const source = `${this.id}>${this.passage.links?.get(body) ?? body}`;
     const seen = this.actIds.get(source) ?? 0;
     this.actIds.set(source, seen + 1);
     const id = seen ? `${source}~${seen + 1}` : source;
@@ -1179,20 +1180,34 @@ function generate(passage, nodes, partial = false) {
   };
 }
 
-/** 編譯整個檔案。回傳 { code, passages }；code 是一個 JS 陣列字面值。 */
-export function compile(source, file = 'story.mise') {
-  const passages = parse(source, file).map(compilePassage);
+/** 編譯整個檔案。回傳 { code, passages }；code 是一個 JS 陣列字面值。words 是翻譯，見 words.js。 */
+export function compile(source, file = 'story.mise', words = null) {
+  return compileAll(split(source, file), words);
+}
+
+/** 編譯切好的段落。原本的不會被改到，可以重複用。 */
+export function compileAll(pieces, words = null) {
+  const passages = pieces.map((piece) => {
+    if (tagged(piece.tags, 'patch')) throw new CompileError('[修補] 只有模組能用。自己的遊戲請直接改那一段。', piece.file, piece.line);
+    const passage = settle({ ...piece });
+    if (words) translate(passage, words);
+    return compilePassage(passage);
+  });
   return { code: `[${passages.map((p) => p.code).join(',\n')}]`, passages };
 }
 
+const load = ({ code }) => new Function(`"use strict";return ${code}`)();
+
 /** 在執行期編譯（模組、測試、開發工具用）。 */
-export function compileNow(source, file) {
-  return new Function(`"use strict";return ${compile(source, file).code}`)();
-}
+export const compileNow = (source, file, words) => load(compile(source, file, words));
+export const compilePieces = (pieces, words) => load(compileAll(pieces, words));
 
 /** 把一段文字當成段落的內容編譯。name 是引擎找它用的名稱，id 是選項代號的開頭。 */
-export function compileText(text, name, id) {
-  const passage = { name, id, tags: [], file: null, line: 1, lines: text.split(/\r?\n/).map((one, i) => ({ text: one, line: i + 1 })) };
+export function compileText(text, name, id, words = null) {
+  const passage = { name, id, tags: [], file: null, line: 1, lines: linesOf(text) };
   parseBody(passage);
-  return new Function(`"use strict";return ${compilePassage(passage).code}`)();
+  if (words) translate(passage, words);
+  return load(compilePassage(passage));
 }
+
+const linesOf = (text) => text.split(/\r?\n/).map((one, i) => ({ text: one, line: i + 1 }));

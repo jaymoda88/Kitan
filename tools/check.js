@@ -10,7 +10,12 @@ import path from 'node:path';
 import { ZONE_NAMES, compose, regionOf } from '../src/core/presets.js';
 import { BINDINGS, BUILTIN_ACTIONS, BUILTIN_DIALOGS, BUILTIN_PANELS, OVERLAY, PRESET_NAMES, allLayouts, bindName, currentLayout, hasLayout, holds, layoutOf, readLayout } from '../src/core/layout.js';
 import { filesOf } from '../src/view/preload.js';
-import { listAssets, loadDefinition, readData, readLayouts, readScripts, readStory, storyFiles } from './project.js';
+import { listAssets, loadDefinition, readData, readLangs, readLayouts, readScripts, readStory, storyFiles } from './project.js';
+import { compileAll } from '../src/core/lang.js';
+import { mix } from '../src/core/mix.js';
+import { split } from '../src/core/parse.js';
+import { Words, readCells } from '../src/core/words.js';
+import { collect, damage, isStale } from './words.js';
 
 /** 靜態檢查加上亂走測試。回傳 { errors, notes, stats }。 */
 export async function check(project, { runs = 60, steps = 250 } = {}) {
@@ -18,8 +23,9 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   const errors = [...story.errors];
   const { layouts, notes: skipped } = await readLayouts(project);
   const { data, errors: wrong, notes: about } = await readData(project);
-  errors.push(...wrong);
-  const notes = [...story.notes, ...about, ...skipped];
+  const { langs, files: langFiles, errors: wrongWords, notes: aboutWords } = await readLangs(project);
+  errors.push(...wrong, ...wrongWords);
+  const notes = [...story.notes, ...about, ...skipped, ...aboutWords];
   const remark = (text) => notes.includes(text) || notes.push(text);
   for (const { file, name, line } of story.bare) remark(bareText(`${file}:${line}  `, name));
   if (errors.length) return { errors: sorted(errors), notes, stats: null };
@@ -40,9 +46,16 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   const sources = await Promise.all((await storyFiles(project)).map(async ({ file, full }) => ({ file, text: await readFile(full, 'utf8') })));
   const live = sources.map(({ file, text }) => compileNow(text, file));
   const assets = Object.fromEntries((await listAssets(project)).map((file) => [file, file]));
-  const create = () => new Engine(definition, { plugins: [{ story: live, assets, layouts, data: structuredClone(data) }] });
+  // 每種語言各備一份劇本。亂走時輪流用，譯文裡的程式才跑得到
+  const first = definition.lang ?? project.config.lang ?? 'zh-Hant';
+  const tongues = Object.entries(langs).filter(([code]) => code !== first).map(([code, rows]) => {
+    const table = new Words(rows);
+    return { code, table, story: mix({ story: live.flat(), files: sources.map(({ file, text }) => [file, text]), words: table }).story };
+  });
+  const create = (tongue = null) => new Engine(definition, { plugins: [{ story: tongue?.story ?? live, assets, layouts, data: structuredClone(data) }], ...(tongue ? { lang: tongue.code, table: tongue.table } : {}) });
   const E = create();
   const scripts = await readScripts(project);
+  await checkWords();
 
   const say = (kind, id, list) => E.unknown(kind, id, list);
   const firstArg = { layout: ['版面', { has: (name) => hasLayout(E, name), keys: () => ['default', ...E.layouts.keys(), ...PRESET_NAMES] }], scene: ['場景', E.scenes], cast: ['NPC', E.npcs], actor: ['立繪', E.actors], mount: ['元件', E.mounts], emote: ['NPC', E.npcs] };
@@ -103,6 +116,38 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
     for (const { name, line } of p.bare) {
       if (E.store.has(name)) errors.push(bareText(at(line), name));
       else remark(bareText(at(line), name));
+    }
+  }
+
+  /** 翻譯：漏翻的、動到程式的、換掉之後編譯不過的、連結指錯的。 */
+  async function checkWords() {
+    if (!tongues.length) return;
+    const units = collect({ sources: story.sources, E, definition, scripts, layouts, lang: first });
+    for (const { code, table } of tongues) {
+      const where = `lang/${langFiles[code][0]}`;
+      const own = new Map(units.map((unit) => [unit.text, unit]));
+      for (const [from, to] of langs[code]) {
+        const wrong = String(to).trim() && own.has(String(from).normalize('NFC').trim()) && damage(from, to);
+        if (wrong) errors.push(`${where}  「${brief(from)}」：${wrong}（${own.get(String(from).normalize('NFC').trim()).where}）`);
+      }
+      for (const [file, source] of story.sources) {
+        for (const piece of split(source, file)) {
+          let before;
+          try {
+            [before] = compileAll([piece]).passages;
+            const [after] = compileAll([piece], table).passages;
+            const targets = new Set(before.links.map(({ target }) => target));
+            for (const { target, line } of after.links) if (!targets.has(target) && !isExternal(target)) errors.push(`${where}  ${file}:${line} 的譯文把連結指到「${target}」，原文沒有連到那裡。-> 後面的段落名稱不要翻；沒有寫 -> 的，請改成 [[譯文->段落名稱]]。`);
+          } catch (error) {
+            if (before) errors.push(`${where}  ${file}:${error.line} 的譯文看不懂：${error.reason ?? error.message}`);
+          }
+        }
+      }
+      const counted = units.filter((unit) => unit.kind !== '值');
+      const empty = counted.filter((unit) => table.look(unit.text) === undefined);
+      if (empty.length) remark(`${where}  還有 ${empty.length} 句沒翻（共 ${counted.length} 句），會顯示原文。例如「${brief(empty[0].text)}」（${empty[0].where}）。執行 mise lang ${code} 會補進表裡。`);
+      const stale = await staleIn(project, langFiles[code]);
+      if (stale) remark(`${where}  ${stale} 句的原文改過，譯文還是舊的。看完把備註欄清掉就不會再提醒。`);
     }
   }
 
@@ -223,14 +268,16 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   let largest = 0;
   let memory = {}; // 上一輪記住的。隔一輪帶著它玩，第二輪才有的內容也走得到
   for (let run = 0; run < runs; run++) {
-    const game = create();
+    const tongue = [null, ...tongues][run % (tongues.length + 1)];
+    const game = create(tongue);
+    const spoken = tongue ? `（${tongue.code}）` : '';
     if (run % 2) for (const [name, value] of Object.entries(memory)) game.memory.set(name, value);
     const trail = [];
     const fail = (error, where) => {
       // 傳統 script 套件只存在瀏覽器裡，這裡叫不到不代表寫錯。
       const missing = /^(\S+) is not defined$/.exec(error.message)?.[1];
       if (missing && browserOnly(missing)) remark(`${where}  用到瀏覽器裡的 ${missing}，這一段要自己在瀏覽器測。`);
-      else failures.set(`${where}  ${error.message}`, trail.slice(-6));
+      else failures.set(`${where}${spoken}  ${error.message}`, trail.slice(-6));
     };
     game.on('error', ({ error, where }) => fail(error, where));
     // 當場記下來：@restart 會把造訪紀錄清空。
@@ -317,6 +364,35 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   const never = [...E.passages.keys()].filter((name) => !visited.has(name) && !included.has(name) && !drawn.has(name));
   if (never.length) notes.push(`亂走 ${taken} 步都沒走到：${never.join('、')}`);
   return { errors, notes, stats: { passages: E.passages.size, visited: E.passages.size - never.length, runs, taken, largest } };
+}
+
+/** 有幾句標著「原文改過」。 */
+async function staleIn({ root }, files) {
+  let count = 0;
+  for (const file of files.filter((one) => /\.[ct]sv$/i.test(one))) {
+    const [head = [], ...rows] = readCells(await readFile(path.join(root, 'lang', file), 'utf8'));
+    const at = head.findIndex((one) => one.trim() === '備註');
+    if (at >= 0) count += rows.filter((row) => isStale(row[at])).length;
+  }
+  return count;
+}
+
+/** 遊戲裡全部要翻的字，給 mise lang 用。 */
+export async function collectText(project, target) {
+  const story = await readStory(project);
+  if (story.errors.length) throw Object.assign(new Error(story.errors.join('\n')), { friendly: true });
+  const { layouts } = await readLayouts(project);
+  const { data } = await readData(project);
+  let definition = {};
+  let E = null;
+  try {
+    definition = await loadDefinition(project);
+    const assets = Object.fromEntries((await listAssets(project)).map((file) => [file, file]));
+    E = new Engine(definition, { plugins: [{ story: story.sources.map(([file, text]) => compileNow(text, file)), assets, layouts, data }] });
+  } catch (error) {
+    console.log(`・ game.js 沒辦法在瀏覽器外執行（${error.message.split('\n')[0]}），只抽了劇本和版面裡的字。`);
+  }
+  return collect({ sources: story.sources, E, definition, scripts: await readScripts(project), layouts, lang: definition.lang ?? project.config.lang ?? 'zh-Hant', target });
 }
 
 /** 一塊地方的選項和連結。stage 見 Engine.menu。 */

@@ -71,6 +71,18 @@ export class Memory {
     return structuredClone(base);
   }
 
+  /** 試跑：run 裡面記的、忘的，跑完全部不算。 */
+  aside(run) {
+    const [storage, values] = [this.#storage, this.#values];
+    this.#storage = null;
+    try {
+      return run();
+    } finally {
+      this.#storage = storage;
+      this.#values = values;
+    }
+  }
+
   /** 記了幾項。 */
   get size() {
     this.#store?.track(this.#seen, '*');

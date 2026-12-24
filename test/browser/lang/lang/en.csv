@@ -1,0 +1,22 @@
+原文,譯文
+旅店,The Inn
+顏姨,Aunt Yan
+進來吧。,Come in.
+"擲到 {random(1, 9999)}。{reveal 看看}後面有東西{/reveal}","Rolled {random(1, 9999)}. {reveal Look}Something is behind it{/reveal}"
+你叫 {input $名字}。現在是{lang()}。,Your name is {input $名字}. This is {lang()}.
+進去,Go in
+地圖,Map
+爐火很旺。,The fire is high.
+老周,Old Zhou
+笑,smiling
+坐。,Sit.
+坐下,Sit down
+你坐了一會兒。,You sit for a while.
+出去,Go out
+這是地圖。,This is a map.
+體力,Stamina
+普通,Normal
+輕鬆,Easy
+難度,Difficulty
+告示,Notice
+今天不收客,No guests today

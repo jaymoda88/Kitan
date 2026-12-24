@@ -63,10 +63,12 @@ export function settingControl(el, api, id) {
 export function settingsForm(el, api) {
   const { settings } = api.E;
   const all = [...settings.rules.values()].filter(usable);
-  const isOwn = ({ id }) => !(id in builtins.settings);
+  const isOwn = ({ id }) => !(id in builtins.settings) && id !== 'language';
+  // 語言放最上面：看不懂現在的語言時，也要找得到
+  if (settings.rules.has('language')) settingControl(el, api, 'language');
   const own = all.filter(isOwn);
   if (own.length && own[0].type !== 'header') el.append(make('h3', '', api.E.t('遊戲')));
-  const list = [...own, ...all.filter((rule) => !isOwn(rule))];
+  const list = [...own, ...all.filter((rule) => !isOwn(rule) && rule.id !== 'language')];
   list.forEach((rule, i) => {
     if (rule.type === 'header' && (list[i + 1]?.type ?? 'header') === 'header') return; // 底下沒有東西的標題
     settingControl(el, api, rule.id);

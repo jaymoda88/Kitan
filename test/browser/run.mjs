@@ -1,7 +1,8 @@
 /**
- * 瀏覽器檢查。先把 game/、ui/、en/、files/、sound/、presets/、react/ 七個小遊戲 打包成 out/checks*.html（-dev 是開發版），再用找得到的瀏覽器打開。
+ * 瀏覽器檢查。先把 game/、ui/、en/、files/、sound/、presets/、react/、lang/ 八個小遊戲打包成 out/checks*.html（-dev 是開發版），再用找得到的瀏覽器打開。
  *
  *   npm run test:browser              用 Chromium 跑
+ *   npm run test:browser -- --only=lang,react   只跑其中幾頁
  *   npm run test:browser -- --build   只打包。用 Safari、Firefox 打開那幾頁也會自己跑完
  *
  * 需要 playwright-core（npm install --no-save playwright-core）和它下載過的 Chromium，
@@ -19,7 +20,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export async function buildPage({ dev = false, game = 'game' } = {}) {
   const project = await openProject(path.join(here, game));
-  const files = game === 'game' ? ['checks.js', 'checks-layout.js', 'checks-api.js', 'checks-story.js'] : game === 'presets' ? ['checks.js', 'checks-presets.js'] : game === 'react' ? ['checks.js', 'checks-react.js'] : game === 'sound' ? ['checks.js', 'checks-sound.js'] : game === 'files' ? ['checks.js', 'checks-files.js'] : ['checks.js', 'checks-ui.js'];
+  const files = game === 'game' ? ['checks.js', 'checks-layout.js', 'checks-api.js', 'checks-story.js'] : game === 'presets' ? ['checks.js', 'checks-presets.js'] : game === 'lang' ? ['checks-lang.js'] : game === 'react' ? ['checks.js', 'checks-react.js'] : game === 'sound' ? ['checks.js', 'checks-sound.js'] : game === 'files' ? ['checks.js', 'checks-files.js'] : ['checks.js', 'checks-ui.js'];
   const parts = await Promise.all(files.map((name) => readFile(path.join(here, name), 'utf8')));
   // 文件「常用的 class」表格裡寫到的，頁面上都要找得到。
   const table = /\| class \| 是什麼 \|([\s\S]*?)\n\n/.exec(await readFile(path.join(here, '../../docs/layout.md'), 'utf8'))[1];
@@ -52,16 +53,18 @@ async function playwright() {
   return null;
 }
 
-const files = [];
-for (const one of [{}, { dev: true }, { game: 'ui' }, { game: 'ui', dev: true }, { game: 'en' }, { game: 'files' }, { game: 'sound' }, { game: 'presets' }, { game: 'react' }]) files.push(await buildPage(one));
-const [file, devFile, uiFile, uiDevFile, enFile, filesFile, soundFile, presetFile, reactFile] = files;
+/** 每一頁的名字，和它怎麼打包。 */
+const PAGES = { game: {}, dev: { dev: true }, ui: { game: 'ui' }, uiDev: { game: 'ui', dev: true }, en: { game: 'en' }, files: { game: 'files' }, sound: { game: 'sound' }, presets: { game: 'presets' }, react: { game: 'react' }, lang: { game: 'lang' } };
+const only = process.argv.find((one) => one.startsWith('--only='))?.slice(7).split(',') ?? Object.keys(PAGES);
+const pages = Object.fromEntries(await Promise.all(only.map(async (name) => [name, await buildPage(PAGES[name])])));
+const files = Object.values(pages);
 const tool = process.argv.includes('--build') ? null : await playwright();
 if (!tool) {
   console.log(`已打包：\n${files.join('\n')}\n${process.argv.includes('--build') ? '' : '找不到 playwright-core，所以沒有自動跑。'}用瀏覽器打開這幾頁，結果會直接顯示。`);
 } else {
   /** 一頁一個瀏覽器，同時跑。tail 接在網址後面，# 是要跑哪幾項。 */
   const run = async (one, tail = '', viewport = { width: 1300, height: 800 }) => {
-    const browser = await tool.chromium.launch({ executablePath: findBrowser(), args: ['--no-sandbox', '--single-process', ...(one === soundFile ? ['--autoplay-policy=no-user-gesture-required'] : [])] });
+    const browser = await tool.chromium.launch({ executablePath: findBrowser(), args: ['--no-sandbox', '--single-process', ...(one === pages.sound ? ['--autoplay-policy=no-user-gesture-required'] : [])] });
     try {
       const page = await browser.newPage({ viewport });
       const heard = [];
@@ -103,7 +106,12 @@ if (!tool) {
       await browser.close();
     }
   };
-  const results = (await Promise.all([run(file, '#1,2,4,5,6'), run(file, '#7,8,9,10,11,13'), run(file, '#12,14,15'), run(devFile), run(uiFile), run(uiDevFile), run(uiDevFile, '?start=倉庫#start'), run(enFile), run(filesFile), run(soundFile), run(presetFile), run(presetFile, '', { width: 390, height: 780 }), run(reactFile), blocked(soundFile)])).flat();
+  /** 哪一頁要怎麼跑。 */
+  const jobs = {
+    game: [['#1,2,4,5,6'], ['#7,8,9,10,11,13'], ['#12,14,15']], dev: [[]], ui: [[]], uiDev: [[], ['?start=倉庫#start']], en: [[]], files: [[]], sound: [[]],
+    presets: [[], ['', { width: 390, height: 780 }]], react: [[]], lang: [[]],
+  };
+  const results = (await Promise.all([...only.flatMap((name) => jobs[name].map((job) => run(pages[name], ...job))), ...(pages.sound ? [blocked(pages.sound)] : [])])).flat();
   for (const { ok, name, why } of results) console.log(`${ok ? '✓' : '✗'} ${name}${why ? `\n    ${why}` : ''}`);
   if (results.some((one) => !one.ok)) process.exitCode = 1;
 }

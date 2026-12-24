@@ -271,8 +271,10 @@
   .m-field input { accent-color: var(--m-accent); }
   .m-field input[type='checkbox'] { justify-self: start; width: 18px; height: 18px; }
   .m-mods { display: grid; gap: 6px; }
-  .m-mod { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  .m-mod label { display: flex; gap: 8px; }
+  .m-mod { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .m-mod label { display: flex; align-items: baseline; gap: 8px; margin-inline-end: auto; }
+  .m-mod p { flex-basis: 100%; margin: 0; }
+  .m-note.is-bad { color: var(--m-warn); }
   .m-note { color: var(--m-muted); font-size: var(--m-t2); }
   .m-warning { color: var(--m-warn); }
 

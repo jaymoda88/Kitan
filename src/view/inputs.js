@@ -33,7 +33,7 @@ function wire(node, { E, effect, signal }, current) {
   const show = (value) => {
     if (kind === 'check') node.checked = Object.is(value, spec.on);
     else if (kind === 'radio') node.checked = spec.on === value || (typeof spec.on === 'string' && spec.on === String(value));
-    else if (kind === 'cycle') node.textContent = spec.list.find(([, one]) => Object.is(one, value))?.[0] ?? '';
+    else if (kind === 'cycle') node.textContent = E.tr(spec.list.find(([, one]) => Object.is(one, value))?.[0] ?? '');
     else if (spec.list) node.selectedIndex = spec.list.findIndex(([, one]) => Object.is(one, value));
     else if (kind === 'many') for (const option of node.options) option.selected = Array.isArray(value) && value.includes(option.value);
     else {

@@ -21,3 +21,12 @@
 .m-choice kbd { display: none; }
 .m-link { text-underline-offset: .3em; }
 .m-input { font: inherit; border: 0; border-bottom: 1px solid var(--m-text); border-radius: 0; background: none; width: 8em; text-align: center; }
+
+/* 每種語言用自己的字型。中文的首行縮排兩個字、標題字距拉開，放在英文上不對，所以另外調 */
+:root:lang(en) { --m-ui: 'Avenir Next', 'Segoe UI', system-ui, sans-serif; --m-prose: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+:root:lang(ja) { --m-ui: 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', system-ui, sans-serif; --m-prose: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', serif; }
+:lang(en) .書眉 span { letter-spacing: .02em; }
+:lang(en) .m-log { line-height: 1.75; text-align: start; }
+:lang(en) .m-log h2 { letter-spacing: .01em; font-style: italic; }
+:lang(en) .m-entry p:not([class]) { text-indent: 1.4em; }
+:lang(ja) .m-entry p:not([class]) { text-indent: 1em; }

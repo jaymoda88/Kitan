@@ -5,9 +5,12 @@ import test from 'node:test';
 import { Engine, Saves, memoryBackend } from '../src/core/index.js';
 import { builtins } from '../src/core/builtins.js';
 import { PHASES } from '../src/core/clock.js';
+import { SHARED } from '../src/core/mix.js';
 import { skipLiteral } from '../src/core/scan.js';
 import { packOf, translator } from '../src/core/text.js';
 import { en } from '../src/strings/en.js';
+import { ja } from '../src/strings/ja.js';
+import { ko } from '../src/strings/ko.js';
 import { hans } from '../src/strings/zh-Hans.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -69,12 +72,12 @@ const used = new Set([
   ...['src/core', 'src/view'].flatMap(list).concat('src/index.js').flatMap((file) => [...read(file).matchAll(/(?<![\w$])t\('((?:[^'\\]|\\.)*)'/g)].map((match) => match[1])),
   ...Object.entries(builtins.settings).map(([id, { label }]) => label ?? id),
   ...PHASES.map(([, name]) => name),
-  '存檔', '設定',
+  '存檔', '設定', ...Object.values(SHARED),
 ]);
 
-test('英文、簡中每一句都有，也沒有多出來的', () => {
+test('每種語言每一句都有，也沒有多出來的', () => {
   assert.ok(used.size > 50, `只找到 ${used.size} 句，掃描方式可能壞了`);
-  for (const [name, pack] of Object.entries({ en, hans })) {
+  for (const [name, pack] of Object.entries({ en, hans, ja, ko })) {
     assert.deepEqual([...used].filter((key) => !(key in pack)), [], `${name} 少了`);
     assert.deepEqual(Object.keys(pack).filter((key) => !used.has(key)), [], `${name} 多了，程式裡已經沒有這句`);
     for (const [key, text] of Object.entries(pack)) {
@@ -84,13 +87,14 @@ test('英文、簡中每一句都有，也沒有多出來的', () => {
   }
   const leaked = Object.entries(en).filter(([, text]) => HAN.test(text.replace(/\{[^}]*\}/g, '')));
   assert.deepEqual(leaked, [], '英文裡還有中文');
+  assert.deepEqual(Object.values(ko).filter((text) => HAN.test(text.replace(/\{[^}]*\}/g, ''))), [], '韓文裡還有中文');
 });
 
 test('語言代號對到哪一套', () => {
   assert.deepEqual(['zh-Hant', 'zh-TW', 'zh', 'zh-HK'].map(packOf), [null, null, null, null]);
   assert.deepEqual(['zh-CN', 'zh-Hans', 'zh-Hans-CN', 'zh-SG'].map(packOf), Array(4).fill('zh-Hans'));
   assert.deepEqual(['en', 'en-US', 'EN-gb'].map(packOf), ['en', 'en', 'en']);
-  assert.deepEqual(['ja', 'enx'].map(packOf), [undefined, undefined]);
+  assert.deepEqual(['ja', 'ko-KR', 'fr', 'enx'].map(packOf), ['ja', 'ko', undefined, undefined]);
 });
 
 test('strings 左邊寫鍵或畫面上看到的字都行，也可以給函式', () => {

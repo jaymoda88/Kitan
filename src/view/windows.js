@@ -89,7 +89,7 @@ export function windowSystem(app, api, builtin) {
 
   function openPassage({ key, name, title, class: className, close }) {
     const scope = api.child();
-    const box = makeWindow(app, E.t, { name, title: title ?? name, className: className ?? '', closable: close !== false, onClose: () => E.close(key) });
+    const box = makeWindow(app, E.t, { name, title: E.tr(title ?? name), className: className ?? '', closable: close !== false, onClose: () => E.close(key) });
     const log = make('div');
     const list = make('div');
     box.body.append(log, list);
@@ -137,7 +137,7 @@ export function windowSystem(app, api, builtin) {
       box.close();
       E.emit('dialog:close', { name });
     };
-    const box = makeWindow(app, E.t, { name, title: title ?? own.title ?? name, className: className ?? own.class ?? '', closable: close && own.close !== false, onClose: shut });
+    const box = makeWindow(app, E.t, { name, title: E.tr(title ?? own.title ?? name), className: className ?? own.class ?? '', closable: close && own.close !== false, onClose: shut });
     const popup = { name, shut, passage: S._passage, dialog: box.dialog };
     popups.push(popup);
     scope.cleanup(shut);

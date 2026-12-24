@@ -64,9 +64,16 @@ function sized(kind, id, def) {
 
 /** 遊戲定義、外掛、模組都是同一種形狀，差別只在誰先誰後；後面的蓋掉前面的。 */
 export class Engine {
-  /** words 是語言包，見 text.js；繁中不用給。 */
-  constructor(definition, { plugins = [], mods = [], dev = false, words = {}, lang = 'zh-Hant' } = {}) {
+  /**
+   * words 是介面的語言包，見 text.js；繁中不用給。table 是遊戲自己的翻譯，見 words.js；玩原文時不用給。
+   * langs 是這個遊戲有哪些語言。
+   */
+  constructor(definition, { plugins = [], mods = [], dev = false, words = {}, lang = 'zh-Hant', table = null, langs = [] } = {}) {
     this.dev = dev;
+    this.table = table;
+    this.langs = langs;
+    /** 哪一個模組裝到一半壞掉：[{ mod, error }]。 */
+    this.broken = [];
     this.config = { flow: 'page', undo: 50, strict: false, autosave: 1, clock: null, strings: {}, lang };
     this.passages = new Map();
     /** 標了 [元件] 的段落，劇本用 @名稱 放進來。 */
@@ -119,7 +126,29 @@ export class Engine {
     this.#hooks = new Map();
     this.#options = new Map();
     const setups = [];
-    for (const part of [builtins, ...plugins, definition, ...mods]) this.#install(part, setups);
+    for (const part of [builtins, ...plugins, definition]) this.#install(part, setups);
+    if (langs.length > 1) this.config.lang = lang; // 玩家選的語言，蓋過遊戲原本的
+    this.#modding = true;
+    for (const mod of mods) {
+      if (!mod?.parts) {
+        this.#install(mod, setups);
+        continue;
+      }
+      const own = [];
+      try {
+        for (const part of mod.parts) this.#install(part, own);
+        setups.push(...own.map((setup) => (E) => {
+          try {
+            setup(E);
+          } catch (error) {
+            this.broken.push({ mod, error });
+          }
+        }));
+      } catch (error) {
+        this.broken.push({ mod, error });
+      }
+    }
+    this.#modding = false;
     this.#undeclared();
 
     this.store = new Store({ schema: this.schema, strict: this.config.strict, depth: this.config.undo });
@@ -132,7 +161,8 @@ export class Engine {
     /** 劇本裡的 data：唯讀，名稱打錯會說。 */
     this.data = shelf(this.data, (name) => this.unknown('資料', `data.${name}`, Object.keys(this.data).map((one) => `data.${one}`)));
     /** 介面上的字：E.t('存檔')。 */
-    this.t = translator(words, this.config.strings);
+    this.t = translator(words, this.config.strings, table && ((text) => table.look(text)));
+    this.#relabel(words);
     this.settings = new Settings(new Map([...this.#options].map(([id, def]) => [id, settingRule(id, def)])), {
       store: this.store,
       emit: (key, value, setting) => {
@@ -147,6 +177,7 @@ export class Engine {
 
   #hooks;
   #options;
+  #modding = false; // 正在裝模組，遊戲的身分不給改
   #scripts = new Map(); // 當劇本印過的文字 → 編好的段落
   #ours = null;
 
@@ -156,7 +187,7 @@ export class Engine {
     if (typeof part === 'function') part = part(this);
     if (!part) return;
     for (const plugin of part.plugins ?? []) this.#install(plugin, setups);
-    for (const key of ['id', 'title', 'version', 'start', 'flow', 'undo', 'strict', 'autosave', 'clock', 'layout', 'choice', 'groups', 'controls', 'theme', 'lang']) {
+    for (const key of this.#modding ? MOD_CONFIG : ['id', 'title', 'version', 'start', 'flow', 'undo', 'strict', 'autosave', 'clock', 'layout', 'choice', 'groups', 'controls', 'theme', 'lang']) {
       if (part[key] !== undefined) this.config[key] = part[key];
     }
     Object.assign(this.config.strings, part.strings);
@@ -195,6 +226,16 @@ export class Engine {
       if (def === false) this.#options.delete(id);
       else this.#options.set(id, { ...this.#options.get(id), ...def });
     }
+    // 只改一小段：拿到原本的，回傳改好的
+    for (const [key, list] of Object.entries(part.change ?? {})) {
+      const map = key === 'helpers' ? { has: (id) => Object.hasOwn(this.fn, id), get: (id) => this.fn[id], set: (id, value) => void (this.fn[id] = value), keys: () => Object.keys(this.fn) } : maps[key];
+      if (!map) throw new Error(this.unknown('可以改的東西', `change.${key}`, [...Object.keys(maps), 'helpers'].map((one) => `change.${one}`)));
+      for (const [id, run] of Object.entries(list)) {
+        if (!map.has(id)) throw new Error(this.unknown(`${key} 裡的`, id, map.keys()));
+        const value = run(map.get(id));
+        map.set(id, value !== null && typeof value === 'object' && key !== 'layouts' ? sized(key, id, value) : value);
+      }
+    }
     if (part.actor) this.actors.set('hero', sized('actors', 'hero', { id: 'hero', ...part.actor }));
     Object.assign(this.fn, part.helpers);
     for (const [name, value] of Object.entries(part.data ?? {})) {
@@ -204,13 +245,37 @@ export class Engine {
     }
     for (const [version, migrate] of Object.entries(part.migrations ?? {})) this.migrations.set(Number(version), migrate);
     for (const [name, listener] of Object.entries(part.on ?? {})) this.on(name, listener);
-    for (const passage of storyOf(part.story)) {
-      for (const map of this.#shelves()) map.delete(passage.name);
+    for (const passage of storyOf(part.story, this.table)) {
       const board = boardOf(passage.tags);
       const shelf = isWidget(passage.tags) ? this.widgets : isOpening(passage.tags) ? this.openings : board?.kind === 'panel' ? this.boards : board ? this.edges : this.passages;
+      for (const map of this.#shelves()) if (map !== shelf) map.delete(passage.name); // 蓋掉同名的，位置不變：第一段還是第一段
       shelf.set(passage.name, passage);
     }
     if (part.setup) setups.push(part.setup);
+  }
+
+  /** 換成別的語言：數值、人物、場景這些東西的名字。代號不動。 */
+  #relabel(words) {
+    if (!this.table) return;
+    const rules = (node) => {
+      for (const [id, rule] of Object.entries(node)) {
+        if (!isStat(rule)) rules(rule);
+        else for (const key of ['label', 'unit']) if (typeof rule[key] === 'string') node[id] = { ...node[id], [key]: this.tr(rule[key]) };
+      }
+    };
+    rules(this.schema);
+    for (const [map, key] of [[this.npcs, 'name'], [this.scenes, 'name'], [this.actors, 'name'], [this.dialogs, 'title'], [this.panels, 'title']]) {
+      for (const [id, def] of map) {
+        const text = def?.[key] ?? (map === this.npcs ? id : undefined);
+        if (typeof text === 'string' && typeof def === 'object') map.set(id, { ...def, [key]: this.tr(text) });
+      }
+    }
+    for (const [name, html] of this.layouts) if (typeof html === 'string') this.layouts.set(name, spokenHtml(html, (text) => this.table.look(text) ?? (typeof words[text] === 'string' ? words[text] : undefined)));
+  }
+
+  /** 要印出來的值換成現在的語言。狀態裡存的一直是原文，所以條件不用改。 */
+  tr(value) {
+    return typeof value === 'string' && this.table ? (this.table.look(value) ?? value) : value;
   }
 
   /** 段落依用途分開放。 */
@@ -272,7 +337,7 @@ export class Engine {
     this.S._rng = seed;
     this.deltas.clear();
     this.emit('start');
-    const ok = this.turn({ type: 'start' }, (o) => {
+    const ok = this.turn({ type: 'start', how: ['start', seed] }, (o) => {
       for (const passage of this.openings.values()) {
         o.passage = passage;
         passage.body(this, this.S, this.S._local, this.H, o);
@@ -337,7 +402,7 @@ export class Engine {
     }
     this.memory.commit();
     if (input.type === 'timer' && S._passage === input.from) this.store.merge();
-    this.store.note({ turn: S._turn, type: input.type, label: input.label ?? input.name ?? null, passage: S._passage });
+    this.store.note({ turn: S._turn, type: input.type, label: input.label ?? input.name ?? null, passage: S._passage, ...(input.how ? { how: input.how } : {}) });
     this.emit('turn:done', { input });
     for (const popup of this.popups) this.emit('dialog', popup);
     if (this.again) {
@@ -574,7 +639,7 @@ export class Engine {
     if (dialog !== null) return this.open(dialog);
     const target = name === '@return' ? this.returning() : name;
     this.passage(target);
-    return this.turn({ type: 'go', name: target }, (o) => o.goto(target));
+    return this.turn({ type: 'go', name: target, how: ['go', name] }, (o) => o.goto(target));
   }
 
   /**
@@ -582,7 +647,7 @@ export class Engine {
    * 段落做的視窗算一步，因為它會執行；用程式畫的只是打開來看，不算。
    */
   open(name, look = {}) {
-    if (this.window(name)) return this.turn({ type: 'dialog', name }, (o) => o.dialog(name, look));
+    if (this.window(name)) return this.turn({ type: 'dialog', name, how: ['open', name, look] }, (o) => o.dialog(name, look));
     this.emit('dialog', { name, args: [], named: {}, ...look });
     return true;
   }
@@ -667,7 +732,7 @@ export class Engine {
     const timer = this.S._timers.find((one) => one.id === id);
     if (!timer || this.busy) return false;
     const { at, index, path, every, label } = structuredClone(toRaw(timer));
-    return this.turn({ type: 'timer', name: label, from: this.S._passage }, (o) => {
+    return this.turn({ type: 'timer', name: label, from: this.S._passage, how: ['tick', id] }, (o) => {
       if (!every) this.S._timers = this.S._timers.filter((one) => one.id !== id);
       const here = o.passage;
       o.passage = this.piece(at);
@@ -799,6 +864,7 @@ export class Engine {
     // 面板上的按鈕、groups 標 quiet 的，沒有印字的話，文字區就不用留下「› 丟掉」。
     const quiet = base || this.config.groups?.[choice.group]?.quiet;
     const input = choice.link ? { type: 'go', name: choice.to } : { type: 'choice', id: choice.id, label: choice.label, ...(quiet ? { quiet: true } : {}) };
+    input.how = ['choose', id, where];
     return this.turn(input, (o) => {
       o.line = choice.line ?? 0;
       if (choice.once) this.S._once[choice.id] = this.S._turn;
@@ -844,7 +910,7 @@ export class Engine {
   // ---- 時間 -------------------------------------------------------------
 
   get clock() {
-    return readClock(this.S._time, this.config.clock?.phases ?? PHASES.map(([at, name]) => [at, this.t(name)]));
+    return readClock(this.S._time, (this.config.clock?.phases ?? PHASES).map(([at, name]) => [at, this.t(name)]));
   }
 
   /** 時間前進。宣告了 perHour 的數值會跟著變。 */
@@ -880,7 +946,7 @@ export class Engine {
     const now = cast ? { at: this.S._scene, ...cast } : planned;
     if (!now) return null;
     const act = def.acts?.[now.act] ?? {};
-    return { id, name: def.name ?? id, def, at: now.at, spot: now.spot, act: now.act ?? 'idle', mark: now.mark ?? act.mark ?? null, label: now.label ?? act.label ?? null };
+    return { id, name: def.name ?? id, def, at: now.at, spot: now.spot, act: now.act ?? 'idle', mark: now.mark ?? act.mark ?? null, label: this.tr(now.label ?? act.label ?? null) };
   }
 
   /** 目前場景裡看得到的 NPC。 */
@@ -957,6 +1023,7 @@ export class Engine {
       get data() {
         return engine.data;
       },
+      lang: () => engine.config.lang,
       recall: (name, fallback) => engine.memory.get(name, fallback),
       lookup: (table, value, column) => lookup(table, value, column, engine),
       fn: engine.fn,
@@ -970,8 +1037,8 @@ export class Engine {
 
   format(rule, value) {
     if (value === undefined) return '';
-    if (rule?.format) return rule.format(value, this.S);
-    return typeof value === 'number' ? String(Math.round(value * 10) / 10) : String(value);
+    if (rule?.format) return this.tr(rule.format(value, this.S));
+    return typeof value === 'number' ? String(Math.round(value * 10) / 10) : String(this.tr(value));
   }
 
   /** 數值落在哪一級，例如 [[0,'力竭'],[30,'疲倦'],[70,'有精神']]。 */
@@ -980,7 +1047,7 @@ export class Engine {
     const value = this.store.get(id);
     let label = null;
     for (const [from, name] of rule?.tiers ?? []) if (value >= from) label = name;
-    return label;
+    return this.tr(label);
   }
 
   passage(name) {
@@ -1012,7 +1079,7 @@ export class Engine {
     if (known) return known;
     let piece;
     try {
-      piece = compileText(text, TEXT + text, textId(text));
+      piece = compileText(text, TEXT + text, textId(text), this.table);
     } catch (error) {
       if (error.name !== 'CompileError') throw error;
       throw new Error(`要當劇本印的文字「${brief(text)}」第 ${error.line} 行看不懂：${error.reason}`);
@@ -1059,7 +1126,7 @@ export class Engine {
   /** 遊戲的名字。title 可以是函式，跟著劇情變。 */
   get title() {
     const { title } = this.config;
-    return String((typeof title === 'function' ? title(this.S, this) : title) ?? '');
+    return String(this.tr((typeof title === 'function' ? title(this.S, this) : title) ?? ''));
   }
 
   unknown(kind, name, candidates) {
@@ -1223,7 +1290,7 @@ class Menu {
       if (![def.where].flat().some((place) => here.includes(place))) return;
     }
     if (def.when && !def.when(S, H, E)) return;
-    const read = (value) => (typeof value === 'function' ? value(S, H, E) : value);
+    const read = (value) => E.tr(typeof value === 'function' ? value(S, H, E) : value);
     const label = escapeHtml(read(def.label) ?? def.id);
     this.add({
       id: `action:${def.id}`,
@@ -1312,9 +1379,19 @@ function decode(path) {
   }
 }
 
-function storyOf(story) {
+/** 模組不能改的：遊戲的身分。改了存檔會認不得。 */
+const MOD_CONFIG = ['title', 'start', 'flow', 'undo', 'strict', 'autosave', 'clock', 'layout', 'choice', 'groups', 'controls', 'theme'];
+
+/** 版面裡直接寫的字和提示。標籤和其他屬性不動。 */
+function spokenHtml(html, look) {
+  return html
+    .replace(/>([^<>]*\p{L}[^<>]*)(?=<)/gu, (whole, text) => (look(text) === undefined ? whole : `>${text.replace(text.trim(), () => look(text))}`))
+    .replace(/(\s(?:title|aria-label|alt|placeholder)\s*=\s*")([^"]+)(")/gi, (whole, head, text, tail) => (look(text) === undefined ? whole : head + escapeHtml(look(text)) + tail));
+}
+
+function storyOf(story, words) {
   if (!story) return [];
-  if (typeof story === 'string') return compileNow(story, '模組.mise');
+  if (typeof story === 'string') return compileNow(story, '模組.mise', words);
   return story.flat();
 }
 

@@ -2,7 +2,8 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { check } from './check.js';
+import { check, collectText } from './check.js';
+import { writeLang } from './words.js';
 import { PRESET_NAMES } from '../src/core/layout.js';
 import { presetName } from '../src/core/presets.js';
 import { eject } from './eject.js';
@@ -14,7 +15,9 @@ const TEMPLATES = { 聊天: 'phone-chat', 商店: 'market', 戰鬥: 'duel', 小�
 const HELP = `mise new <資料夾>          開一個新遊戲                        --from ${Object.keys(TEMPLATES).join('｜')}  從現成的遊戲改起
                                                                     --ui ${PRESET_NAMES.join('｜')}  選一種畫面
 mise dev [資料夾]          開發伺服器，存檔就更新，進度不會掉   --port 4173 --start 段落名稱
+mise import <舊遊戲> <資料夾>  把 SugarCube 遊戲（.html、.twee）轉成 Mise 專案   --report 只看能轉多少，不寫檔
 mise layout [畫面] [資料夾]  把 UI preset 複製成自己的檔案          --as 版面名稱
+mise lang <語言> [資料夾]   把要翻的字整理成 lang/語言.csv，填好譯文就多一種語言。再跑一次會補上新的句子
 mise build [資料夾]        打包成網頁，放在 dist/              --inline 全部塞進單一 HTML　--folder 素材分開放
 mise check [資料夾]        檢查連結、變數、素材，並亂走劇情找錯   --runs 60 --steps 250`;
 
@@ -36,6 +39,14 @@ const dir = args[0] ?? '.';
 const size = (bytes) => (bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.round(bytes / 1e3)} KB`);
 const INLINE_LIMIT = 12e6;
 
+/** 讓編輯器認得 mise-engine，打字時會提示有哪些欄位。 */
+async function editorConfig(target) {
+  const types = path.relative(target, path.join(ENGINE, 'src/index.d.ts')).split(path.sep).join('/');
+  const near = types.startsWith('.') ? types : `./${types}`;
+  const editor = { compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx', paths: { 'mise-engine': [near], 'mise-engine/react': [near.replace(/index\.d\.ts$/, 'react.d.ts')] } }, exclude: ['dist', 'node_modules'] };
+  await writeFile(path.join(target, 'jsconfig.json'), `${JSON.stringify(editor, null, 2)}\n`);
+}
+
 const commands = {
   async new() {
     if (!args[0]) throw Object.assign(new Error('要給一個資料夾名稱：mise new 我的遊戲'), { friendly: true });
@@ -47,18 +58,31 @@ const commands = {
     if (ui !== undefined && !presetName(String(ui))) throw Object.assign(new Error(`--ui 後面要接畫面的名稱：${PRESET_NAMES.join('、')}`), { friendly: true });
     if (ui && from) throw Object.assign(new Error('--from 的遊戲有自己的畫面，不能再選 --ui。'), { friendly: true });
     const source = path.join(ENGINE, from ? `examples/${TEMPLATES[from]}` : 'tools/template');
-    await cp(source, target, { recursive: true, filter: (file) => !['dist', 'node_modules'].includes(path.basename(file)) });
+    await cp(source, target, { recursive: true, filter: (file) => !['dist', 'node_modules', 'lang'].includes(path.basename(file)) }); // 範本的翻譯對不上新的故事
     await mkdir(path.join(target, 'assets'), { recursive: true });
     // id 是存檔用的識別，資料夾以後改名也認得
     const title = path.basename(target);
     const { icon } = from ? JSON.parse(await readFile(path.join(source, 'mise.json'), 'utf8')) : {};
     await writeFile(path.join(target, 'mise.json'), `${JSON.stringify({ title, id: title, icon, ...(ui ? { layout: { preset: ui } } : {}) }, null, 2)}\n`);
-    // 讓編輯器認得 mise-engine，打字時會提示有哪些欄位。
-    const types = path.relative(target, path.join(ENGINE, 'src/index.d.ts')).split(path.sep).join('/');
-    const near = types.startsWith('.') ? types : `./${types}`;
-    const editor = { compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx', paths: { 'mise-engine': [near], 'mise-engine/react': [near.replace(/index\.d\.ts$/, 'react.d.ts')] } }, exclude: ['dist', 'node_modules'] };
-    await writeFile(path.join(target, 'jsconfig.json'), `${JSON.stringify(editor, null, 2)}\n`);
+    await editorConfig(target);
     console.log(`已建立 ${target}`);
+  },
+
+  async import() {
+    const [from, to] = args;
+    if (!from || (!to && !flags.report)) throw Object.assign(new Error('要給舊遊戲和新資料夾：mise import 舊遊戲.html 新遊戲。只想看能轉多少，加 --report。'), { friendly: true });
+    const target = to && path.resolve(to);
+    if (!flags.report && existsSync(target)) throw Object.assign(new Error(`${target} 已經存在，不會覆蓋。`), { friendly: true });
+    const { convertGame, outline, readGame, writeGame } = await import('./import.js');
+    const game = await readGame(from);
+    const result = convertGame(game);
+    console.log(outline(result));
+    if (flags.report) return;
+    const { copied, missing } = await writeGame(result, game.base, target);
+    await editorConfig(target);
+    if (copied) console.log(`\n素材放進去 ${copied} 個。`);
+    if (missing.length) console.log(`${copied ? '' : '\n'}有 ${missing.length} 個素材找不到，名單在報告最後面。`);
+    console.log(`\n已建立 ${target}\n每一處在哪一行，看 import-report.txt。接著用 mise check 檢查，mise dev 開來玩。`);
   },
 
   async dev() {
@@ -74,6 +98,22 @@ const commands = {
     const { page, chosen, own } = await eject(project, { preset, name: flags.as });
     console.log(`「${chosen}」複製好了，現在是你的：\n${page}　每一塊放什麼\nstyle.css　長什麼樣子，找 .${own}`);
     if (flags.as) console.log(`劇本裡用 @layout ${flags.as} 換過去。`);
+  },
+
+  async lang() {
+    const [code, where = '.'] = args;
+    if (!code) throw Object.assign(new Error('要給語言代號：mise lang en。英文是 en，日文是 ja，簡中是 zh-Hans。'), { friendly: true });
+    try {
+      new Intl.Locale(code);
+    } catch {
+      throw Object.assign(new Error(`「${code}」不是語言代號。英文是 en，日文是 ja，簡中是 zh-Hans。`), { friendly: true });
+    }
+    const project = await openProject(where);
+    const { file, total, done, fresh, changed, gone } = await writeLang(project, code, await collectText(project, code));
+    console.log(`${file}\n${total} 句，翻好 ${done} 句。`);
+    if (changed) console.log(`・ ${changed} 句的原文改過，先放舊的譯文，備註欄有寫，要再看一次。`);
+    if (gone) console.log(`・ ${gone} 句遊戲裡已經沒有了，留在最後面，不要就刪掉。`);
+    if (fresh - changed > 0 && done) console.log(`・ 新的有 ${fresh - changed} 句。`);
   },
 
   async build() {

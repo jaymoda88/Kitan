@@ -18,7 +18,9 @@ const BEFORE_REGEX = new Set(['return', 'typeof', 'case', 'in', 'of', 'void', 'd
 
 /** 斜線可能是除號，也可能是正規表示式的開頭，要看前面是什麼。是的話回傳它結束後的位置，不是就回傳 i。 */
 export function skipRegex(code, i) {
-  const before = code.slice(0, i).trimEnd();
+  let end = i;
+  while (end > 0 && /\s/.test(code[end - 1])) end--;
+  const before = code.slice(Math.max(0, end - 24), end); // 只要看前面那一個字，不用整份都看
   const word = /[\p{ID_Continue}$]+$/u.exec(before)?.[0];
   if (word ? !BEFORE_REGEX.has(word) : /[)\]}"'`]$/.test(before)) return i;
   let inClass = false;
@@ -63,10 +65,16 @@ export function unclosed(code) {
   return depth > 0;
 }
 
+const PROSE = /^\{(?:reveal\s|\+\s)/; // 裡面是給人看的字，不是程式：Don't 的撇號不是字串開頭
+
 /** text[open] 是 '{'，回傳對應 '}' 的位置；會略過字串。找不到回傳 -1。 */
 export function matchBrace(text, open) {
   const closing = /^\{\/[a-z]+\s*\}/.exec(text.slice(open, open + 14)); // {/if} 的斜線不是正規表示式
   if (closing) return open + closing[0].length - 1;
+  if (PROSE.test(text.slice(open, open + 9))) {
+    for (let i = open + 1; i < text.length; i = Math.max(i + 1, skipInline(text, i))) if (text[i] === '}') return i;
+    return -1;
+  }
   let depth = 0;
   for (let i = open; i < text.length; i++) {
     const c = text[i];

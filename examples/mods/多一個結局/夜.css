@@ -1,0 +1,2 @@
+/* 模組也能帶樣式，接在遊戲的後面 */
+:root { color-scheme: dark; --m-bg: #14181d; --m-raise: #1c2127; --m-raise-2: #242a31; --m-line: #343b44; --m-text: #dfe3e6; --m-muted: #9aa3ac; --m-accent: #f0d28a; }

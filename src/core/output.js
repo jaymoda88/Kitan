@@ -95,15 +95,15 @@ export class Output {
       if (this.E.dev && !inTag) this.html += `<span class="m-flag" data-at="${escapeHtml(this.at())}" title="${escapeHtml(text)}">?</span>`;
       return;
     }
-    this.html += escapeHtml(value);
+    this.html += escapeHtml(this.E.tr(value));
   }
 
   /** 台詞。speaker 是 NPC 的 id；沒登記過就直接當名字顯示。 */
   say(speaker, mood, text) {
     const who = this.E.npcs.get(String(speaker));
     const color = who?.color ? ` style="--who:${escapeHtml(who.color)}"` : '';
-    this.html += `<p class="m-say" data-who="${escapeHtml(speaker)}"${color}><b class="m-who">${escapeHtml(who?.name ?? speaker)}</b>`;
-    if (mood) this.html += `<i class="m-mood">${escapeHtml(mood)}</i>`;
+    this.html += `<p class="m-say" data-who="${escapeHtml(speaker)}"${color}><b class="m-who">${escapeHtml(who?.name ?? this.E.tr(speaker))}</b>`;
+    if (mood) this.html += `<i class="m-mood">${escapeHtml(this.E.tr(mood))}</i>`;
     this.html += '<span class="m-line">';
     text();
     this.html += '</span></p>';
@@ -273,7 +273,7 @@ export class Output {
       if (!pairs.length) E.warn(`${this.where()} {${kind}} 一個選項都沒有。`);
       else if (!pairs.some(([, value]) => Object.is(value, E.read(spec.to)))) give(pairs[0][1]);
     } else if (kind === 'input' || kind === 'textarea') {
-      if (args.length && (E.read(spec.to) ?? '') === '') give(String(args[0]));
+      if (args.length && (E.read(spec.to) ?? '') === '') give(String(E.tr(args[0])));
     } else if (kind === 'check') {
       if (args.length === 1) throw new Error(`{check} 要嘛不寫值（存 true、false），要嘛寫兩個：{check $名稱 沒勾的值 勾了的值}`);
       spec.off = args.length > 1 ? args[0] : false;
@@ -299,18 +299,18 @@ export class Output {
     if (kind === 'radio') attrs.name = placeKey([], spec.to.join('.'));
     const list = Object.entries(attrs).map(([name, value]) => {
       if (/^on/i.test(name)) throw new Error(`輸入框不能寫 ${name}=，要接程式請用面板或元件。`);
-      return value === false || value === null || value === undefined ? '' : ` ${escapeHtml(name)}="${value === true ? '' : escapeHtml(value)}"`;
+      return value === false || value === null || value === undefined ? '' : ` ${escapeHtml(name)}="${value === true ? '' : escapeHtml(name === 'placeholder' || name === 'title' ? E.tr(value) : value)}"`;
     }).join('');
     const head = `class="${escapeHtml(className)}"${list} data-input="${escapeHtml(JSON.stringify(spec))}"`;
     // 會重畫的地方不印目前選了哪個，由畫面層補上：印了的話，每選一次整個選單都會被換掉。
     const now = locked ? -1 : spec.list?.findIndex(([, value]) => Object.is(value, E.read(spec.to)));
     const html =
       kind === 'textarea' ? `<textarea ${head}></textarea>`
-      : kind === 'cycle' ? `<button type="button" ${head}>${escapeHtml(spec.list[now]?.[0] ?? '')}</button>`
-      : kind === 'select' ? `<select ${head}>${spec.list.map(([name], i) => `<option value="${i}"${i === now ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select>`
+      : kind === 'cycle' ? `<button type="button" ${head}>${escapeHtml(E.tr(spec.list[now]?.[0] ?? ''))}</button>`
+      : kind === 'select' ? `<select ${head}>${spec.list.map(([name], i) => `<option value="${i}"${i === now ? ' selected' : ''}>${escapeHtml(E.tr(name))}</option>`).join('')}</select>`
       : `<input type="${type}" ${head}>`;
     if (label === undefined) this.html += html;
-    else this.html += `<label class="m-ask">${kind === 'check' || kind === 'radio' ? `${html} ${escapeHtml(label)}` : `${escapeHtml(label)} ${html}`}</label>`;
+    else this.html += `<label class="m-ask">${kind === 'check' || kind === 'radio' ? `${html} ${escapeHtml(E.tr(label))}` : `${escapeHtml(E.tr(label))} ${html}`}</label>`;
   }
 
   /** <input bind="$名稱">：作者自己寫的輸入框，種類由畫面層看標籤決定。 */

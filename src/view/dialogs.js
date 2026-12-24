@@ -205,7 +205,8 @@ export async function modsList(body, { E, notify, signal }, { mods, reload }) {
   const pending = make('div', 'm-row');
   const changed = () => pending.replaceChildren(make('span', 'm-note', t('模組有變動，重新載入後生效。')), button(t('重新載入'), reload));
   const render = async () => {
-    const rows = (await mods.list()).map((mod) => {
+    const list = await mods.list();
+    const rows = list.map((mod, i) => {
       const row = make('div', 'm-mod');
       const toggle = make('input');
       toggle.type = 'checkbox';
@@ -216,11 +217,27 @@ export async function modsList(body, { E, notify, signal }, { mods, reload }) {
       });
       const label = make('label');
       label.append(toggle, make('span', '', mod.name));
-      row.append(label, confirmButton(t('移除'), t('確定移除'), async () => {
+      if (mod.version) label.append(make('small', 'm-note', mod.version));
+      const mover = (by, sign, name) => {
+        const node = button(sign, async () => {
+          await mods.move(mod.id, by);
+          changed();
+          await render();
+          modList.children[i + by]?.querySelector(`[data-by="${by}"]:enabled, input`)?.focus({ preventScroll: true });
+        });
+        Object.assign(node.dataset, { by });
+        node.setAttribute('aria-label', t('{名}：{動作}', { 名: mod.name, 動作: name }));
+        node.disabled = !list[i + by];
+        return node;
+      };
+      row.append(label);
+      if (list.length > 1) row.append(mover(-1, '↑', t('往前移')), mover(1, '↓', t('往後移')));
+      row.append(confirmButton(t('移除'), t('確定移除'), async () => {
         await mods.remove(mod.id);
         changed();
         render();
       }));
+      for (const { text, bad } of mod.notes) row.append(make('p', `m-note${bad ? ' is-bad' : ''}`, text));
       return row;
     });
     if (signal.aborted) return;
@@ -229,7 +246,7 @@ export async function modsList(body, { E, notify, signal }, { mods, reload }) {
     if (held) (modList.querySelector('input') ?? add.querySelector('button')).focus({ preventScroll: true });
   };
   const install = (directory) =>
-    pick(directory ? '' : '.js,.mise,.md', async (files) => {
+    pick(directory ? '' : '.zip,.js,.mise,.md,.css', async (files) => {
       try {
         notify(t('已安裝 {名}', { 名: await mods.install(files) }));
         changed();
@@ -243,6 +260,7 @@ export async function modsList(body, { E, notify, signal }, { mods, reload }) {
   body.append(
     make('h3', '', t('模組')),
     make('p', 'm-note', t('模組可以執行程式，只安裝你信得過的來源。資料夾裡路徑相同的圖片會直接取代原圖。')),
+    make('p', 'm-note', t('兩個模組改到同一個地方時，用排在後面的。')),
     modList,
     add,
     pending,

@@ -14,19 +14,50 @@ export function packOf(lang = 'zh-Hant') {
   const code = String(lang).toLowerCase();
   if (/^zh(?:-(?:cn|sg|hans))(?:-|$)/.test(code)) return 'zh-Hans';
   if (/^zh(?:-|$)/.test(code)) return null;
-  if (/^en(?:-|$)/.test(code)) return 'en';
-  return undefined;
+  return /^(en|ja|ko)(?:-|$)/.exec(code)?.[1];
 }
 
-/** 回傳 t(字, { 名稱: 值 })。沒有翻譯的就用原本的字，所以不會印出空白。 */
-export function translator(pack = {}, own = {}) {
+/**
+ * 回傳 t(字, { 名稱: 值 })。沒有翻譯的就用原本的字，所以不會印出空白。
+ * look 是遊戲自己的翻譯，見 words.js；玩的是原文時不用給。
+ */
+export function translator(pack = {}, own = {}, look = null) {
   const table = new Map(Object.entries(pack));
   const back = new Map(); // 畫面上看到的字 → 鍵
   for (const [key, text] of table) if (typeof text === 'string' && !back.has(text)) back.set(text, key);
-  for (const [seen, text] of Object.entries(own)) table.set(table.has(seen) ? seen : (back.get(seen) ?? seen), text);
+  for (const [seen, text] of Object.entries(own)) {
+    // 換成別的語言時，作者改過的字也要有翻譯才用，不然英文畫面上會冒出一句中文
+    const said = look && !back.has(seen) ? look(text) : text;
+    if (said !== undefined) table.set(table.has(seen) ? seen : (back.get(seen) ?? seen), said);
+  }
   return (key, values = {}) => {
-    const text = table.get(key) ?? key;
+    const text = table.get(key) ?? look?.(String(key)) ?? key;
     if (typeof text === 'function') return String(text(values));
-    return text.replace(HOLE, (whole, name) => (Object.hasOwn(values, name) ? String(values[name]) : whole));
+    return String(text).replace(HOLE, (whole, name) => (Object.hasOwn(values, name) ? String(values[name]) : whole));
   };
+}
+
+/** 語言的名字，用它自己的文字寫：English、日本語、简体中文。 */
+export function nameOfLang(code) {
+  const known = { 'zh-hant': '繁體中文', 'zh-hans': '简体中文', zh: '中文' }[code.toLowerCase()];
+  if (known) return known;
+  try {
+    const name = new Intl.DisplayNames([code], { type: 'language' }).of(code);
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  } catch {
+    return code;
+  }
+}
+
+/** wants 是玩家的瀏覽器想要的語言，照順序；have 是遊戲有的。都對不上就回傳 null。 */
+export function pickLang(wants, have) {
+  const main = (code) => code.toLowerCase().split('-')[0];
+  const zh = (code) => (main(code) === 'zh' ? (packOf(code) ?? 'zh-Hant') : null);
+  for (const want of wants) {
+    const found =
+      have.find((one) => one.toLowerCase() === want.toLowerCase()) ??
+      (zh(want) ? (have.find((one) => zh(one) === zh(want)) ?? have.find(zh)) : have.find((one) => main(one) === main(want)));
+    if (found) return found;
+  }
+  return null;
 }

@@ -29,6 +29,7 @@ const TAGS = {
   menu: ['選單', 'menu'], // @return 不會回到這裡
   more: ['接續', 'more'], // 接在同一頁後面，不清掉前面的文字
   ending: ['結局', 'ending'], // 走到這裡沒有選項是正常的
+  patch: ['修補', 'patch'], // 只有模組能用：改別的段落的一小部分
 };
 export const tagged = (tags, kind) => tags.some((tag) => TAGS[kind].includes(tag));
 export const isWidget = (tags) => tagged(tags, 'widget');
@@ -55,8 +56,11 @@ export function boardOf(tags) {
 
 const indentOf = (line) => /^[ \t\u3000]*/.exec(line)[0].replace(/\t/g, '    ').length;
 
-/** 把一個 .mise 檔切成段落。 */
-export function parse(source, file = 'story.mise') {
+/** 解析整個 .mise 檔。 */
+export const parse = (source, file) => split(source, file).map(settle);
+
+/** 把一個 .mise 檔切成段落，只看標題，還不解析內容。 */
+export function split(source, file = 'story.mise') {
   const passages = [];
   let current = null;
   let fenced = false; // ``` 裡面的 :: 不是段落標題
@@ -77,17 +81,20 @@ export function parse(source, file = 'story.mise') {
     const open = current.lines.findLast(({ text }) => FENCE.test(text.trim()));
     throw new CompileError('原樣區塊 ``` 沒有結尾，請補一行 ```。', file, open.line);
   }
-  for (const passage of passages) {
-    const fail = parseBody(passage);
-    const board = boardOf(passage.tags);
-    if (board && (isWidget(passage.tags) || isOpening(passage.tags))) fail(`[${board.tag}] 不能跟 [元件]、[初始] 標在同一段。`, passage.line);
-    if (board?.place && board.kind !== 'panel') fail(`[${board.tag}] 不用寫位置，後面只能接順序，例如 [${board.tag.split(/[:：]/)[0]}:10]。`, passage.line);
-    if (isWidget(passage.tags)) {
-      if (!/^[\p{L}][\p{L}\p{N}_-]*$/u.test(passage.name)) fail(`元件的名稱「${passage.name}」只能用文字、數字、底線和 -，不能有空白，因為要寫成 @名稱。`, passage.line);
-      if (RESERVED.has(passage.name)) fail(`元件不能叫「${passage.name}」，@${passage.name} 已經是內建指令。`, passage.line);
-    }
-  }
   return passages;
+}
+
+/** 解析一段：語法樹放在 passage.nodes，順便檢查標籤有沒有標對。 */
+export function settle(passage) {
+  const fail = parseBody(passage);
+  const board = boardOf(passage.tags);
+  if (board && (isWidget(passage.tags) || isOpening(passage.tags))) fail(`[${board.tag}] 不能跟 [元件]、[初始] 標在同一段。`, passage.line);
+  if (board?.place && board.kind !== 'panel') fail(`[${board.tag}] 不用寫位置，後面只能接順序，例如 [${board.tag.split(/[:：]/)[0]}:10]。`, passage.line);
+  if (isWidget(passage.tags)) {
+    if (!/^[\p{L}][\p{L}\p{N}_-]*$/u.test(passage.name)) fail(`元件的名稱「${passage.name}」只能用文字、數字、底線和 -，不能有空白，因為要寫成 @名稱。`, passage.line);
+    if (RESERVED.has(passage.name)) fail(`元件不能叫「${passage.name}」，@${passage.name} 已經是內建指令。`, passage.line);
+  }
+  return passage;
 }
 
 /** 段落的內容 → 語法樹。回傳報錯用的函式。 */

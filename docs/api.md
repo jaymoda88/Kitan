@@ -67,7 +67,11 @@
 | `E.roll()` | 0 到 1 的亂數，跟著存檔走。請用它，不要用 `Math.random()`，否則讀檔重來會不一樣 |
 | `E.view('背包')` | 把一段當面板算一次，不改狀態。回傳 `html` 和 `items`（選項）。`E.view({ text: '**字**' })` 是把一段文字當劇本 |
 | `E.settings` | 玩家的設定，見[下面](#玩家設定) |
-| `E.t('存檔')` | 介面上的字，跟著語言走。`E.t('第 {n} 天', { n: 3 })` 會填空 |
+| `E.t('存檔')` | 介面上的字，跟著語言走。`E.t('第 {n} 天', { n: 3 })` 會填空。遊戲自己的[翻譯](game.md#多種語言)也查得到 |
+| `E.tr(值)` | 把狀態或資料裡的字換成目前的語言，沒翻的原樣還你。`E.tr(S.天氣)` |
+| `E.langs` | 這款遊戲有哪些語言，第一個是原文。現在用的是 `E.config.lang` |
+| `E.table` | 目前語言的翻譯表，玩原文時是 `null`。平常用 `E.t()` 和 `E.tr()` 就好 |
+| `E.broken` | 這次沒裝成功的模組：`[{ mod, error }]` |
 | `E.data` | [資料表](story.md#資料表)，唯讀 |
 | `E.title` | 遊戲的名字 |
 | `E.config` | 整體設定，例如 `E.config.flow` |
@@ -247,6 +251,7 @@ const 自動有幾份 = list.filter((save) => save.slot.startsWith('auto')).leng
 | `size` | 文字大小，1 是原本 |
 | `motion` | `full` 或 `off` |
 | `theme` | 玩家選的配色，沒選是 `null` |
+| `language` | 玩家選的語言。改了會重新載入網頁，回到同一頁 |
 | `fullscreen` | 是不是全螢幕。只能在玩家按下去的當下改，瀏覽器才會答應 |
 | `volume.mute` | 靜音 |
 | `volume.master` `volume.bgm` `volume.ambient` `volume.sfx` | 音量，0 到 1 |
@@ -265,3 +270,5 @@ const 自動有幾份 = list.filter((save) => save.slot.startsWith('auto')).leng
 | `Engine` `Saves` | 引擎本體，寫測試時可以不開網頁直接用 |
 
 玩家裝的模組檔不能 `import`，改用 `Mise.mod()`、`Mise.make()`、`Mise.escapeHtml()`、`Mise.stat()`。
+
+瀏覽器的主控台裡，`Mise.engine` 是引擎，`Mise.saves`、`Mise.settings`、`Mise.mods` 是存檔、設定、模組。`await Mise.source('廚房')` 印出那一段的劇本原文。

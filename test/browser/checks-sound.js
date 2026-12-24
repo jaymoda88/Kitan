@@ -52,7 +52,8 @@
     await until(() => !live().length, '沒有暫停');
     const at = E.audio.info('話').time;
     await wait(150);
-    near(E.audio.info('話').time, at, '暫停時還在走'); // Safari 停下來時會往回修正一點點
+    // Safari 停下來時會往回修正 0.02 秒左右；真的還在播的話會多走 0.15 秒
+    yes(Math.abs(E.audio.info('話').time - at) < 0.05, `暫停時還在走：${at} → ${E.audio.info('話').time}`);
     same(E.audio.info('話').paused, true);
     say('audio 話 play');
     await until(() => E.audio.info('話').time > at + 0.05, '沒有從停下的地方接著播');

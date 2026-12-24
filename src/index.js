@@ -2,13 +2,19 @@ import { Engine } from './core/engine.js';
 import { Saves } from './core/save.js';
 import { stat } from './core/store.js';
 import { escapeHtml } from './core/output.js';
-import { packOf, translator } from './core/text.js';
+import { compileNow } from './core/lang.js';
+import { mix, spokenAssets } from './core/mix.js';
+import { split } from './core/parse.js';
+import { nameOfLang, packOf, pickLang, translator } from './core/text.js';
+import { Words } from './core/words.js';
+import { unpack } from './core/zip.js';
+import { retell } from './core/retell.js';
 import { en } from './strings/en.js';
 import { hans } from './strings/zh-Hans.js';
 import { mountApp } from './view/app.js';
 import { Images } from './view/images.js';
 import { loadingScreen, preload } from './view/preload.js';
-import { Mods } from './view/mods.js';
+import { Mods, applyStyles } from './view/mods.js';
 import { make } from './view/prose.js';
 
 export { Engine, Saves, stat, escapeHtml, make };
@@ -16,29 +22,64 @@ export { Engine, Saves, stat, escapeHtml, make };
 /** 只是為了讓編輯器知道這是什麼；原樣回傳。 */
 export const defineGame = (definition) => definition;
 
-const PACKS = { en, 'zh-Hans': hans };
+/** 玩家上次在設定裡選的語言。引擎還沒開，所以直接讀。 */
+function chosenLang(key, codes) {
+  try {
+    const { language } = JSON.parse(localStorage.getItem(key)) ?? {};
+    return codes.includes(language) ? language : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * 開機。打包工具會自動呼叫；也可以自己在任何網頁裡呼叫。
+ * source 是壓縮過的劇本原文，langs 是壓縮過的翻譯：{ en: … }。模組和換語言時才會打開。packs 是英文、簡中以外的介面文字：{ ja: … }。
  * start 是開發時用的：{ passage, run }，直接從那一段開始，run 是這次 mise dev 的代號。網址寫 ?start=廚房 也行。
  */
-export async function boot(definition, { target = document.getElementById('mise') ?? document.body, dev = false, story = [], assets = {}, layouts = {}, data = {}, lang, start = null } = {}) {
+export async function boot(definition, { target = document.getElementById('mise') ?? document.body, dev = false, story = [], assets = {}, layouts = {}, data = {}, lang, start = null, source = null, langs = {}, packs = {} } = {}) {
+  packs = { en, 'zh-Hans': hans, ...packs };
   const id = definition.id ?? (typeof definition.title === 'string' ? definition.title : null) ?? 'game';
   const asked = dev ? new URLSearchParams(location.search).get('start') : null;
   if (asked) start = { passage: asked, run: 'url' };
   if (start) definition = { ...definition, start: start.passage };
-  const speaks = definition.lang ?? lang ?? (document.documentElement.lang || 'zh-Hant');
-  const words = PACKS[packOf(speaks)] ?? {};
-  const problems = [];
+  const key = `mise:settings:${id}`;
+  const first = definition.lang ?? lang ?? (document.documentElement.lang || 'zh-Hant'); // 劇本原文的語言
 
   // 存檔庫只需要遊戲的名字，模組要從同一個庫裡讀，所以先開。
   const shelf = new Saves({ config: { id } });
-  const mods = new Mods(shelf, translator(words, definition.strings));
-  const extra = await mods.load({ stat, escapeHtml, make }, (message) => problems.push(message));
+  const mods = new Mods(shelf, translator(packs[packOf(first)], definition.strings));
+  const extra = await mods.load({ stat, escapeHtml, make });
 
-  const E = new Engine(definition, { plugins: [{ story, assets, layouts, data }], mods: extra, dev, words, lang: speaks });
-  mods.t = E.t;
-  const key = `mise:settings:${id}`;
+  // 有哪些語言：遊戲附的，加上模組帶來的。玩家選過就用他選的，不然看瀏覽器的設定。
+  const codes = [...new Set([first, ...Object.keys(langs), ...extra.flatMap((mod) => Object.keys(mod.langs))])];
+  const speaks = codes.length > 1 ? (chosenLang(key, codes) ?? pickLang(navigator.languages ?? [navigator.language], codes) ?? first) : first;
+  const foreign = speaks !== first;
+  const table = foreign ? new Words(langs[speaks] ? await unpack(langs[speaks]) : []) : null;
+  if (table) for (const mod of extra) table.add(mod.langs[speaks] ?? []);
+  // 沒有附這種語言的按鈕：翻譯檔裡有就用，沒有就用英文
+  const pack = packOf(speaks);
+  const words = pack === null ? {} : (packs[pack] ?? Object.fromEntries(Object.entries(en).map(([one, text]) => [one, table?.look(one) ?? text])));
+  document.documentElement.lang = speaks;
+  const t = translator(words, definition.strings, table && ((text) => table.look(text)));
+  mods.t = t;
+
+  // 沒有要改的，就不用打開原文
+  const files = source && (foreign || extra.some((mod) => mod.patches.length)) ? await unpack(source) : null;
+  if (typeof definition.story === 'string') {
+    files?.push(['game.js', definition.story]);
+    story = [...story, ...compileNow(definition.story, 'game.js')];
+    definition = { ...definition, story: undefined };
+  }
+  const late = [];
+  let fault = ({ message }) => void late.push(message);
+  const mixed = mix({ story: story.flat(), files, mods: extra, words: table, t, fault: (error) => fault(error) });
+  for (const [mod, list] of mixed.notes) for (const { text, bad } of list) mods.note(mod, text, bad);
+
+  const choice = codes.length > 1 ? { settings: { language: { label: t('語言'), options: Object.fromEntries(codes.map((code) => [code, nameOfLang(code)])), start: speaks } } } : null;
+  const E = new Engine(definition, { plugins: [{ story: mixed.story, assets, layouts, data }, choice], mods: mixed.mods, dev, words, lang: speaks, table, langs: codes });
+  if (codes.length > 1) Object.entries(spokenAssets(Object.fromEntries(E.assets), speaks)).forEach(([path, url]) => E.assets.set(path, url));
+  for (const { mod, error } of E.broken) mods.note(mod.id, t('模組「{名}」載入失敗，已跳過：{原因}', { 名: mod.name, 原因: error.message }), true);
   // 玩家在系統裡關掉了動態效果，就從關掉開始
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches && E.settings.rules.get('motion')?.off === 'off';
   E.settings.attach({ get: () => localStorage.getItem(key), set: (text) => localStorage.setItem(key, text) }, calm ? { motion: 'off' } : {});
@@ -59,8 +100,13 @@ export async function boot(definition, { target = document.getElementById('mise'
     await preload(E, images, definition.preload, screen.step);
     screen.done();
   }
+  if (codes.length > 1) retell(E, saves, session);
   const app = mountApp(target, { E, saves, mods, restart, reload, images });
-  for (const message of problems) app.notify(message, true);
+  applyStyles(extra, E);
+  for (const message of mods.problems) app.notify(message, true);
+  fault = ({ message }) => E.warn(message);
+  for (const message of late) E.warn(message);
+  E.on('settings', ({ key: changed }) => changed === 'language' && reload());
 
   const keep = () => {
     if (resumes === false) return;
@@ -110,6 +156,16 @@ export async function boot(definition, { target = document.getElementById('mise'
   addEventListener('pagehide', keep);
 
   // 給主控台、傳統 script 套件與測試用的入口。
-  globalThis.Mise = Object.assign(globalThis.Mise ?? {}, { engine: E, saves, settings: E.settings });
+  globalThis.Mise = Object.assign(globalThis.Mise ?? {}, {
+    engine: E, saves, settings: E.settings, mods,
+    /** 做模組的人要看原文：await Mise.source('廚房')；不給名稱就是全部。沒有附原文就是 null。 */
+    source: async (name) => {
+      if (!source) return null;
+      const all = await unpack(source);
+      if (name === undefined) return all.map(([file, text]) => `// ${file}\n${text}`).join('\n\n');
+      const piece = all.flatMap(([file, text]) => split(text, file)).find((one) => one.name === name);
+      return piece ? piece.lines.map((one) => one.text).join('\n').trim() : null;
+    },
+  });
   return E;
 }
