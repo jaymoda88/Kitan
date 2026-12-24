@@ -126,6 +126,7 @@ export class Store {
   #base = null; // 最早能退到的那個狀態的註記
   #oldBase = null; // 擠掉一步之前的 #base，那一步放回來時要跟著還原
   #locks = 0;
+  #quiet = false; // tail() 來回走一遍時不通知任何人
   #declared = new Set();
 
   /**
@@ -368,6 +369,7 @@ export class Store {
   }
 
   #trigger(target, key) {
+    if (this.#quiet) return;
     const watchers = this.#deps.get(target)?.get(key);
     if (!watchers) return;
     for (const watcher of watchers) this.#queue.add(watcher);
@@ -631,27 +633,58 @@ export class Store {
 
   /**
    * 最近幾步的精簡紀錄，從最新的排起：[{ note, put, gone }]，記的是「退一步之後，頂層哪些欄位是什麼」。
-   * 重新整理網頁時留著用。做法是真的退回去看一遍，再走回來。
+   * 存檔和重新整理網頁時留著用。做法是真的退回去看一遍，再走回來；走的時候不通知畫面。
+   * limit 是大約幾個字：狀態很大時少留幾步，不要每存一次就卡一下。
    */
-  tail(count) {
-    const texts = () => new Map(Object.entries(this.#root).map(([key, value]) => [key, JSON.stringify(value)]));
+  tail(count, limit = Infinity) {
     const found = [];
-    let now = texts();
     const frames = [...this.#frames];
     count = Math.min(count, this.steps);
-    for (let i = 0; i < count; i++) {
-      const { note = null } = this.#frames.at(-1);
-      this.undo();
-      const before = texts();
-      const put = {};
-      for (const [key, text] of before) if (text !== undefined && now.get(key) !== text) put[key] = JSON.parse(text);
-      found.push({ note, put, gone: [...now.keys()].filter((key) => before.get(key) === undefined) });
-      now = before;
+    // 每個物件在哪些頂層欄位底下（搬過家的不只一個）。只看有動到的那幾欄，狀態再大也不用整份抄
+    const owners = new Map();
+    const claim = (node, top) => {
+      if (!isBox(node) || owners.get(node)?.has(top)) return;
+      if (!owners.has(node)) owners.set(node, new Set());
+      owners.get(node).add(top);
+      for (const value of Object.values(node)) claim(value, top);
+    };
+    for (const [key, value] of Object.entries(this.#root)) claim(value, key);
+    let walked = 0;
+    let size = 0;
+    this.#quiet = true;
+    try {
+      for (let i = 0; i < count; i++) {
+        const frame = this.#frames.at(-1);
+        const { note = null } = frame;
+        const touched = new Set();
+        // 從最後改的看起：先看到它被拿掉，才知道拿掉之前改的是誰底下的東西
+        for (const { t, key, old } of [...frame].reverse()) {
+          for (const top of t === this.#root ? (key === undefined ? [] : [key]) : [...(owners.get(t) ?? [])]) {
+            touched.add(top);
+            claim(old, top);
+          }
+        }
+        this.undo();
+        walked += 1;
+        const [put, gone] = [{}, []];
+        for (const key of touched) {
+          const text = Object.hasOwn(this.#root, key) ? JSON.stringify(this.#root[key]) : undefined;
+          if (text === undefined) {
+            gone.push(key);
+            continue;
+          }
+          size += text.length;
+          put[key] = JSON.parse(text);
+        }
+        if (size > limit) break;
+        found.push({ note, put, gone });
+      }
+    } finally {
+      for (let i = 0; i < walked; i++) this.redo();
+      this.#frames = frames; // 內容一樣，但原本的還記得哪些是計時改的
+      this.#quiet = false;
     }
-    const base = this.notes.base;
-    for (let i = 0; i < count; i++) this.redo();
-    this.#frames = frames; // 內容一樣，但原本的還記得哪些是計時改的
-    return { steps: found, base };
+    return { steps: found, base: frames[frames.length - found.length - 1]?.note ?? this.#base ?? {} };
   }
 
   /** 把 tail() 留下的步數接回來。現在的狀態不變，只是又可以往回退了。 */

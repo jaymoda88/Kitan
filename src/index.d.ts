@@ -284,13 +284,21 @@ export interface Images {
   /** 染色、裁切過的圖 */
   styled(path: string, look?: { tint?: string; mask?: string }): CanvasImageSource | null;
   resolve(source: string | string[], vars?: Record<string, any>, label?: string): string | null;
+  /** 登記 owner 正在用的圖（每次給完整的一份），記憶體滿了也不會丟；給空的就是不用了 */
+  hold(owner: object, looks?: { path?: string | null; tint?: string | null; mask?: string | null; blink?: string | null }[]): void;
+  /** 快取佔了多少位元組 */
+  readonly memory: { loaded: number; styled: number };
   /** 有圖載完就通知；回傳取消用的函式 */
   onLoad(listener: () => void): () => void;
 }
 
 export interface Ticker {
-  /** draw 的 moving 是 false 時，代表玩家關掉了動態效果 */
-  add(stage: { draw(t: number, dt: number, moving: boolean): void; fps?: number }): { invalidate(): void; stop(): void };
+  /**
+   * draw 的 moving 是 false 時，代表玩家關掉了動態效果。
+   * 回傳 false：不會再動，等 invalidate()。回傳數字：幾毫秒後再畫。不回傳：一直畫。
+   * 給了 el，它不在畫面上時就不畫。
+   */
+  add(stage: { draw(t: number, dt: number, moving: boolean): void | false | number; fps?: number; el?: Element }): { invalidate(): void; stop(): void };
   readonly motion: 'full' | 'off';
 }
 
@@ -450,6 +458,8 @@ export interface Definition {
     allow?(S: State, E: Engine): boolean | string;
     /** 寫在存檔格上的說明 */
     note?(S: State, E: Engine): any;
+    /** 每一格順便留最近幾步，讀檔後還能往回退。0 是不留。預設 10 */
+    history?: number;
     /** 關掉再打開時：ask 先問，auto 直接接最近的存檔，false 連重新整理也從頭 */
     resume?: 'ask' | 'auto' | false;
   };
@@ -882,8 +892,9 @@ export type Save = Omit<SaveInfo, 'slot'> & { state: Record<string, any> };
 
 /** 在瀏覽器裡是 Mise.saves。格子的名字是 slot-1、slot-2…… 和 auto-0、auto-1…… */
 export class Saves {
-  constructor(engine: Engine, options?: { slots?: number; autos?: number; allow?: ((S: State, E: Engine) => boolean | string) | null; note?: ((S: State, E: Engine) => any) | null; backend?: any });
+  constructor(engine: Engine, options?: { slots?: number; autos?: number; allow?: ((S: State, E: Engine) => boolean | string) | null; note?: ((S: State, E: Engine) => any) | null; history?: number; backend?: any });
   readonly slots: number;
+  readonly history: number;
   readonly autos: number;
   readonly rules: { allow: Function | null; note: Function | null };
   /** 現在為什麼不能存；可以存就是 null */
@@ -907,7 +918,7 @@ export class Saves {
   /** 可以貼在聊天室的一串字 */
   code(): Promise<string>;
   readCode(text: string): Promise<void>;
-  /** 重新整理網頁時用的那一份，多留了最近幾步 */
+  /** 重新整理網頁時用的那一份，一定留著最近幾步 */
   keep(): string;
   resume(text: string): void;
   list(): Promise<SaveInfo[]>;

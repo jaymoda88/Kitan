@@ -205,7 +205,7 @@ test('存讀一輪，連選單與後續亂數都一致', async () => {
   await saves.read('slot-1');
   assert.deepEqual(E.store.snapshot(), { ...before, _log: E.store.snapshot()._log });
   assert.deepEqual([E.roll(), E.roll()], rolls);
-  assert.equal(E.canBack, false);
+  assert.equal(E.canBack, true);
 });
 
 test('自動存檔輪替，不會無限增加', async () => {

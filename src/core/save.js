@@ -11,8 +11,9 @@ import { said, translator } from './text.js';
 
 const FORMAT = 1;
 const SLOT = /^(slot|auto)-\d+$/;
-/** 重新整理網頁時，順便留著最近幾步。 */
+/** 存檔順便留著最近幾步，讀回來還能往回退。整份大約最多幾個字，狀態很大時就少留幾步。 */
 const KEEP_STEPS = 10;
+const KEEP_SIZE = 2e6;
 /** 存檔碼解開後最多多大。別人給的可能是故意做得很肥的。 */
 const CODE_LIMIT = 50e6;
 
@@ -75,13 +76,54 @@ export function memoryBackend() {
   };
 }
 
+/**
+ * 文字紀錄每一步幾乎一樣，只留一份：現在的紀錄裡有的寫第幾個，沒有的放進 more。
+ * 十步的歷史就跟一步差不多大。
+ */
+function thin(past, log) {
+  const seen = new Map(log.map((entry, i) => [JSON.stringify(entry), i]));
+  const more = [];
+  const steps = past.steps.map((step) => {
+    if (!step.put._log) return step;
+    const { _log, ...put } = step.put;
+    const lines = _log.map((entry) => {
+      const text = JSON.stringify(entry);
+      if (!seen.has(text)) {
+        seen.set(text, log.length + more.length);
+        more.push(entry);
+      }
+      return seen.get(text);
+    });
+    return { ...step, put, lines };
+  });
+  return { ...past, steps, more };
+}
+
+const fatten = ({ steps, more = [], base }, log) => ({
+  base,
+  steps: steps.map(({ lines, ...step }) => (lines ? { ...step, put: { ...step.put, _log: structuredClone(lines.map((i) => (i < log.length ? log[i] : more[i - log.length]))) } } : step)),
+});
+
+/** 狀態有哪些欄位、各是哪一種。改版後多了欄位，以前那幾步裡沒有，退回去會壞，所以對不上就不要。 */
+function shapeOf(value) {
+  if (kind(value) !== 'object') return kind(value)[0];
+  return `{${Object.keys(value).sort().map((key) => `${key}:${shapeOf(value[key])}`).join()}}`;
+}
+/** 只用來比對是不是同一份，不用防人猜。 */
+const digest = (text) => {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 33) ^ text.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
+};
+
 export class Saves {
-  /** allow(S, E) 回傳 true 才准存，不然回傳原因。note(S, E) 是寫在存檔格上的說明。 */
-  constructor(engine, { slots = 12, autos = 5, allow = null, note = null, backend } = {}) {
+  /** allow(S, E) 回傳 true 才准存，不然回傳原因。note(S, E) 是寫在存檔格上的說明。history 是順便留幾步。 */
+  constructor(engine, { slots = 12, autos = 5, allow = null, note = null, history = KEEP_STEPS, backend } = {}) {
     this.E = engine;
     this.t = engine.t ?? translator();
     this.slots = slots;
     this.autos = autos;
+    this.history = history;
     this.rules = { allow, note };
     this.ready = backend ? Promise.resolve(backend) : openBackend(`mise:${engine.config.id ?? engine.config.title ?? 'game'}`);
   }
@@ -121,6 +163,28 @@ export class Saves {
       state,
       gone: missing(state, this.E.initialState()),
     };
+  }
+
+  /** 最近幾步，跟著 pack() 一起存。 */
+  #past(state, count) {
+    if (!(count > 0)) return {};
+    const { steps, base } = this.E.store.tail(count, KEEP_SIZE);
+    const past = { base, steps: steps.map((step) => ({ ...step, note: JSON.parse(JSON.stringify(step.note)) })) };
+    return { past: { shape: this.#shape(), ...thin(past, state._log ?? []) } };
+  }
+
+  #shape() {
+    return digest(shapeOf(this.E.initialState()));
+  }
+
+  /** 接回最近幾步。改過版的不接：以前的樣子這個版本不一定認得。 */
+  #recall(save) {
+    const { past } = save;
+    if (!past || save.version !== (this.E.config.version ?? 0) || past.shape !== this.#shape()) return;
+    const { steps, base } = fatten(past, save.state._log ?? []);
+    // 可能剛好把某一段刪掉或改名了，那一步之前的就不要了
+    const lost = steps.findIndex(({ put }) => '_passage' in put && !this.E.passages.has(put._passage));
+    this.E.store.recover(lost < 0 ? { steps, base } : { steps: steps.slice(0, lost), base: steps[lost].note });
   }
 
   /**
@@ -172,6 +236,7 @@ export class Saves {
       throw error;
     }
     this.E.store.note({ turn: state._turn, type: 'load', label: null, passage: state._passage });
+    if (trusted) this.#recall(save); // 別人給的存檔就算帶著歷史也不收
   }
 
   /** 是不是這款遊戲、這個版本讀得懂的存檔。 */
@@ -191,19 +256,28 @@ export class Saves {
   async write(slot, extra) {
     checkSlot(slot);
     this.#permit();
-    return this.#put(slot, this.pack(extra));
+    return this.#put(slot, this.#full(extra));
+  }
+
+  /** 存進格子的那一份：現在的狀態，加上最近幾步。 */
+  #full(extra, count = this.history) {
+    const save = this.pack(extra);
+    return { ...save, ...this.#past(save.state, count) };
   }
 
   async #put(slot, save) {
-    await (await this.ready).set(slot, save);
+    const backend = await this.ready;
+    const { past, ...now } = save;
+    // localStorage 只有 5 MB，歷史放不下就只存現在
+    await backend.set(slot, backend.kind === 'localstorage' ? now : save);
     this.E.emit('saved', { slot });
-    return save;
+    return now;
   }
 
   /** 自動存檔輪流寫，最近幾份都留著，不會一次蓋掉。現在不准存就跳過，回傳 null。 */
   async auto(extra) {
     if (this.blocked !== null) return null;
-    const save = this.pack(extra);
+    const save = this.#full(extra);
     const run = async () => {
       if (this.#autoIndex === null) {
         const newest = (await this.list()).filter((s) => s.slot.startsWith('auto-')).sort((a, b) => b.when - a.when)[0];
@@ -257,7 +331,7 @@ export class Saves {
     const backend = await this.ready;
     const keys = (await backend.keys()).filter((key) => SLOT.test(key));
     const saves = await Promise.all(keys.map(async (slot) => ({ slot, save: await backend.get(slot) })));
-    return saves.filter(({ save }) => save?.format === FORMAT).map(({ slot, save: { state, gone, ...info } }) => ({ slot, ...info }));
+    return saves.filter(({ save }) => save?.format === FORMAT).map(({ slot, save: { state, gone, past, ...info } }) => ({ slot, ...info }));
   }
 
   export() {
@@ -265,26 +339,24 @@ export class Saves {
     return JSON.stringify(this.pack());
   }
 
-  /** 重新整理網頁之前留著的那一份：加上最近幾步，回來之後還能往回退。 */
+  /** 重新整理網頁之前留著的那一份：加上最近幾步，回來之後還能往回退。換語言重印文字也靠它，所以一定留。 */
   keep() {
-    return JSON.stringify({ ...this.pack(), lang: this.E.config.lang, past: this.E.store.tail(KEEP_STEPS) });
+    return JSON.stringify({ ...this.#full({}, Math.max(KEEP_STEPS, this.history)), lang: this.E.config.lang });
   }
 
   /** 接回 keep() 留的那一份。只能給自己剛留的。 */
   resume(text) {
-    const { past, ...save } = JSON.parse(text);
-    this.apply(save, { trusted: true });
-    if (!past || save.version !== (this.E.config.version ?? 0)) return;
-    // 開發時可能剛好把某一段刪掉或改名了，那一步之前的就不要了
-    const lost = past.steps.findIndex(({ put }) => '_passage' in put && !this.E.passages.has(put._passage));
-    this.E.store.recover(lost < 0 ? past : { steps: past.steps.slice(0, lost), base: past.steps[lost].note });
+    this.apply(JSON.parse(text), { trusted: true });
   }
 
   /** 全部的存檔格和跨周目記憶包成一段文字，換電腦時用。 */
   async exportAll() {
     const backend = await this.ready;
     const keys = (await backend.keys()).filter((key) => SLOT.test(key));
-    const slots = Object.fromEntries(await Promise.all(keys.map(async (slot) => [slot, await backend.get(slot)])));
+    const slots = Object.fromEntries(await Promise.all(keys.map(async (slot) => {
+      const { past, ...save } = await backend.get(slot); // 匯出的檔案不帶歷史：匯入時反正不收
+      return [slot, save];
+    })));
     return JSON.stringify({ format: FORMAT, kind: 'all', game: this.E.config.id ?? null, slots, memory: this.E.memory.all() });
   }
 

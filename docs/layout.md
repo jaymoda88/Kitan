@@ -332,3 +332,5 @@ on: {
 - `[data-panel="log"]` 會同時選到骨架裡的外框和面板自己。只想改外框，替它加個 class。
 
 骨架在 Shadow DOM 裡，所以 `document.querySelector('.m-left')` 找不到。面板還是照常找得到。
+
+套件或程式後來才加進 `<head>` 的 `<style>`，骨架也吃得到。只有用 `insertRule` 一條一條加的進不去骨架，面板不受影響。

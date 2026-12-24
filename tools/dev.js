@@ -5,14 +5,15 @@ import path from 'node:path';
 import { mapPage } from './map.js';
 import { ENGINE, bundle, mimeOf, readStory, storyFiles, toHtml } from './project.js';
 
-const RELOAD = `<script>new EventSource('/__mise').addEventListener('change',()=>location.reload())</script>`;
+/** 只改到樣式就直接換掉，玩到哪、視窗開著、捲到哪都不動；其他的重新整理。 */
+const RELOAD = `<script>{const live=new EventSource('/__mise');live.addEventListener('change',()=>location.reload());live.addEventListener('style',async()=>{const own=document.querySelector('style[data-mise]');if(own)own.textContent=await(await fetch('/__mise.css')).text()})}</script>`;
 /** 是不是用本機的名字連進來的。 */
 export const isLocal = (host = '') => /^(?:(?:[\w-]+\.)*localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
 const page = (message) =>
   `<!doctype html><meta charset="utf-8"><title>編譯失敗</title><body style="background:#10191b;color:#e6e2d4;font:16px/1.8 system-ui;padding:40px"><h1 style="font-size:20px">劇本還不能執行</h1><pre style="white-space:pre-wrap;color:#e8a08c">${message.replace(/[&<]/g, (c) => (c === '&' ? '&amp;' : '&lt;'))}</pre><p>修好存檔後會自動重新整理。</p>${RELOAD}`;
 
 /**
- * 開發伺服器：存檔就重新整理，遊戲進度會留著。
+ * 開發伺服器：存檔就重新整理，遊戲進度會留著。只改 CSS 的話連重新整理都不用。
  *   /                 遊戲。網址加 ?start=廚房 就從那一段開始
  *   /map              段落地圖
  *   /source/檔名       劇本原文，開發面板點錯誤訊息時用
@@ -20,30 +21,43 @@ const page = (message) =>
 export async function serve(project, port, { start } = {}) {
   const run = Date.now().toString(36);
   let html = '';
+  let css = '';
+  let rest = null; // 樣式以外的部分，跟上次一樣就只換樣式
+  const cache = new Map();
+  const changed = new Set(); // 這次動到哪些檔案
   const clients = new Set();
 
   const rebuild = async () => {
     const began = performance.now();
+    let event = 'change';
+    // 圖片換了內容、檔名沒變時，網頁一個字都不會變，所以還要看動到的是不是只有樣式檔
+    const looks = changed.size > 0 && [...changed].every((file) => /\.(?:css|scss|sass|less|styl)$/i.test(file));
+    changed.clear();
     try {
       if (start) {
         const { passages } = await readStory(project);
         if (passages.length && !passages.some((one) => one.name === start)) throw Object.assign(new Error(`--start：沒有叫「${start}」的段落。`), { friendly: true });
       }
-      const built = await bundle(project, { inline: false, dev: true, start: start ? { passage: start, run } : null });
+      const built = await bundle(project, { inline: false, dev: true, start: start ? { passage: start, run } : null, cache });
       html = toHtml(project, built, RELOAD);
+      const others = toHtml(project, { ...built, css: '' }, RELOAD);
+      if (looks && others === rest) event = 'style';
+      [rest, css] = [others, built.css];
       console.log(`✓ ${Math.round(performance.now() - began)} ms`);
       for (const note of built.notes) console.log(`・ ${note}`);
     } catch (error) {
       html = page(error.message);
+      rest = null;
       console.error(`✗ ${error.friendly ? error.message : error.stack}`);
     }
-    for (const client of clients) client.write('event: change\ndata: 1\n\n');
+    for (const client of clients) client.write(`event: ${event}\ndata: 1\n\n`);
   };
   await rebuild();
 
   let timer;
   const onChange = (_, file) => {
     if (!file || /(^|[\\/])(dist|node_modules|\.)/.test(file)) return;
+    changed.add(file);
     clearTimeout(timer);
     timer = setTimeout(rebuild, 60);
   };
@@ -71,6 +85,10 @@ export async function serve(project, port, { start } = {}) {
       response.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' });
       response.end(body);
     };
+    if (url === '/__mise.css') {
+      send('text/css', css);
+      return;
+    }
     if (url === '/map') {
       send('text/html', await mapPage(project).then((body) => body + RELOAD, (error) => page(error.message)));
       return;

@@ -82,8 +82,11 @@ const fallback = ({ config }) => Object.fromEntries(['id', 'title', 'layout', 'c
 /** 沒有 game.js 時用的定義。 */
 const plainGame = ({ root, config, title }) => ({ id: config.id ?? path.basename(root), title, ...(config.layout ? { layout: config.layout } : {}) });
 
-/** 編譯全部劇本。一次收齊所有錯誤，不必改一個跑一次。 */
-export async function readStory(project) {
+/**
+ * 編譯全部劇本。一次收齊所有錯誤，不必改一個跑一次。
+ * cache 是 Map：開發時留著上次的結果，沒改過的檔案不用再編譯。
+ */
+export async function readStory(project, cache = null) {
   const files = await storyFiles(project);
   const used = new Set(files.map(({ full }) => full));
   const skipped = (await walk(path.join(project.root, 'story'))).filter((file) => !used.has(path.join(project.root, 'story', file)));
@@ -97,14 +100,17 @@ export async function readStory(project) {
   for (const { file, full } of files) {
     const source = await readFile(full, 'utf8');
     sources.push([file, source]);
-    const old = legacy(source);
+    const last = cache?.get(full);
+    const known = last?.source === source ? last : { source, old: legacy(source), result: null };
+    cache?.set(full, known);
+    const { old } = known;
     const flagged = new Set();
     for (const { line, text, sure } of old) {
       if (sure) flagged.add(line);
       (sure ? errors : notes).push(`${file}:${line}  ${text}`);
     }
     try {
-      const result = compile(source, file);
+      const result = (known.result ??= compile(source, file));
       for (const passage of result.passages) {
         const twin = seen.get(passage.name);
         if (twin) errors.push(`${file}:${passage.line}  段落「${passage.name}」重複了，另一個在 ${twin.file}:${twin.line}。`);
@@ -210,7 +216,7 @@ const MEDIA_FILES = /\.(?:mp3|ogg|oga|opus|m4a|aac|flac|wav|mp4|m4v|webm|ogv|mov
 const DATA_FILES = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.woff', '.woff2', '.ttf', '.otf', '.eot'];
 
 /** 打包設定：npm 套件直接 import；套件的 CSS 一律關進 vendor 圖層。 */
-function plugin(project, { story, layouts = {}, data = {}, langs = {}, inline, dev, start = null, entry }) {
+function plugin(project, { story, apart = false, layouts = {}, data = {}, langs = {}, inline, dev, start = null, entry }) {
   const { root } = project;
   return {
     name: 'mise',
@@ -239,7 +245,7 @@ function plugin(project, { story, layouts = {}, data = {}, langs = {}, inline, d
         return { contents: entry ?? lines.join('\n'), resolveDir: root };
       });
       b.onLoad({ filter: /^mise:game$/, namespace: 'mise' }, () => ({ contents: `export default ${JSON.stringify(plainGame(project))}` }));
-      b.onLoad({ filter: /^mise:story$/, namespace: 'mise' }, () => ({ contents: story.code }));
+      b.onLoad({ filter: /^mise:story$/, namespace: 'mise' }, () => ({ contents: apart ? 'export default globalThis.__miseStory;' : story.code }));
       b.onLoad({ filter: /^mise:layouts$/, namespace: 'mise' }, () => ({ contents: `export default ${JSON.stringify(layouts)}` }));
       b.onLoad({ filter: /^mise:data$/, namespace: 'mise' }, () => ({ contents: JSON.stringify(data), loader: 'json' }));
       // 劇本原文和翻譯壓縮著放。mise.json 寫 "mods": false 又沒有翻譯的話，就不附原文
@@ -346,9 +352,12 @@ function within({ root }, file) {
   return (near ?? path.relative(root, full)).split(path.sep).join('/');
 }
 
-/** start 是 { passage, run }：開發時直接從那一段開始，見 src/index.js 的 boot()。 */
-export async function bundle(project, { inline = true, dev = false, minify = !dev, start = null } = {}) {
-  const story = await readStory(project);
+/**
+ * start 是 { passage, run }：開發時直接從那一段開始，見 src/index.js 的 boot()。
+ * 開發時劇本不經過 esbuild，另外放成一個 <script>：幾萬段的劇本有幾十 MB，重印一遍要好幾秒，瀏覽器自己讀很快。
+ */
+export async function bundle(project, { inline = true, dev = false, minify = !dev, start = null, cache = null } = {}) {
+  const story = await readStory(project, cache);
   const { data, errors: wrong, notes: about } = await readData(project);
   const { langs, errors: wrongWords, notes: aboutWords } = await readLangs(project);
   if (story.errors.length || wrong.length || wrongWords.length) throw friendly([...story.errors, ...wrong, ...wrongWords].join('\n'));
@@ -368,7 +377,7 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
     logLevel: 'silent',
     loader: { ...Object.fromEntries(DATA_FILES.map((ext) => [ext, 'dataurl'])), ...textLoaders },
     define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', global: 'globalThis' },
-    plugins: [plugin(project, { story, layouts, data, langs, inline, dev, start }), ...(await ownPlugins(project))],
+    plugins: [plugin(project, { story, apart: dev, layouts, data, langs, inline, dev, start }), ...(await ownPlugins(project))],
   }).catch((error) => {
     // esbuild 的路徑從執行指令的資料夾算起，作者看的是從遊戲的資料夾算起
     const text = (error.errors ?? []).map((e) => `${e.location ? `${within(project, e.location.file)}:${e.location.line}  ` : ''}${e.text}`).join('\n');
@@ -379,7 +388,7 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
   const vendor = await Promise.all(classic.map(async (file) => ({ file, code: await readFile(path.join(project.root, 'vendor', file), 'utf8') })));
   // 樣式寫錯時 esbuild 只提醒，畫面卻會少一塊
   const warnings = result.warnings.filter(({ location }) => location && !/^(?:\.\.|node_modules)\//.test(within(project, location.file)) && /\.s?css$/.test(location.file)).map(({ text, location }) => `${within(project, location.file)}:${location.line}  ${text}`);
-  return { js: pick('.js'), css: pick('.css'), vendor, warnings, notes: [...story.notes, ...about, ...aboutWords, ...notes], ...(await readShell(project, inline)) };
+  return { js: pick('.js'), css: pick('.css'), story: dev ? story.code.replace('export default ', 'globalThis.__miseStory=') : null, vendor, warnings, notes: [...story.notes, ...about, ...aboutWords, ...notes], ...(await readShell(project, inline)) };
 }
 
 /** 內嵌腳本時，字串裡的 </script 與 <!-- 會讓瀏覽器提早結束標籤。 */
@@ -419,8 +428,8 @@ const before = (html, tag, text) => {
   return `${html.slice(0, at)}${text}\n${html.slice(at)}`;
 };
 
-export function toHtml(project, { js, css, vendor, shell = null, icon = null }, extra = '') {
-  const scripts = vendor.map(({ file, code }) => `<script data-vendor="${escape(file)}">${safeScript(code)}</script>`).join('\n');
+export function toHtml(project, { js, css, vendor, story = null, shell = null, icon = null }, extra = '') {
+  const scripts = [...vendor.map(({ file, code }) => `<script data-vendor="${escape(file)}">${safeScript(code)}</script>`), ...(story ? [`<script>${safeScript(story)}</script>`] : [])].join('\n');
   const { description } = project.config;
   if (shell) {
     const head = [

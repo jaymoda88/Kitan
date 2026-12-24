@@ -6,6 +6,8 @@
  * 換差分時舊圖淡出、新圖淡入，不會閃。
  */
 
+import { lively } from './ticker.js';
+
 const FADE = 180;
 const call = (value, ...args) => (typeof value === 'function' ? value(...args) : value);
 
@@ -101,6 +103,7 @@ function layered(stage, def, { E, S, images, ticker }) {
       slot.vars = vars;
     }
     first = false;
+    images.hold(canvas, layers.flatMap(({ now, old }) => [now, old]).filter((look) => look?.path));
     task.invalidate();
   }
 
@@ -142,6 +145,7 @@ function layered(stage, def, { E, S, images, ticker }) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, w, h);
     let fading = false;
+    let rest = Infinity; // 幾毫秒之後才會再變
     for (const slot of layers) {
       let blinking = false;
       if (slot.now?.blink && moving) {
@@ -149,7 +153,9 @@ function layered(stage, def, { E, S, images, ticker }) {
         const length = slot.layer.blink.for ?? 130;
         if (now > slot.nextBlink + length) slot.nextBlink = now + min + Math.random() * (max - min);
         blinking = now >= slot.nextBlink;
+        rest = Math.min(rest, slot.nextBlink + (blinking ? length + 1 : 0) - now);
       }
+      if ((slot.now || slot.old) && lively(slot.layer)) rest = 0;
       const progress = moving ? Math.min(1, (now - slot.since) / FADE) : 1;
       if (slot.old && progress < 1) {
         // 舊圖留到新圖淡入完成；兩張都有時舊圖先墊滿，避免中途透出底色。
@@ -161,8 +167,9 @@ function layered(stage, def, { E, S, images, ticker }) {
     }
     ctx.globalAlpha = 1;
     if (fading) task.invalidate();
+    return rest === Infinity ? false : rest;
   }
 
-  const task = ticker.add({ draw, fps: def.fps ?? 30 });
-  return { sync, redraw: task.invalidate, stop: task.stop };
+  const task = ticker.add({ draw, fps: def.fps ?? 30, el: canvas });
+  return { sync, redraw: task.invalidate, stop: () => (images.hold(canvas), task.stop()) };
 }

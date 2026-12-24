@@ -4,6 +4,7 @@
  */
 
 import { SCENE_FX } from './scene-fx.js';
+import { lively } from './ticker.js';
 
 const SPEED = 38; // 每秒像素
 const call = (value, ...args) => (typeof value === 'function' ? value(...args) : value);
@@ -91,6 +92,7 @@ export function scenePanel(el, api) {
         walk(person, exit);
       }
     }
+    images.hold(canvas, [...layers.map(({ path }) => ({ path })), ...[...people.values()].map(({ src }) => ({ path: src }))]);
     task.invalidate();
   }
 
@@ -130,8 +132,7 @@ export function scenePanel(el, api) {
 
     // 站定之後照目前的行為播放；一輪播完再抽下一個，待機才不會整齊得像機器。
     const { anims } = person.who.def.sprite ?? {};
-    const act = person.who.def.acts?.[person.act];
-    const pool = [act?.anim ?? act?.anims ?? person.who.def.idle ?? 'idle'].flat().map((a) => (typeof a === 'string' ? { anim: a, weight: 1 } : a));
+    const pool = poolOf(person).map((a) => (typeof a === 'string' ? { anim: a, weight: 1 } : a));
     const current = anims?.[person.anim];
     const inPool = pool.some((option) => option.anim === person.anim);
     const finished = current && t - person.at >= (current.count / (current.fps ?? 4)) * 1000;
@@ -150,11 +151,18 @@ export function scenePanel(el, api) {
     return true;
   }
 
+  const animOf = ({ who: { def: { sprite } }, anim }) => sprite?.anims?.[anim] ?? sprite?.anims?.idle ?? { row: 0, count: 1 };
+  const poolOf = ({ who: { def: one }, act }) => [one.acts?.[act]?.anim ?? one.acts?.[act]?.anims ?? one.idle ?? 'idle'].flat();
+  const flashOf = (person, t) => (person.flash && t < person.flash.until ? person.flash.mark : null);
+
+  /** 走路、播動作、頭上有符號，都要一直畫。 */
+  const busy = (person, t) => person.path.length > 0 || animOf(person).count > 1 || poolOf(person).length > 1 || Boolean(MARKS[flashOf(person, t) ?? person.who.mark]);
+
   function drawPerson(person, t) {
     const { sprite } = person.who.def;
     const image = images.get(person.src);
     if (!sprite || !image) return;
-    const anim = sprite.anims?.[person.anim] ?? sprite.anims?.idle ?? { row: 0, count: 1 };
+    const anim = animOf(person);
     const frame = Math.floor(((t - person.at) * (anim.fps ?? 4)) / 1000) % anim.count;
     const { w, h } = sprite;
     const [fx, fy] = sprite.foot ?? [w / 2, h];
@@ -168,8 +176,7 @@ export function scenePanel(el, api) {
   }
 
   function drawMark(person, t) {
-    const flash = person.flash && t < person.flash.until ? person.flash.mark : null;
-    const pattern = MARKS[flash ?? person.who.mark];
+    const pattern = MARKS[flashOf(person, t) ?? person.who.mark];
     if (!pattern || person.path.length) return;
     const { sprite } = person.who.def;
     const lift = Math.round(Math.sin(t / 260));
@@ -224,7 +231,7 @@ export function scenePanel(el, api) {
   }
 
   function draw(t, dt, moving) {
-    if (!def) return;
+    if (!def) return false;
     for (const person of [...people.values()]) step(person, t, dt, moving);
     ctx.clearRect(0, 0, ...def.size);
     // z 用「腳踩在哪一條線」來比，前景桌椅設成自己的底線就會正確遮住人。
@@ -236,9 +243,11 @@ export function scenePanel(el, api) {
     if (light) drawLight(t);
     for (const slot of layers) if (slot.visible && slot.layer.glow) drawLayer(slot, t, dt);
     for (const person of people.values()) drawMark(person, t);
+    if (light?.lamps?.some(({ flicker }) => flicker) || layers.some((slot) => slot.visible && lively(slot.layer)) || [...people.values()].some((person) => busy(person, t))) return undefined;
+    return false;
   }
 
-  const task = ticker.add({ draw, fps: 30 });
+  const task = ticker.add({ draw, fps: 30, el: canvas });
   let shown;
   effect(() => {
     const cut = shown !== S._scene || api.isCut();
@@ -257,10 +266,12 @@ export function scenePanel(el, api) {
 
   cleanup(images.onLoad(task.invalidate));
   cleanup(task.stop);
+  cleanup(() => images.hold(canvas));
   cleanup(
     E.on('emote', ({ id, mark }) => {
       const person = people.get(id);
       if (person) person.flash = { mark, until: performance.now() + 1800 };
+      task.invalidate();
     }),
   );
 }

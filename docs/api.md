@@ -190,8 +190,8 @@ directives: {
 | `dialog({ title, mount(el, { close }) { … } })` | 當場畫一個視窗。回傳關掉它的函式 |
 | `open.saves()` `open.settings()` | 打開存檔、設定視窗 |
 | `settings` | 玩家的設定，見下面 |
-| `images` | 圖片工具：`get(路徑)` 載好了就給圖、沒載好給 `null`，`styled(路徑, { tint, mask })` 是染色過的，`resolve([路徑, 備用])` 找第一個存在的，`url(路徑)` 是網址，`load(路徑)` 等到載好，`onLoad(…)` 有圖載完就通知 |
-| `ticker` | 共用的動畫迴圈：`ticker.add({ fps: 30, draw(t, dt, moving) { … } })`，回傳 `invalidate()` 和 `stop()`。分頁看不到時會停；玩家關掉動態效果時 `moving` 是 `false` |
+| `images` | 圖片工具：`get(路徑)` 載好了就給圖、沒載好給 `null`，`styled(路徑, { tint, mask })` 是染色過的，`resolve([路徑, 備用])` 找第一個存在的，`url(路徑)` 是網址，`load(路徑)` 等到載好，`onLoad(…)` 有圖載完就通知。快取滿了會丟掉最久沒用的；一直要用的圖用 `hold(自己, [{ path, tint, mask }])` 登記，每次給完整的一份，不用了就 `hold(自己)`。`memory` 是目前佔幾個位元組 |
+| `ticker` | 共用的動畫迴圈：`ticker.add({ fps: 30, draw(t, dt, moving) { … } })`，回傳 `invalidate()` 和 `stop()`。`draw` 回傳 `false` 是不會再動，等 `invalidate()` 才畫；回傳數字是幾毫秒後再畫；不回傳就一直畫。加上 `el: 畫布`，它不在畫面上時就不畫。分頁看不到時會停；玩家關掉動態效果時 `moving` 是 `false` |
 | `isCut()` | 現在是開場、讀檔或回上一步，不要播過場 |
 | `child()` `dispose()` | 開一份可以單獨收掉的工具、把它收掉 |
 
@@ -230,7 +230,7 @@ directives: {
 | `await saves.importAll(文字)` | 讀進整包，回傳寫了哪幾格 `slots`、蓋掉哪幾格 `taken`。第二個給 `{ check: true }` 就只看不寫 |
 | `await saves.code()` `await saves.readCode(文字)` | 目前進度變成一串可以貼上的字、讀進那串字 |
 | `saves.blocked` | 現在為什麼不能存，可以存就是 `null`。`saves.rules` 是 `game.js` 寫的 `allow` 和 `note` |
-| `saves.keep()` `saves.resume(文字)` | 重新整理網頁時用的那一份，多留了最近幾步。只能讀自己剛留的 |
+| `saves.keep()` `saves.resume(文字)` | 重新整理網頁時用的那一份，一定留著最近幾步。只能讀自己剛留的。平常存進格子的步數看 `saves.history` |
 | `saves.slots` `saves.autos` | 手動有幾格、自動留幾份 |
 | `(await saves.ready).kind` | 存在哪：`indexeddb` `localstorage`，或 `memory`（這個瀏覽器不讓存，關掉就沒了） |
 

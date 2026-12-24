@@ -13,7 +13,7 @@ import { draw } from './draw.js';
 import { make } from './prose.js';
 
 export function layoutSystem(app, api, run) {
-  const { E, S, effect } = api;
+  const { E, S, effect, cleanup } = api;
   const root = app.attachShadow({ mode: 'open' });
   const panels = []; // { el, id, region }
   const remembered = new Map(); // 版面名稱 → 骨架裡各個捲動框的位置
@@ -22,7 +22,8 @@ export function layoutSystem(app, api, run) {
   let shown = null;
   let anchor = null;
   // 沒有名字的 <slot> 收下面板以外的東西：視窗、通知、開發面板。所以它們在任何版面都看得到。
-  root.append(...styles(), frame, make('slot'));
+  root.append(frame, make('slot'));
+  cleanup(followStyles(root, app));
 
   const assign = ({ el, id, region }) => {
     const has = (kind, name) => frame.querySelector(`slot[name="${CSS.escape(`${kind}:${name}`)}"]`);
@@ -183,15 +184,41 @@ export function layoutSystem(app, api, run) {
   };
 }
 
-/** 骨架在 Shadow DOM 裡，外面的樣式進不來，所以整份複製一份進去。作者不用管這件事。 */
-function styles() {
-  const own = document.querySelectorAll('style[data-mise]');
-  return [...(own.length ? own : document.querySelectorAll('style, link[rel~="stylesheet"]'))].map((source) => {
+/**
+ * 骨架在 Shadow DOM 裡，外面的樣式進不來，所以整份複製一份進去。作者不用管這件事。
+ * 之後才加、改、拿掉的也跟著換：套件常常等到用的時候才放樣式，開發時改 style.css 也是。
+ * 用 insertRule 一條一條加的看不到，那種的要自己處理。
+ */
+function followStyles(root, app) {
+  const copies = new Map();
+  const copyOf = (source) => {
     const copy = source.cloneNode(true);
     copy.addEventListener('load', () => translate(copy.sheet), { once: true });
-    queueMicrotask(() => translate(copy.sheet));
     return copy;
+  };
+  const sync = (stale = new Set()) => {
+    const sources = [...document.querySelectorAll('style, link[rel~="stylesheet"]')].filter((node) => !app.contains(node));
+    const old = [...copies].filter(([source]) => stale.has(source) || !sources.includes(source));
+    for (const [source] of old) copies.delete(source);
+    let next = root.firstChild;
+    for (const source of sources) {
+      if (!copies.has(source)) copies.set(source, copyOf(source));
+      const copy = copies.get(source);
+      while (old.some(([, gone]) => gone === next)) next = next.nextSibling;
+      if (copy === next) next = next.nextSibling;
+      else root.insertBefore(copy, next);
+      translate(copy.sheet);
+    }
+    for (const [, copy] of old) copy.remove(); // 新的放好才拿掉舊的
+  };
+  sync();
+  const watcher = new MutationObserver((records) => {
+    const near = ({ target }) => (target.nodeType === 1 ? target : target.parentElement)?.closest('style, link');
+    const stale = new Set(records.map(near).filter(Boolean));
+    if (stale.size || records.some(({ addedNodes, removedNodes }) => [...addedNodes, ...removedNodes].some((node) => /^(?:style|link)$/.test(node.localName)))) sync(stale);
   });
+  watcher.observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['media', 'href', 'rel', 'disabled'] });
+  return () => watcher.disconnect();
 }
 
 /**
