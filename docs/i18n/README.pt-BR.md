@@ -11,7 +11,7 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ade80?style=for-the-badge" alt="License MIT"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node >=20">
   <img src="https://img.shields.io/badge/tests-511_passing-22c55e?style=for-the-badge" alt="511 Tests Passing">
-  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_Parity-85%25-a78bfa?style=for-the-badge" alt="SugarCube 2 Parity 85%"></a>
+  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_Parity-69%25_completo_%C2%B7_85%25_com_parcial-a78bfa?style=for-the-badge" alt="SugarCube 2 Parity: 69% completo · 85% com parcial"></a>
   <a href="https://github.com/jaymoda88/Kitan/stargazers"><img src="https://img.shields.io/github/stars/jaymoda88/Kitan?style=for-the-badge&color=facc15" alt="GitHub Stars"></a>
 </p>
 
@@ -42,11 +42,11 @@ O mesmo motor criando mundos visuais totalmente diferentes:
   <tr>
     <td width="50%" align="center">
       <a href="https://jaymoda88.github.io/Kitan/?lang=en"><img src="../assets/shot-playground.jpg" alt="Kitan Live Playground"></a><br>
-      <strong>Playground online</strong> — Edite `.kitan` + CSS ao vivo e exporte HTML único
+      <strong>Playground online</strong> — Edite <code>.kitan</code> + CSS ao vivo e exporte HTML único
     </td>
     <td width="50%" align="center">
       <img src="../assets/shot-harbor.jpg" alt="Estalagem do Porto"><br>
-      <strong>Harbor Inn</strong> — Palco multipersonagem, áreas `@click`, NPCs e retratos em camadas
+      <strong>Harbor Inn</strong> — Palco multipersonagem, áreas <code>@click</code>, NPCs e retratos em camadas
     </td>
   </tr>
   <tr>
@@ -67,7 +67,9 @@ O mesmo motor criando mundos visuais totalmente diferentes:
 :: Kitchen
 @scene kitchen
 @show lin at=left
-{if $temp < 35}[lin calm] Seus dedos ainda estão tremendo.{/if}
+@if $temp < 35
+[lin calm] Seus dedos ainda estão tremendo.
+@end
 
 @group Actions
 + Tomar uma tigela de sopa quente

@@ -11,7 +11,7 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ade80?style=for-the-badge" alt="License MIT"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node >=20">
   <img src="https://img.shields.io/badge/tests-511_passing-22c55e?style=for-the-badge" alt="511 Tests Passing">
-  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_互換度-85%25-a78bfa?style=for-the-badge" alt="SugarCube 2 互換度 85%"></a>
+  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_互換度-69%25_%E5%AE%8C%E5%85%A8%EF%BC%8F85%25_%E9%83%A8%E5%88%86%E5%AF%BE%E5%BF%9C%E8%BE%BC%E3%81%BF-a78bfa?style=for-the-badge" alt="SugarCube 2 互換度: 69% 完全／85% 部分対応込み"></a>
   <a href="https://github.com/jaymoda88/Kitan/stargazers"><img src="https://img.shields.io/github/stars/jaymoda88/Kitan?style=for-the-badge&color=facc15" alt="GitHub Stars"></a>
 </p>
 
@@ -42,11 +42,11 @@
   <tr>
     <td width="50%" align="center">
       <a href="https://jaymoda88.github.io/Kitan/?lang=ja"><img src="../assets/shot-playground.jpg" alt="Kitan Live Playground"></a><br>
-      <strong>ライブ Web Playground</strong> — `.kitan` と CSS を左右並べて即時コンパイル＆書き出し
+      <strong>ライブ Web Playground</strong> — <code>.kitan</code> と CSS を左右並べて即時コンパイル＆書き出し
     </td>
     <td width="50%" align="center">
       <img src="../assets/shot-harbor.jpg" alt="港宿 マルチキャラ舞台とホットスポット"><br>
-      <strong>雨夜の港宿</strong> — 複数立ち絵ステージ、背景クリック、`@click`・NPC スケジュール・着せ替え
+      <strong>雨夜の港宿</strong> — 複数立ち絵ステージ、背景クリック、<code>@click</code>・NPC スケジュール・着せ替え
     </td>
   </tr>
   <tr>
@@ -67,7 +67,9 @@
 :: Kitchen
 @scene kitchen
 @show lin at=left
-{if $temp < 35}[lin calm] 指先がまだ震えている。{/if}
+@if $temp < 35
+[lin calm] 指先がまだ震えている。
+@end
 
 @group Actions
 + 温かいスープを飲む

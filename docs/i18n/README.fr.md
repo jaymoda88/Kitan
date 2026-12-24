@@ -11,7 +11,7 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ade80?style=for-the-badge" alt="License MIT"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node >=20">
   <img src="https://img.shields.io/badge/tests-511_passing-22c55e?style=for-the-badge" alt="511 Tests Passing">
-  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_Parity-85%25-a78bfa?style=for-the-badge" alt="SugarCube 2 Parity 85%"></a>
+  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_Parity-69%25_complet_%C2%B7_85%25_avec_partiel-a78bfa?style=for-the-badge" alt="SugarCube 2 Parity: 69% complet · 85% avec partiel"></a>
   <a href="https://github.com/jaymoda88/Kitan/stargazers"><img src="https://img.shields.io/github/stars/jaymoda88/Kitan?style=for-the-badge&color=facc15" alt="GitHub Stars"></a>
 </p>
 
@@ -42,11 +42,11 @@ Un seul moteur pour des univers radicalement différents :
   <tr>
     <td width="50%" align="center">
       <a href="https://jaymoda88.github.io/Kitan/?lang=en"><img src="../assets/shot-playground.jpg" alt="Kitan Live Playground"></a><br>
-      <strong>Playground en ligne</strong> — Édition `.kitan` + CSS côte à côte & export HTML autonome
+      <strong>Playground en ligne</strong> — Édition <code>.kitan</code> + CSS côte à côte & export HTML autonome
     </td>
     <td width="50%" align="center">
       <img src="../assets/shot-harbor.jpg" alt="Auberge du port"><br>
-      <strong>Harbor Inn</strong> — Scène multi-personnages, zones `@click`, PNJ planifiés & portraits à calques
+      <strong>Harbor Inn</strong> — Scène multi-personnages, zones <code>@click</code>, PNJ planifiés & portraits à calques
     </td>
   </tr>
   <tr>
@@ -67,7 +67,9 @@ Un seul moteur pour des univers radicalement différents :
 :: Kitchen
 @scene kitchen
 @show lin at=left
-{if $temp < 35}[lin calm] Vos doigts tremblent encore.{/if}
+@if $temp < 35
+[lin calm] Vos doigts tremblent encore.
+@end
 
 @group Actions
 + Boire un bol de soupe chaude

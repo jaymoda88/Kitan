@@ -9,7 +9,7 @@ const AREAS = ['入口', '動畫區', '圖表區', '水族區', '舊工具區'];
 const KEEP = 24; // 走勢圖只留最近幾步
 
 export default defineGame({
-  id: 'kitan-libs',
+  id: 'mise-libs', // 存檔靠這個代號找，引擎改名後也不要換
   version: 1,
   title: '套件展示間',
   start: '入口',

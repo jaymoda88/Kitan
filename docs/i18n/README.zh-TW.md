@@ -11,7 +11,7 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ade80?style=for-the-badge" alt="License MIT"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node >=20">
   <img src="https://img.shields.io/badge/tests-511_passing-22c55e?style=for-the-badge" alt="511 Tests Passing">
-  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_對標-85%25-a78bfa?style=for-the-badge" alt="SugarCube 2 對標 85%"></a>
+  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_對標-69%25_%E5%AE%8C%E6%95%B4%EF%BC%8F85%25_%E5%90%AB%E9%83%A8%E5%88%86-a78bfa?style=for-the-badge" alt="SugarCube 2 對標: 69% 完整／85% 含部分"></a>
   <a href="https://github.com/jaymoda88/Kitan/stargazers"><img src="https://img.shields.io/github/stars/jaymoda88/Kitan?style=for-the-badge&color=facc15" alt="GitHub Stars"></a>
 </p>
 
@@ -42,7 +42,7 @@
   <tr>
     <td width="50%" align="center">
       <a href="https://jaymoda88.github.io/Kitan/?lang=zh-Hant"><img src="../assets/shot-playground.jpg" alt="Kitan 線上 Playground"></a><br>
-      <strong>線上 Live Playground</strong> — 左右即時編譯 `.kitan`／CSS 並匯出單檔遊戲
+      <strong>線上 Live Playground</strong> — 左右即時編譯 <code>.kitan</code>／CSS 並匯出單檔遊戲
     </td>
     <td width="50%" align="center">
       <img src="../assets/shot-harbor.jpg" alt="雨港旅店 多角色舞台與熱區"><br>
@@ -67,7 +67,9 @@
 :: 廚房
 @scene 廚房
 @show 林 at=left
-{if $體溫 < 35}[林 平靜] 你的手指還在抖。{/if}
+@if $體溫 < 35
+[林 平靜] 你的手指還在抖。
+@end
 
 @group 當下
 + 喝一碗熱湯

@@ -11,7 +11,7 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ade80?style=for-the-badge" alt="License MIT"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node >=20">
   <img src="https://img.shields.io/badge/tests-511_passing-22c55e?style=for-the-badge" alt="511 Tests Passing">
-  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_호환-85%25-a78bfa?style=for-the-badge" alt="SugarCube 2 호환 85%"></a>
+  <a href="../sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_호환-69%25_%EC%99%84%EC%A0%84%EF%BC%8F85%25_%EB%B6%80%EB%B6%84_%ED%8F%AC%ED%95%A8-a78bfa?style=for-the-badge" alt="SugarCube 2 호환: 69% 완전／85% 부분 포함"></a>
   <a href="https://github.com/jaymoda88/Kitan/stargazers"><img src="https://img.shields.io/github/stars/jaymoda88/Kitan?style=for-the-badge&color=facc15" alt="GitHub Stars"></a>
 </p>
 
@@ -42,11 +42,11 @@
   <tr>
     <td width="50%" align="center">
       <a href="https://jaymoda88.github.io/Kitan/?lang=ko"><img src="../assets/shot-playground.jpg" alt="Kitan Live Playground"></a><br>
-      <strong>온라인 Live Playground</strong> — `.kitan` + CSS 실시간 컴파일 및 단일 HTML 내보내기
+      <strong>온라인 Live Playground</strong> — <code>.kitan</code> + CSS 실시간 컴파일 및 단일 HTML 내보내기
     </td>
     <td width="50%" align="center">
       <img src="../assets/shot-harbor.jpg" alt="항구 여관 다중 캐릭터 무대"><br>
-      <strong>항구 여관</strong> — 다중 캐릭터 무대, `@click` 배경 핫스팟, NPC 일과, 복장 교체 스탠딩
+      <strong>항구 여관</strong> — 다중 캐릭터 무대, <code>@click</code> 배경 핫스팟, NPC 일과, 복장 교체 스탠딩
     </td>
   </tr>
   <tr>
@@ -67,7 +67,9 @@
 :: Kitchen
 @scene kitchen
 @show lin at=left
-{if $temp < 35}[lin calm] 손끝이 아직 떨리고 있습니다.{/if}
+@if $temp < 35
+[lin calm] 손끝이 아직 떨리고 있습니다.
+@end
 
 @group Actions
 + 따뜻한 수프 마시기

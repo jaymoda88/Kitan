@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ade80?style=for-the-badge" alt="License MIT"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node >=20">
   <img src="https://img.shields.io/badge/tests-511_passing-22c55e?style=for-the-badge" alt="511 Tests Passing">
-  <a href="docs/sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_Parity-85%25-a78bfa?style=for-the-badge" alt="85% SugarCube 2 Parity"></a>
+  <a href="docs/sugarcube.md"><img src="https://img.shields.io/badge/SugarCube_2_Parity-69%25_full_%C2%B7_85%25_incl._partial-a78bfa?style=for-the-badge" alt="SugarCube 2 Parity: 69% full · 85% incl. partial"></a>
   <a href="https://github.com/jaymoda88/Kitan/stargazers"><img src="https://img.shields.io/github/stars/jaymoda88/Kitan?style=for-the-badge&color=facc15" alt="GitHub Stars"></a>
 </p>
 
@@ -67,7 +67,9 @@ Same engine—four completely different visual worlds, from pixel-art harbor mys
 :: Kitchen
 @scene kitchen
 @show lin at=left
-{if $temp < 35}[lin calm] Your fingers are still trembling.{/if}
+@if $temp < 35
+[lin calm] Your fingers are still trembling.
+@end
 
 @group Actions
 + Drink a bowl of hot soup
