@@ -3,9 +3,15 @@
  *
  * - 自動播放：等打字機結束、依字數停留後推進；遇到分支、結局或視窗會自動停下。
  * - 快轉已讀：走過才快轉，遇到未讀段落、分支或結局會停；按住 Ctrl 也會暫時快轉。
+ * - 兩種都只按「往下走」的選項：會到別段的，或用一次就沒了的。買東西這種能一直按的要玩家自己按；
+ *   繞回這次已經走過的段落也會停，才不會無止盡地轉圈。
  */
 
 import { focused, isTyping } from './prose.js';
+
+/** 按住 Ctrl 多久才算要快轉。Ctrl+C 這種組合鍵不算。 */
+const HOLD = 300;
+const goesOn = (item) => !item.locked && item.to !== '@back' && Boolean(item.to || item.once);
 
 export function autoSystem(app, api) {
   const { E, S, on, signal, cleanup } = api;
@@ -45,6 +51,28 @@ export function autoSystem(app, api) {
   const state = { mode: 'off' };
   let holding = false;
   let timer = 0;
+  let pending = null; // 排好要按的是哪一個
+  let press = 0; // Ctrl 按下去了，還沒久到算「按住」
+  let trail = new Set(); // 這次自動走過的段落
+  let entered = 0; // 目前這一段是第幾次進來，用來分辨「又進來一次」和「還在原地」
+  let looped = false;
+  let pushed = null; // 正在替玩家按的那一個
+
+  const visits = () => S._visits?.[S._passage] ?? 0;
+  const begin = () => {
+    trail = new Set([S._passage]);
+    entered = visits();
+    looped = false;
+  };
+  const step = () => {
+    if (S._passage === active && visits() === entered) {
+      if (pushed && nextChoice()?.id === pushed) looped = true; // 按了還在原地，同一個又在等著被按
+      return;
+    }
+    looped = trail.has(S._passage);
+    trail.add(S._passage);
+    entered = visits();
+  };
 
   const mode = () => {
     E.store.track(state, 'mode');
@@ -52,6 +80,7 @@ export function autoSystem(app, api) {
   };
   const setMode = (next) => {
     if (state.mode === next) return;
+    if (next !== 'off') begin();
     state.mode = next;
     E.store.trigger(state, 'mode');
     schedule();
@@ -63,14 +92,34 @@ export function autoSystem(app, api) {
     if (E.busy || S._dialogs?.length || app.querySelector('dialog[open]')) return null;
     if (focused()?.closest?.('input, textarea, select, [contenteditable]')) return null;
     const list = E.menu();
-    return list.length === 1 && !list[0].locked ? list[0] : null;
+    return list.length === 1 && goesOn(list[0]) ? list[0] : null;
   };
 
-  function schedule() {
-    clearTimeout(timer);
+  const wait = (ms, id, run) => {
+    pending = id;
+    timer = setTimeout(() => {
+      pending = null;
+      run();
+    }, ms);
+  };
+  const choose = (id) => {
+    if (nextChoice()?.id !== id) return schedule();
+    pushed = id;
+    try {
+      E.choose(id);
+    } finally {
+      pushed = null;
+    }
+  };
+
+  /** keep：同一個選項已經在倒數就讓它繼續，@every 每跳一下才不會又從頭等。 */
+  function schedule({ keep = false } = {}) {
     const now = effective();
+    const next = now === 'off' || looped ? null : nextChoice();
+    if (keep && next && pending === next.id) return;
+    clearTimeout(timer);
+    pending = null;
     if (now === 'off') return;
-    const next = nextChoice();
     if (!next) {
       if (state.mode !== 'off') setMode('off');
       return;
@@ -80,30 +129,35 @@ export function autoSystem(app, api) {
         if (state.mode === 'skip') setMode('off');
         return;
       }
-      timer = setTimeout(() => {
-        if (effective() === 'skip' && wasRead && nextChoice()?.id === next.id) E.choose(next.id);
-      }, 80);
+      wait(80, next.id, () => choose(next.id));
       return;
     }
     if (app.querySelector('.fx-type:not(.is-done)')) {
-      timer = setTimeout(schedule, 200);
+      wait(200, next.id, schedule);
       return;
     }
     const chars = [...app.querySelectorAll('.m-entry:not(.is-old)')].reduce((sum, node) => sum + node.textContent.trim().length, 0);
     const delay = Math.max(1200, Math.min(6000, chars * 45 + 900));
-    timer = setTimeout(() => {
-      if (effective() === 'auto' && nextChoice()?.id === next.id) E.choose(next.id);
-    }, delay);
+    wait(delay, next.id, () => choose(next.id));
   }
+
+  const release = () => {
+    clearTimeout(press);
+    press = 0;
+    if (!holding) return;
+    holding = false;
+    schedule();
+  };
 
   on('start', () => {
     active = null;
     enter();
     setMode('off');
   });
-  on('turn:done', () => {
+  on('turn:done', ({ input } = {}) => {
+    step();
     enter();
-    schedule();
+    schedule({ keep: input?.type === 'timer' });
   });
   on('load', () => {
     active = S._passage;
@@ -116,24 +170,25 @@ export function autoSystem(app, api) {
   app.addEventListener('click', (event) => {
     if (event.target.closest?.('.m-choice, .m-link, .m-area')) setMode('off');
   }, { signal });
-  document.addEventListener('visibilitychange', schedule, { signal });
+  document.addEventListener('visibilitychange', () => schedule(), { signal });
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Control' || holding || isTyping(event.target)) return;
-    holding = true;
-    schedule();
+    if (event.key !== 'Control') return release();
+    if (holding || press || isTyping(event)) return;
+    press = setTimeout(() => {
+      press = 0;
+      holding = true;
+      if (state.mode === 'off') begin();
+      schedule();
+    }, HOLD);
   }, { signal });
-  document.addEventListener('keyup', (event) => {
-    if (event.key !== 'Control' || !holding) return;
-    holding = false;
-    schedule();
-  }, { signal });
-  window.addEventListener('blur', () => {
-    if (!holding) return;
-    holding = false;
-    schedule();
-  }, { signal });
+  document.addEventListener('keyup', (event) => event.key === 'Control' && release(), { signal });
+  document.addEventListener('pointerdown', release, { signal });
+  window.addEventListener('blur', release, { signal });
 
-  cleanup(() => clearTimeout(timer));
+  cleanup(() => {
+    clearTimeout(timer);
+    clearTimeout(press);
+  });
 
   return {
     get mode() { return mode(); },

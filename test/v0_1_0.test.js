@@ -143,11 +143,18 @@ test('npm pack --dry-run 只打包引擎與工具，不帶入測試與示範遊�
   const out = execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: ROOT, encoding: 'utf8' });
   const [{ files }] = JSON.parse(out);
   const paths = new Set(files.map((f) => f.path));
-  assert.ok(paths.has('package.json') && paths.has('README.md'));
+  assert.ok(paths.has('package.json') && paths.has('README.md') && paths.has('LICENSE'));
   assert.ok(files.some((f) => f.path.startsWith('src/')));
   assert.ok(files.some((f) => f.path.startsWith('tools/')));
   assert.ok(files.some((f) => f.path.startsWith('docs/')));
   assert.ok(!files.some((f) => f.path.startsWith('test/') || f.path.startsWith('examples/') || f.path.startsWith('showcase/')));
+});
+
+test('授權：引擎有 MIT 全文，React Bits 元件旁邊有它自己的授權，說明裡沒有本機路徑', () => {
+  const text = (file) => readFileSync(path.join(ROOT, file), 'utf8');
+  assert.match(text('LICENSE'), /^MIT License/);
+  for (const dir of ['showcase/kit', 'examples/dive/ui/react-bits']) assert.match(text(`${dir}/LICENSE.md`), /Commons Clause[\s\S]*David Haz/);
+  assert.doesNotMatch(text('editors/vscode/README.md'), /\/(?:Volumes|Users)\//);
 });
 
 test('detectShowcaseLang：網址參數、本地偏好與瀏覽器語言偵測順序正確', () => {

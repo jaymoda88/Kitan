@@ -158,3 +158,7 @@ npm run test:browser
 ```bash
 npm run parity
 ```
+
+## 授權
+
+Mise 用 [MIT 授權](../../LICENSE)。`examples/dive/ui/react-bits` 和 `showcase/kit` 裡的 React Bits 元件是 David Haz 的作品，照它們自己的 [MIT + Commons Clause 授權](../../showcase/kit/LICENSE.md)：可以用在遊戲或網站裡，不能把元件本身拿去賣或散佈。

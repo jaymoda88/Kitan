@@ -123,3 +123,7 @@ npm test
 npm run test:browser
 npm run parity
 ```
+
+## 라이선스
+
+Mise는 [MIT 라이선스](../../LICENSE)로 배포됩니다. `examples/dive/ui/react-bits`와 `showcase/kit`의 React Bits 컴포넌트는 David Haz의 작품이며 별도의 [MIT + Commons Clause 라이선스](../../showcase/kit/LICENSE.md)를 따릅니다. 게임이나 사이트에 사용할 수 있지만, 컴포넌트 자체를 판매하거나 재배포할 수는 없습니다.

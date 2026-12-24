@@ -123,3 +123,7 @@ npm test
 npm run test:browser
 npm run parity
 ```
+
+## Lizenz
+
+Mise steht unter der [MIT-Lizenz](../../LICENSE). Die React-Bits-Komponenten in `examples/dive/ui/react-bits` und `showcase/kit` stammen von David Haz und unterliegen weiterhin ihrer eigenen [Lizenz (MIT + Commons Clause)](../../showcase/kit/LICENSE.md): Du darfst sie in einem Spiel oder auf einer Website verwenden, die Komponenten selbst aber weder verkaufen noch weiterverbreiten.

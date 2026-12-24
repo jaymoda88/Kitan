@@ -161,3 +161,7 @@ SugarCube 2 feature parity breakdown:
 ```bash
 npm run parity
 ```
+
+## License
+
+Mise is released under the [MIT License](LICENSE). The React Bits components in `examples/dive/ui/react-bits` and `showcase/kit` are by David Haz and stay under their own [MIT + Commons Clause license](showcase/kit/LICENSE.md): you may use them in a game or site, but not resell or redistribute the components themselves.

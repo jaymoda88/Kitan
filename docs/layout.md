@@ -113,7 +113,7 @@ mise layout 側欄
 | `data-passage="背包"` | 這裡放一段劇本，數值一變就更新，裡面的選項能按。寫法見[側欄](story.md#側欄頁首頁尾)，這裡指名的不用標 `[面板]` |
 | `data-region="left"` | 這裡放所有 `region` 是 `left` 的面板，和標 `[面板:左]` 的段落。區的名字可以自己取，劇本裡就寫 `[面板:名字]`。再加 `data-own` 就只收你自己加的，不收內建的 |
 | `data-bind="體力"` | 印出狀態，數值一變就更新。巢狀的寫 `人.顏.交情` |
-| `data-action="saves"` | 按下去做一件事：`saves` 存檔、`settings` 設定、`back` 回上一步、`forward` 往前一步、`fullscreen` 全螢幕、`mute` 靜音（按下去時有 `aria-pressed="true"`）、`auto` 自動播放、`skip` 快轉已讀（啟用時同樣有 `aria-pressed="true"`，遇到分支或未讀段落會停；按住 `Ctrl` 也會暫時快轉）、`continue` 讀最近的存檔（沒有存檔時變灰）、`restart` 重新開始（要按兩下），或 `actions` 裡任何一個行動 |
+| `data-action="saves"` | 按下去做一件事：`saves` 存檔、`settings` 設定、`back` 回上一步、`forward` 往前一步、`fullscreen` 全螢幕、`mute` 靜音（按下去時有 `aria-pressed="true"`）、`auto` 自動播放、`skip` 快轉已讀（啟用時同樣有 `aria-pressed="true"`；遇到分支、視窗或繞回走過的段落會停，快轉遇到未讀的也停；只會按「會到別段」或只能用一次的選項，買東西那種能一直按的留給玩家；按住 `Ctrl` 也會暫時快轉）、`continue` 讀最近的存檔（沒有存檔時變灰）、`restart` 重新開始（要按兩下），或 `actions` 裡任何一個行動 |
 | `data-toggle="左"` | 按下去收起或打開標 `data-zone="左"` 的那一塊。那一塊會帶 `data-open="yes"` 或 `"no"`，怎麼藏在 `style.css` 寫：`display: none`、移到畫面外、寬度變 0 都行。按鈕沒有字時，會自動加上「收起或打開側欄」的說明 |
 | `data-goto="背包"` | 按下去到那一段。寫 `@dialog 地圖` 就是開視窗，寫 `@return` 是回到上一段 |
 

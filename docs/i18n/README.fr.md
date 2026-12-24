@@ -123,3 +123,7 @@ npm test
 npm run test:browser
 npm run parity
 ```
+
+## Licence
+
+Mise est publié sous [licence MIT](../../LICENSE). Les composants React Bits de `examples/dive/ui/react-bits` et `showcase/kit` sont de David Haz et gardent leur propre [licence MIT + Commons Clause](../../showcase/kit/LICENSE.md) : vous pouvez les utiliser dans un jeu ou un site, mais pas revendre ni redistribuer les composants eux-mêmes.

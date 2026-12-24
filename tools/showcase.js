@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +50,14 @@ export async function buildShowcase() {
   const appJs = app.outputFiles.find((f) => f.path.endsWith('.js'))?.text ?? '';
   const appCss = app.outputFiles.find((f) => f.path.endsWith('.css'))?.text ?? '';
 
+  // React Bits 的授權要求帶著聲明一起發布
+  const credit = await readFile(path.join(ROOT, 'showcase/kit/LICENSE.md'), 'utf8');
   const html = `<!doctype html>
+<!--
+Animated components in this page: React Bits, https://reactbits.dev
+
+${credit.replaceAll('--', '- -').trim()}
+-->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -75,7 +82,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`${res.file}\n${Math.round(res.bytes / 1024)} KB`);
   if (process.argv.includes('--serve')) {
     const port = 4174;
-    const { readFile } = await import('node:fs/promises');
     const body = await readFile(res.file);
     createServer((_req, resp) => {
       resp.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

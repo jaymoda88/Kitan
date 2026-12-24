@@ -10,8 +10,8 @@
 
 ## 安裝方式（開發測試）
 
-把此資料夾連結到 VS Code 的擴充目錄後重開編輯器即可：
+在 Mise 的資料夾裡執行這一行，把擴充連結到 VS Code 的擴充目錄，再重開編輯器：
 
 ```bash
-ln -s /Volumes/KinsMacXue/Games/Mise/editors/vscode ~/.vscode/extensions/mise-vscode
+ln -s "$PWD/editors/vscode" ~/.vscode/extensions/mise-vscode
 ```
