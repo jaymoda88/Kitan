@@ -201,7 +201,8 @@ test('mise-engine 匯出的每個名字都有文件和型別', () => {
 });
 
 test('文件之間的連結都連得到', () => {
-  const pages = { 'README.md': read('README.md'), ...Object.fromEntries(['game', 'story', 'recipes', 'layout', 'api', 'plugins', 'sugarcube'].map((name) => [`docs/${name}.md`, read(`docs/${name}.md`)])) };
+  const readmes = ['zh-TW', 'zh-CN', 'ja', 'ko', 'fr', 'es', 'it', 'de', 'pt-BR'].map((code) => [`docs/i18n/README.${code}.md`, read(`docs/i18n/README.${code}.md`)]);
+  const pages = { 'README.md': read('README.md'), ...Object.fromEntries(readmes), ...Object.fromEntries(['game', 'story', 'recipes', 'layout', 'api', 'plugins', 'sugarcube'].map((name) => [`docs/${name}.md`, read(`docs/${name}.md`)])) };
   const slug = (title) => title.replace(/`/g, '').trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
   for (const [page, text] of Object.entries(pages)) {
     for (const [, target] of text.replace(/```[\s\S]*?```|`[^`\n]+`/g, '').matchAll(/\]\((?!https?:)([^)]+)\)/g)) {
