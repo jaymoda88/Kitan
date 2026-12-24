@@ -302,21 +302,26 @@ test('對標 玩家設定：改了會記住，下次打開還在', (t) => {
   assert.deepEqual([next.get('size'), next.get('自己的'), open('別款').get('size')], [1.2, '也行', 1]);
 });
 
-test('對標 背景音樂等到玩家第一次點擊才播，不會被瀏覽器擋掉', (t) => {
+test('對標 背景音樂等到玩家第一次點擊才播，不會被瀏覽器擋掉', async (t) => {
   const heard = [];
+  let allowed = false;
   const listeners = {};
   class Audio {
     constructor(src) { this.src = src; }
-    play() { heard.push(this.src); return Promise.resolve(); }
+    play() { return allowed ? (heard.push(this.src), Promise.resolve()) : Promise.reject(Object.assign(new Error('擋'), { name: 'NotAllowedError' })); }
     pause() {}
+    addEventListener() {}
+    canPlayType() { return 'maybe'; }
   }
   const real = { Audio: globalThis.Audio, document: globalThis.document };
   Object.assign(globalThis, { Audio, document: { addEventListener: (type, run) => (listeners[type] = run) } });
   t.mock.timers.enable({ apis: ['setInterval'] });
   t.after(() => Object.assign(globalThis, real));
   const E = boot(':: a\n@bgm 雨.mp3', { assets: { '雨.mp3': '網址' } });
-  audioSystem({ E, S: E.S, effect: (run) => E.store.effect(run), on: (name, run) => E.on(name, run), settings: { get: () => 1 } });
+  audioSystem({ E, S: E.S, effect: (run) => E.store.effect(run), on: (name, run) => E.on(name, run), settings: { get: (id) => id !== 'volume.mute' }, signal: new AbortController().signal, cleanup() {} });
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(heard, []);
+  allowed = true;
   listeners.pointerdown();
   assert.deepEqual(heard, ['網址']);
 });

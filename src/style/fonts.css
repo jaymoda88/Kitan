@@ -1,0 +1,2 @@
+/* 預設的英數字體，來自 Fontsource（SIL OFL 1.1）。中文用電腦內建的黑體，檔案才不會變大。mise.json 寫 "fonts": false 就不放。 */
+@import '@fontsource-variable/inter/index.css';

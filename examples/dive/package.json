@@ -1,0 +1,17 @@
+{
+  "name": "mise-example-dive",
+  "version": "1.0.0",
+  "description": "下潛：預設畫面，加上兩套整個換掉的畫面",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/noto-sans-tc": "^5.3.2",
+    "@fontsource-variable/noto-serif-tc": "^5.3.2",
+    "animejs": "^5.1.0",
+    "motion": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

@@ -1,5 +1,6 @@
 /** 解析：.mise 文字 → 段落 → 語法樹。不產生程式碼，那是 lang.js 的事。 */
 
+import { regionOf } from './presets.js';
 import { FENCE, stripComments } from './markup.js';
 import { splitText, splitTop, matchBrace, skipString, unclosed } from './scan.js';
 
@@ -34,7 +35,6 @@ export const isWidget = (tags) => tagged(tags, 'widget');
 export const isOpening = (tags) => tagged(tags, 'opening');
 
 const BOARDS = new Map([['面板', 'panel'], ['panel', 'panel'], ['頁首', 'header'], ['header', 'header'], ['頁尾', 'footer'], ['footer', 'footer']]);
-const REGIONS = new Map([['左', 'left'], ['右', 'right'], ['中', 'center'], ['中間', 'center'], ['上層', 'overlay']]);
 
 /**
  * [面板:左:20]、[頁首]、[頁尾:5] → { kind, region, order }。都不是就回傳 null。
@@ -48,7 +48,7 @@ export function boardOf(tags) {
     const isOrder = (part) => /^-?\d+$/.test(part);
     const place = rest.find((part) => part && !isOrder(part)) ?? null;
     const order = rest.find(isOrder);
-    return { kind, tag, place, region: kind === 'panel' ? (REGIONS.get(place) ?? place ?? 'right') : null, order: order === undefined ? undefined : Number(order) };
+    return { kind, tag, place, region: kind === 'panel' ? regionOf(place ?? 'right') : null, order: order === undefined ? undefined : Number(order) };
   }
   return null;
 }
@@ -103,7 +103,7 @@ export function parseBody(passage) {
 /** 引擎自己的關鍵字，元件不能同名。 */
 export const RESERVED = new Set(
   `if else elseif end for while break continue switch case default live after timer every stop js set do goto include mise remember forget group hint need cost id args content slot replace append prepend remove
-  scene cast look actor layout theme advance restart mount dialog emote effect bgm ambient sfx`.split(/\s+/),
+  scene cast look actor layout theme advance restart mount dialog emote effect bgm ambient sfx audio playlist`.split(/\s+/),
 );
 
 /**

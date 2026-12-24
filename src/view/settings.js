@@ -1,18 +1,39 @@
 /** 設定的畫面。有哪些設定、值怎麼存，在 core/settings.js。 */
 
 import { builtins } from '../core/builtins.js';
-import { confirmButton, make } from './prose.js';
+import { attach, confirmButton, make } from './prose.js';
 
 /** 這台裝置做得到、而且有東西可以調的才列出來。 */
 const usable = ({ id, type }) => type !== 'value' && (id !== 'fullscreen' || document.fullscreenEnabled);
 
 /** 一條設定的控制項。值被別的地方改了，這裡也會跟著變。 */
-export function settingControl(el, { E, S, effect }, id) {
+export function settingControl(el, api, id) {
+  const { E, S, effect } = api;
   const { settings, t } = E;
   const rule = settings.rules.get(id);
   if (rule.type === 'header') {
     el.append(make('h3', '', t(rule.label)));
     if (rule.desc) el.append(make('p', 'm-note', t(rule.desc)));
+    return;
+  }
+  // 作者自己的控制項：整列都是它的，名稱也由它寫。先看有沒有指定這一條，再看類型。
+  const own = E.config.controls?.[id] ?? E.config.controls?.[rule.type];
+  if (own) {
+    const row = make('div', 'm-field is-own');
+    row.dataset.setting = id;
+    const box = row.appendChild(make('div', 'm-own'));
+    if (rule.desc) row.append(make('span', 'm-note', t(rule.desc)));
+    el.append(row);
+    const flips = rule.type === 'toggle';
+    const props = {
+      id, type: rule.type, label: t(rule.label), min: rule.min, max: rule.max, step: rule.step,
+      options: rule.options?.map(([value, text]) => [value, t(text)]),
+      get: () => (flips ? settings.get(id) === rule.on : settings.get(id)),
+      set: (value) => settings.set(id, flips ? (value ? rule.on : rule.off) : value),
+    };
+    const scope = api.child();
+    attach(E, scope, `設定「${id}」的控制項`, () => own(box, { ...scope, props }));
+    effect(() => void (row.hidden = rule.when ? !rule.when(S, E) : false));
     return;
   }
   const row = make('label', 'm-field');

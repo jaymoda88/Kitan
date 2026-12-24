@@ -14,9 +14,9 @@ const GAP_Y = 18;
 
 /**
  * 每一段的種類、連到哪、有沒有問題。start 是第一段，scripted 是用程式畫的視窗，
- * known 說明這一段是不是在劇本以外的地方用到，exits 是不是隨時都有路可走（例如版面上有「回家」按鈕）。
+ * known 說明這一段是不是在劇本以外的地方用到，framed 是不是版面上固定的一塊，exits 是不是隨時都有路可走（例如版面上有「回家」按鈕）。
  */
-export function mapOf(passages, { start = null, scripted = [], known = () => false, exits = false } = {}) {
+export function mapOf(passages, { start = null, scripted = [], known = () => false, framed = () => false, exits = false } = {}) {
   const byName = new Map(passages.map((one) => [one.name, one]));
   const nodes = new Map();
   for (const one of passages) {
@@ -54,6 +54,10 @@ export function mapOf(passages, { start = null, scripted = [], known = () => fal
   const opened = new Set(edges.filter(({ kind }) => kind !== 'go').map(({ to }) => to));
   for (const node of nodes.values()) {
     if (node.kind !== '段落') continue;
+    if (framed(node.name) && !edges.some(({ to }) => to === node.name)) {
+      node.kind = '面板';
+      continue;
+    }
     if (!always && !wayOut(node.name) && !opened.has(node.name)) node.trouble.push('走進來就沒有出路（結局請標 [結局]）');
     if (node.name !== first && !edges.some(({ to, from }) => to === node.name && from !== node.name) && !known(node.name)) node.trouble.push('沒有任何地方連到這裡');
   }
@@ -115,12 +119,15 @@ export async function mapPage(project) {
   const { layouts } = await readLayouts(project);
   const scripts = await readScripts(project);
   const found = Object.values(layouts).map(readLayout);
-  const placed = new Set(found.flatMap(({ passage, goto }) => [...passage, ...goto].map(({ name }) => name)));
+  // game.js 的 layout: { 左: '背包' }
+  const zones = [definition.layout, ...Object.values(definition.layouts ?? {})].flatMap((one) => (one && typeof one === 'object' ? Object.values(one).flat() : []));
+  const panels = new Set([...zones, ...found.flatMap(({ passage }) => passage.map(({ name }) => name))]);
+  const placed = new Set([...panels, ...found.flatMap(({ goto }) => goto.map(({ name }) => name))]);
   const known = (name) => placed.has(name) || ["'", '"', '`'].some((mark) => scripts.includes(`${mark}${name}${mark}`));
   const parts = [definition, ...(definition.plugins ?? [])];
   const leaves = (action) => Boolean(action.goto) || /\bgoto\(|\.go\(/.test(String(action.run));
   const exits = found.some(({ goto }) => goto.length) || parts.some(({ actions }) => Object.values(actions ?? {}).some(leaves));
-  const map = mapOf(passages, { start: definition.start, scripted: parts.flatMap(({ dialogs }) => Object.keys(dialogs ?? {})), known, exits });
+  const map = mapOf(passages, { start: definition.start, scripted: parts.flatMap(({ dialogs }) => Object.keys(dialogs ?? {})), known, framed: (name) => panels.has(name), exits });
   const { spot, width, height } = arrange(map);
   const boxes = map.nodes.map(({ name, kind, at, tags, trouble }) => {
     const { x, y } = spot.get(name);

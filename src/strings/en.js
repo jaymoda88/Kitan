@@ -54,6 +54,8 @@ export const en = {
   動態效果: 'Motion',
   配色: 'Theme',
   全螢幕: 'Full screen',
+  收起或打開側欄: 'Hide or show the sidebar',
+  靜音: 'Mute',
   聲音: 'Sound',
   主音量: 'Master volume',
   音樂: 'Music',

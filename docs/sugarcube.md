@@ -60,13 +60,19 @@
 | `<span id="門">…</span>`、`<<replace "#門">>` | `{slot 門}…{/slot}`、`@replace 門` |
 | `<<timed 2s>>`、`<<repeat 1s>>`、`<<stop>>` | `@timer 2s`、`@every 1s`、`@stop` |
 | `<<type 30ms>>…<</type>>` | `{fx type speed=30ms}…{/fx}` |
-| `<<audio "a" play>>` | `@bgm a.mp3`、`@sfx a.mp3` |
+| `<<audio "a" loop volume 0.5 play>>` | `@audio a.mp3 play loop volume=0.5` |
+| `<<audio "a" fadeoverto 5 0.2>>` | `@audio a.mp3 volume=0.2 fade=5s` |
+| `<<audio ":ui:not(a)" stop>>` | `@audio :ui:not(a) stop` |
+| `<<playlist "b" shuffle play>>` | `@playlist b play shuffle` |
+| `<<masteraudio volume 0.5>>` | `@audio :master volume=0.5` |
+| `<<cacheaudio>>`、`<<createaudiogroup>>`、`<<createplaylist>>` | `game.js` 的 [`audio`](game.md#聲音) |
+| `<<waitforaudio>>` | [`preload`](game.md#開場前先載好) |
 | `''粗''`、`//斜//`、`==刪除==` | `**粗**`、`*斜*`、`~~刪除~~` |
 | `! 標題`、`* 清單`、`# 編號` | `# 標題`、`- 清單`、`1. 編號` |
 | `{{{原樣}}}`、`/% 註解 %/` | `` `原樣` ``、`/* 註解 */` |
 | `[img[圖.png]]`、`[img[圖.png][段落]]` | `![說明](圖.png)`、`[[![說明](圖.png)->段落]]` |
 | `StoryInit` | 標 `[初始]` 的段落 |
-| `StoryInterface` | [`layouts/default.html`](layout.md#換掉整頁) |
+| `StoryInterface` | [`layouts/default.html`](layout.md#選一個畫面) |
 | `StoryCaption`、`StoryMenu` | 標 [`[面板:左]`](story.md#側欄頁首頁尾) 的段落 |
 | `PassageHeader`、`PassageFooter` | 標 `[頁首]`、`[頁尾]` 的段落 |
 | `<<back>>` | `-> @back`、`[[反悔->@back]]` |
@@ -89,7 +95,7 @@ SugarCube 的功能拆成 665 項，每一項 Mise 做到沒有，記在 [`parit
 npm run parity
 ```
 
-0.0.6 完整做到 370 項，佔 57%；0.0.5 是 346 項，佔 53%。要自己再寫一段程式才有的、或做得到但有限制的，算「部分」。差最多的是聲音（98 項幾乎都沒有）和給程式呼叫的 API。比例不算 14 項「不需要」的。
+0.0.7 做到一半，目前完整做到 455 項，佔 70%；0.0.6 是 370 項，佔 57%。要自己再寫一段程式才有的、或做得到但有限制的，算「部分」。差最多的是給程式呼叫的 API。比例不算 14 項「不需要」的。
 
 標「有」的每一項都附了測試的名稱，測試不在了就會失敗，不能自己說了算。項目怎麼來的，見[盤點](research/B-SugarCube全功能盤點.md)。
 

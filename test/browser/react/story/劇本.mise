@@ -1,0 +1,43 @@
+:: 頭
+開頭。
+@mount 計數 標題=內文
+@mount 靜
+{fx 大寫}abc{/fx}
+
+@group 裝備
+@if $包.length < 2
++ 拿走**燈**
+  @do $包.push({ 名: '燈', 數: 1 })
+@else
++ 放下**燈**
+  @do $包.pop()
+@end
++ 抬起箱子
+  @need $包.length > 5 :: 太重了
+@group
++ 一般的
+  @set $無關 += 1
++ 走 -> 尾
+
+:: 尾
+尾巴。
+@group 會壞
++ 壞一
+  @set $次 = 10
+@group 晚點壞
++ 壞二 -> 頭
+@group 裝備
++ 拿走水
+
+:: 壞
+@mount 內層壞掉
++ 走 -> 頭
+
+:: 開窗
+@dialog 小窗
+窗。
+
+:: 小窗
+@group 裝備
++ 窗裡的
+  @set $次 = 7

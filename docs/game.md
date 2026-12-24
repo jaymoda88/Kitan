@@ -32,8 +32,10 @@ export default defineGame({
 | `saves` | 存檔幾格、什麼時候准存，見[存檔](#存檔) | 12 格、自動 5 份 |
 | `preload` | 開場前先載好的素材，見[檔案](#開場前先載好) | 用到才載 |
 | `clock` | 遊戲時鐘，見下面 | 沒有時鐘 |
-| `groups` | 選項分組的排法：`{ 移動: { order: 9, compact: true } }`。`order` 越大越後面，`compact` 是小一號、排密一點 | |
-| `layout` | `{ columns: '320px 1fr 280px', hide: ['vitals'] }`，改三欄的寬度、藏掉內建面板 | |
+| `choice` | 選項的長相，見[選項用自己的 HTML](layout.md#選項用自己的-html) | |
+| `groups` | 選項分組的排法：`{ 移動: { order: 9, compact: true } }`。`order` 越大越後面，`compact` 是小一號、排密一點，`quiet` 是選了沒印字就不留下「› 選了什麼」，`mount` 是[整組自己畫](layout.md#整組選項自己畫) | |
+| `controls` | 設定視窗的開關和拉桿換成自己的，見[玩家的設定](#玩家的設定) | |
+| `layout` | 選一個畫面，再換掉其中幾塊：`{ preset: '側欄', 右: '背包' }`，見[版面](layout.md)。`columns: '320px 1fr 280px'` 改三欄的寬度，`hide: ['vitals']` 藏掉內建面板 | 三欄 |
 | `theme` | 一開始的顏色，內建 `'light'`；也可以是自己在 `style.css` 寫的名稱 | 深色 |
 | `helpers` | 自己的函式，劇本裡用 `fn.名稱()` | |
 | `setup(E)` | 引擎準備好、還沒開場時執行一次 | |
@@ -43,6 +45,7 @@ export default defineGame({
 | `strings` | 換掉介面上的字，見[介面文字](#介面文字) | |
 | `settings` | 玩家的設定，見[下面](#玩家的設定) | |
 | `dialogs` | 用程式畫的視窗，見[下面](#視窗) | |
+| `audio` | 聲音的代號、群組、播放清單，見[聲音](#聲音) | |
 | `data` | 用程式給的[資料表](story.md#資料表)，跟 `data/` 合在一起 | |
 
 素材、劇本、版面平常放在資料夾就好。給外掛和模組用的寫法是 `assets: { '圖.png': 網址 }`、`story: ':: 段落\n內文'`、`layouts: { 戰鬥: '<main data-panel="log"></main>' }`。
@@ -310,7 +313,7 @@ settings: {
 | `keep: false` | 關掉網頁就忘記 |
 | `onInit(value, E)` `onChange(value, E)` | 開機時、玩家改了之後 |
 
-內建的有 `size` `motion` `theme` `fullscreen` 和四條音量，名稱見 [API](api.md#玩家設定)。只寫要改的地方，設成 `false` 就是拿掉：
+內建的有 `size` `motion` `theme` `fullscreen`、靜音和四條音量，名稱見 [API](api.md#玩家設定)。只寫要改的地方，設成 `false` 就是拿掉：
 
 ```js
 settings: {
@@ -321,6 +324,25 @@ settings: {
 ```
 
 玩家選的配色，會被劇本裡的 `@theme` 蓋過。
+
+設定視窗的控制項也能換成自己的。鍵寫類型（`toggle` `range` `list`），或寫某一條設定的名稱：
+
+```js
+controls: {
+  toggle(el, { props, effect }) {
+    const 鈕 = el.appendChild(document.createElement('button'));
+    鈕.textContent = props.label;
+    鈕.setAttribute('role', 'switch');
+    鈕.onclick = () => props.set(!props.get());
+    effect(() => 鈕.setAttribute('aria-checked', props.get()));
+  },
+  'volume.master': react(旋鈕), // React 元件也行
+},
+```
+
+`props` 有 `id` `type` `label` `get()` `set(值)`，拉桿多 `min` `max` `step`，清單多 `options`。開關的值一律是 `true`、`false`。整列都由你畫，名稱也是；說明文字和 `when` 由引擎處理。
+
+玩家關掉「動態效果」時，套件問瀏覽器 `matchMedia('(prefers-reduced-motion: reduce)')` 也會得到「要減少」，多數動畫套件會自己安靜下來。
 
 ## 介面文字
 
@@ -353,10 +375,14 @@ strings: {
 | `turn:after` | 每一步快結束。也可以 `o.goto()` 改道；改道後會再檢查一次，`first` 只有第一次是 `true` | `input` `o` `first` |
 | `turn:done` | 這一步確定成立 | `input` |
 | `render` | 一段新的文字剛放上畫面。讀檔後也會來 | `el` `passage` `cleanup` |
+| `leave` | 一段文字要收掉。`wait(動畫)` 播完才真的拿掉 | `el` `passage` `wait` `still` |
+| `choices` | 選項畫好了 | `el` `still`，跟剛才不同批時 `fresh` 是 `true` |
+| `layout:leave` `layout` | 要換版面、換好了。前面那個也能 `wait` | `el` `from` `to` `still`，前面那個還有 `wait` |
 | `load` `back` `forward` `saved` | 讀檔、回上一步、往前一步、存好 | `load` 有 `save`，`saved` 有 `slot` |
 | `dialog:open` `dialog:close` | 視窗打開、關掉 | `name`，打開時還有 `el` |
 | `error` `warn` | 出錯、給作者的提醒 | `error` 有 `error` `where` `soft`，`warn` 有 `message` |
 | `settings` | 玩家改了設定 | `key` `value` |
+| `audio` | 聲音開始、停止之類的 | `what` 是 `play` `pause` `stop` `end`（播完）`faded`（淡完）`error`（放不出來），還有 `name` 檔案或代號、`key` 是誰在播 |
 | `effect` `emote` `sfx` | 劇本用了 `@effect` `@emote` `@sfx` | 指令後面寫的東西 |
 | `refresh` `dialog` | 整塊文字要重畫、要開一個用程式畫的視窗，通常用不到 | |
 
@@ -386,6 +412,37 @@ on: { enter({ passage, o }, E) { if (passage.tags.includes('夜') && E.S.體力 
 
 `turn:after` 裡每步只該算一次的事，要看 `first`：`'turn:after'({ o, first }, E) { if (first) E.S.步數++; }`
 
+## 聲音
+
+聲音檔放 `assets/` 就能在[劇本](story.md#聲音)用，不用登記。要取代號、分組、列清單時才寫這裡：
+
+```js
+audio: {
+  tracks: {
+    海浪: ['sea.ogg', 'sea.mp3'],                    // 好幾種格式，用瀏覽器放得出來的
+    雨: { src: 'rain.mp3', volume: 0.5, loop: true }, // 這個檔本來就太大聲、每次都要循環
+    旁白: { src: 'voice/1.mp3', channel: '對白' },
+  },
+  groups: { 環境: ['海浪', '雨'] },
+  lists: { 旅店: ['爐火.mp3', { src: '夜班.mp3', volume: 0.7 }] },
+  fade: '1.5s',
+  background: true,
+},
+settings: { 'volume.對白': { label: '對白', min: 0, max: 1, start: 1 } },
+```
+
+| 欄位 | 作用 |
+|---|---|
+| `tracks` | 代號對應的檔案。`volume` 是這個檔的音量，`loop` 是預設循環，`channel` 是跟著哪一條音量走 |
+| `groups` | `@audio :環境` 會控制哪些 |
+| `lists` | `@playlist 旅店` 有哪些 |
+| `fade` | 沒寫 `fade=` 時淡入淡出多久，預設 `0.9s` |
+| `background` | `true` 是切到別的分頁也繼續播。預設會停 |
+
+- `channel` 可以是 `bgm` `ambient` `sfx`，或自己在 `settings` 加的 `volume.名稱`。玩家的設定視窗會多一條拉桿。
+- 玩家的設定裡有「靜音」。版面上要放按鈕，寫 `<button data-action="mute">`。
+- 在程式裡控制聲音、看播到哪裡，見 [API](api.md#聲音)。
+
 ## 檔案
 
 ### 能 `import` 的
@@ -395,6 +452,7 @@ on: { enter({ passage, o }, E) { if (passage.tags.includes('夜') && E.S.體力 
 | 副檔名 | 拿到的 |
 |---|---|
 | `.js` `.ts` `.json` | 模組、物件。`.ts` 不用設定，但不檢查型別 |
+| `.jsx` `.tsx` | [React 元件](plugins.md#react)，也不用設定 |
 | `.csv` `.tsv` `.yaml` `.yml` | 讀好的資料。要原文就寫 `import 表 from './a.csv' with { type: 'text' }` |
 | `.txt` `.md` `.html` `.vtt` `.srt` `.glsl` `.vert` `.frag` `.wgsl` | 文字 |
 | 圖片、字型、聲音、影片、`.wasm` | 網址，可以直接給 `src` 或 `fetch` |

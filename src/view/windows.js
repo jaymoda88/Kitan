@@ -5,6 +5,7 @@
  * 用程式畫的視窗（內建的存檔、設定，和 game.js 的 dialogs）只是打開來看，不進存檔。
  */
 
+import { computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import { attach, digitKeys, drawChoices, float, focused, make, pages, passageView, pickFrom } from './prose.js';
 
 /** 記住焦點現在在哪；回傳「放回去」。按鈕重畫過的話，找回同一個選項的新按鈕。 */
@@ -98,7 +99,7 @@ export function windowSystem(app, api, builtin) {
     let keyed = [];
     scope.effect(() => {
       void S._turn;
-      keyed = drawChoices(list, E, E.menu(key).filter((item) => !item.placed), true);
+      keyed = drawChoices(list, scope, E.menu(key).filter((item) => !item.placed), { stage: key, numbered: true });
     });
     list.addEventListener('click', (event) => pickFrom(event, E, key));
     digitKeys(scope, () => keyed, key, () => [...document.querySelectorAll('dialog[open]')].at(-1) === box.dialog);
@@ -194,14 +195,19 @@ export function tipSystem(app, api) {
     if (!now) return;
     const { anchor, node } = now;
     if (!anchor.isConnected) return hide();
-    const box = anchor.getClientRects()[0] ?? anchor.getBoundingClientRect(); // 折行時貼著第一行
-    const { width, height } = node.getBoundingClientRect();
-    const gap = 6;
-    const above = box.top - height - gap;
-    const left = Math.min(Math.max(8, box.left + box.width / 2 - width / 2), innerWidth - width - 8);
-    node.style.left = `${Math.max(8, left)}px`;
-    node.style.top = `${above >= 8 ? above : Math.min(box.bottom + gap, innerHeight - height - 8)}px`;
-    return undefined;
+    // 折行時貼著第一行；上面放不下就翻到下面，左右不出畫面，太長就自己捲
+    return computePosition({ getBoundingClientRect: () => anchor.getClientRects()[0] ?? anchor.getBoundingClientRect(), contextElement: anchor }, node, {
+      placement: 'top',
+      strategy: 'fixed',
+      middleware: [
+        offset(6), flip({ padding: 8 }), shift({ padding: 8 }),
+        size({ padding: 8, apply: ({ availableHeight }) => node.style.setProperty('--m-room', `${Math.floor(availableHeight)}px`) }),
+      ],
+    }).then(({ x, y, placement }) => {
+      if (now?.node !== node) return;
+      Object.assign(node.style, { left: `${x}px`, top: `${y}px` });
+      node.dataset.side = placement;
+    });
   }
 
   function show(anchor) {

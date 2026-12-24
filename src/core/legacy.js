@@ -61,14 +61,29 @@ const MACROS = {
   capture: () => '不用寫，@for 每一圈的 _變數 本來就是各自一份',
   do: () => '@live … @end，會自己更新',
   redo: () => '不用寫，@live 會自己更新',
-  audio: () => '@bgm 檔名 或 @sfx 檔名',
-  playlist: () => '@bgm 檔名',
-  cacheaudio: () => '不用寫，放進 assets/ 就能用',
-  waitforaudio: () => '不用寫，用到時會自己載入',
+  audio: (rest) => sound('audio', rest || '"檔名" play'),
+  playlist: (rest) => sound('playlist', rest || '"清單" play'),
+  masteraudio: (rest) => sound('audio', `:master ${rest || 'stop'}`),
+  cacheaudio: () => '不用寫，放進 assets/ 就能用。要取代號，寫在 game.js 的 audio.tracks',
+  createaudiogroup: () => 'game.js 的 audio.groups',
+  createplaylist: () => 'game.js 的 audio.lists',
+  waitforaudio: () => 'game.js 的 preload，把要先載好的列進去',
   addclass: () => '用 {if} 決定要印哪個 class，放在 @live 裡會自己更新',
   toggleclass: () => '用 {if} 決定要印哪個 class，放在 @live 裡會自己更新',
   removeclass: () => '用 {if} 決定要印哪個 class，放在 @live 裡會自己更新',
 };
+
+/** "sea" fadein 3 loop → @audio sea play fade=3s loop */
+function sound(name, rest) {
+  const text = rest
+    .replace(/["']/g, '')
+    .replace(/\bfadeoverto\s+(\S+)\s+(\S+)/g, 'volume=$2 fade=$1s')
+    .replace(/\bfadeto\s+(\S+)/g, 'volume=$1 fade=1s')
+    .replace(/\bfadein\b/g, 'play fade=1s')
+    .replace(/\bfadeout\b/g, 'pause fade=1s')
+    .replace(/\b(volume|time|goto)\s+(?!=)(\S+)/g, '$1=$2');
+  return `@${name} ${text}`;
+}
 
 const bound = (rest) => /["']?([$_][^\s"']+)/.exec(rest)?.[1] ?? '$名稱';
 

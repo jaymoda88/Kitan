@@ -174,7 +174,7 @@
     const dark = colors();
     same(dark.slice(1), ['#123456', 'dark']);
     await pick('白天');
-    same(colors(), ['#2a2620', '#123456', 'light']);
+    same(colors(), ['#17191c', '#123456', 'light']);
     await pick('紙');
     same([$('.m-app').dataset.theme, style($('.m-app'), 'color-scheme')], ['紙', 'dark']);
     Mise.engine.back();

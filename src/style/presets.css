@@ -1,0 +1,216 @@
+/*
+ * UI preset 的長相。骨架在 core/presets.js：每個 preset 都是同樣的六塊（背景、上、左、中、右、下）。
+ * 每一段只寫自己的 preset，mise layout 會把那一段整份複製給作者。
+ * 尺寸都是變數，後面的數字是沒設定時用的：--m-left --m-right --m-width --m-box --m-portrait
+ */
+@layer mise {
+  .m-preset { position: relative; isolation: isolate; }
+  .m-put { display: contents; }
+  /* 放進背景的東西鋪滿。變數會傳進面板裡；場景底下那句話只留給報讀軟體 */
+  .m-back { position: fixed; inset: 0; z-index: -1; overflow: hidden; opacity: var(--m-back, .25); --m-scene-height: 100%; --m-scene-fit: cover; --m-caption-position: absolute; --m-caption-clip: inset(50%); --m-panel-position: absolute; --m-panel-inset: 0; }
+  .m-top, .m-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 24px; }
+  .m-top > *, .m-bottom > * { min-width: 0; }
+  .m-brand { font: var(--m-display-weight) var(--m-t4)/1.3 var(--m-display); font-stretch: var(--m-display-width); }
+  .m-toggle { padding: 5px 11px; }
+
+  /* == 簡潔 == */
+  /* 內文在中間最亮，兩邊安靜。左邊資訊，右邊立繪 */
+  .m-plain { display: grid; grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) auto; height: 100dvh; }
+  .m-plain > .m-top { grid-area: 1 / 2 / 2 / 4; border-bottom: 1px solid var(--m-line); }
+  .m-plain > .m-left { grid-area: 1 / 1 / 4 / 2; width: var(--m-left, 272px); padding: 20px; gap: 20px; border-inline-end: 1px solid var(--m-line); }
+  .m-plain > .m-center { grid-area: 2 / 2; padding: clamp(32px, 9dvh, 88px) 32px 64px; border: 0; }
+  .m-plain > .m-center > .m-column { max-width: var(--m-width, 640px); }
+  .m-plain > .m-right { grid-area: 2 / 3; width: var(--m-right, 288px); padding: 20px 20px 0; gap: 20px; border-inline-start: 1px solid var(--m-line); }
+  .m-plain > .m-bottom { grid-area: 3 / 2 / 4 / 4; border-top: 1px solid var(--m-line); }
+  .m-plain .m-brand { font-size: var(--m-t2); font-weight: 500; color: var(--m-muted); }
+
+  [data-preset='簡潔'] .m-place { display: block; }
+  [data-preset='簡潔'] .m-place h1 { font-size: var(--m-t5); letter-spacing: -.01em; }
+  [data-preset='簡潔'] .m-clock { margin-top: 2px; font-size: var(--m-t1); }
+  [data-preset='簡潔'] .m-scene { border: 1px solid var(--m-line); background: var(--m-raise); }
+  [data-preset='簡潔'] .m-scene-text { margin-top: 8px; font-size: var(--m-t1); }
+  [data-preset='簡潔'] .m-vitals { gap: 14px; }
+  [data-preset='簡潔'] .m-vital { grid-template-columns: auto minmax(0, 1fr); row-gap: 7px; font-size: var(--m-t2); }
+  [data-preset='簡潔'] .m-vital dd { justify-content: flex-end; gap: 6px; }
+  [data-preset='簡潔'] .m-tier { order: 1; }
+  [data-preset='簡潔'] .m-delta { margin: 0; }
+  [data-preset='簡潔'] .m-bar { height: 3px; }
+  [data-preset='簡潔'] .m-tools { gap: 6px; }
+  [data-preset='簡潔'] .m-tools .m-button { padding: 6px 8px; font-size: var(--m-t1); color: var(--m-muted); background: none; }
+  [data-preset='簡潔'] .m-button { transition: background var(--m-speed), border-color var(--m-speed), color var(--m-speed); }
+  [data-preset='簡潔'] .m-tools .m-button:hover:not(:disabled) { color: var(--m-text); background: var(--m-raise-2); }
+  [data-preset='簡潔'] .m-panel[data-panel='actor']:not([data-empty]) { flex: 1 1 0; min-height: 0; }
+  [data-preset='簡潔'] .m-actor { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  [data-preset='簡潔'] .m-actor canvas { height: 100%; max-height: var(--m-portrait, 620px); align-self: end; object-position: bottom; }
+  [data-preset='簡潔'] .m-actor-text { margin: 0; padding: 12px 0 20px; font-size: var(--m-t1); }
+  [data-preset='簡潔'] .m-actor-text:empty { padding: 0 0 20px; }
+
+  [data-preset='簡潔'] .m-group-list { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  [data-preset='簡潔'] .m-group-name { font-size: var(--m-t1); font-weight: 500; }
+  [data-preset='簡潔'] .m-choice:not(.is-own) { padding: 10px 14px; font-weight: 450; background: none; border: 1px solid var(--m-line); transition: background var(--m-speed), border-color var(--m-speed); }
+  [data-preset='簡潔'] .m-choice:not(.is-own):hover { background: var(--m-raise); border-color: var(--m-muted); }
+  [data-preset='簡潔'] .m-choice kbd { font-weight: 400; }
+  [data-preset='簡潔'] .m-hint { font-size: var(--m-t1); }
+  [data-preset='簡潔'] .m-locked { margin-block-start: 6px; padding: 8px 14px; font-size: var(--m-t1); }
+  @container (min-width: 460px) { [data-preset='簡潔'] .m-group-list:has(> :nth-child(7)) { grid-template-columns: 1fr 1fr; } }
+
+  /* 窄螢幕：資訊縮在上面，立繪站旁邊，自己加的右邊面板排到最後 */
+  @media (max-width: 1023px) {
+    .m-plain { grid-template: none / minmax(0, 1fr) auto; height: auto; min-height: 100dvh; align-content: start; }
+    .m-plain > .m-top { grid-area: 1 / 1 / 2 / 3; padding: 10px 16px; }
+    .m-plain > .m-left { grid-area: 2 / 1; width: auto; padding: 14px 16px 16px; gap: 12px; border: 0; }
+    .m-plain:not(:has(> .m-right:not([hidden]))) > .m-left { grid-column-end: 3; }
+    .m-plain .m-brand { display: none; }
+    .m-plain > .m-left > [data-panel='tools'] { display: block; order: -1; }
+    .m-plain > .m-right:not([hidden]) { display: contents; }
+    .m-plain > .m-right > [data-panel='actor'] { display: block; grid-area: 2 / 2; width: 27vw; max-width: 220px; min-height: 0; contain: size; padding: 14px 16px 0 0; }
+    .m-plain > .m-right > [data-region] { display: block; grid-area: 4 / 1 / 5 / 3; padding: 0 16px 24px; }
+    .m-plain > .m-center { grid-area: 3 / 1 / 4 / 3; padding: 24px 16px 36px; border-top: 1px solid var(--m-line); }
+    .m-plain > .m-bottom { grid-area: 5 / 1 / 6 / 3; padding: 10px 16px; }
+    [data-preset='簡潔'] .m-tools { flex-wrap: nowrap; }
+    [data-preset='簡潔'] .m-tools .m-button { flex: none; min-height: 36px; padding-inline: 11px; }
+    [data-preset='簡潔'] .m-place { display: flex; flex-wrap: wrap; gap: 0 10px; justify-content: flex-start; }
+    [data-preset='簡潔'] .m-scene { height: var(--m-scene-height, auto); max-height: 30dvh; object-fit: cover; }
+    [data-preset='簡潔'] .m-scene-text { display: none; }
+    [data-preset='簡潔'] .m-vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
+    [data-preset='簡潔'] .m-vital { font-size: var(--m-t1); row-gap: 4px; }
+    [data-preset='簡潔'] .m-vital dd { flex-wrap: wrap; gap: 0 4px; }
+    [data-preset='簡潔'] .m-vital:has(.m-delta) .m-tier { display: none; }
+    [data-preset='簡潔'] .m-panel[data-panel='actor'], [data-preset='簡潔'] .m-actor { height: 100%; }
+    [data-preset='簡潔'] .m-actor-text { position: absolute; clip-path: inset(50%); }
+  }
+
+  /* == 三欄 == */
+  .m-columns { display: grid; grid-template-columns: var(--m-columns, var(--m-left, minmax(260px, 340px)) minmax(0, 1fr) var(--m-right, minmax(240px, 330px))); grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; }
+  .m-columns > .m-top { grid-area: 1 / 1 / 2 / -1; border-bottom: 1px solid var(--m-line); }
+  .m-columns > .m-left { grid-area: 2 / 1; }
+  .m-columns > .m-center { grid-area: 2 / 2; }
+  .m-columns > .m-right { grid-area: 2 / 3; }
+  .m-columns > .m-bottom { grid-area: 3 / 1 / 4 / -1; border-top: 1px solid var(--m-line); }
+  .m-columns:not(:has(> .m-left:not([hidden]))) > .m-center { grid-column-start: 1; border-inline-start: 0; }
+  .m-columns:not(:has(> .m-right:not([hidden]))) > .m-center { grid-column-end: -1; border-inline-end: 0; }
+  /* 窄螢幕：場景與立繪並排在上，文字在下，整頁一起捲 */
+  @media (max-width: 1023px) {
+    .m-columns { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: none; height: auto; min-height: 100dvh; align-content: start; }
+    .m-columns > .m-left { grid-area: 2 / 1; padding: 16px 10px 16px 16px; gap: 14px; }
+    .m-columns > .m-right { grid-area: 2 / 2; padding: 16px 16px 16px 0; gap: 14px; }
+    .m-columns:not(:has(> .m-right:not([hidden]))) > .m-left { grid-column: 1 / -1; padding-inline-end: 16px; }
+    .m-columns:not(:has(> .m-left:not([hidden]))) > .m-right { grid-column: 1 / -1; padding-inline-start: 16px; }
+    .m-columns > .m-center, .m-columns:not(:has(> .m-left:not([hidden]))) > .m-center { grid-area: 3 / 1 / 4 / -1; border-inline: 0; border-top: 1px solid var(--m-line); padding: 20px 16px 48px; }
+    .m-columns > .m-bottom { grid-area: 4 / 1 / 5 / -1; }
+  }
+
+  /* == 側欄 == */
+  .m-sidebar { display: grid; grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) auto; height: 100dvh; }
+  .m-sidebar > .m-left { grid-area: 1 / 1 / 4 / 2; width: var(--m-left, 270px); padding: 20px; gap: 18px; background: var(--m-raise); }
+  .m-sidebar > .m-left > .m-brand { padding-inline-end: 44px; }
+  .m-sidebar > .m-left[data-open='no'] { display: none; }
+  .m-sidebar > .m-toggle { position: absolute; z-index: 2; inset: 18px auto auto calc(var(--m-left, 270px) - 54px); }
+  .m-sidebar:has(> .m-left[data-open='no']) > .m-toggle { inset-inline-start: 14px; }
+  .m-sidebar:has(> .m-left[hidden]) > .m-toggle { display: none; }
+  .m-sidebar > .m-top { grid-area: 1 / 2 / 2 / 4; border-bottom: 1px solid var(--m-line); }
+  .m-sidebar:has(> .m-left[data-open='no']) > .m-top { padding-inline-start: 68px; }
+  .m-sidebar > .m-center { grid-area: 2 / 2; padding-block: 36px 64px; border: 0; }
+  .m-sidebar > .m-right { grid-area: 2 / 3; width: var(--m-right, 260px); border-inline-start: 1px solid var(--m-line); }
+  .m-sidebar > .m-bottom { grid-area: 3 / 2 / 4 / 4; border-top: 1px solid var(--m-line); }
+  [data-preset='側欄'] [data-panel='actor'] canvas { width: auto; max-width: 100%; max-height: var(--m-portrait, 230px); margin-inline: auto; }
+  /* 窄螢幕：左邊變成抽屜 */
+  @media (max-width: 1023px) {
+    .m-sidebar { grid-template: none / minmax(0, 1fr); height: auto; min-height: 100dvh; align-content: start; }
+    .m-sidebar > .m-region[data-zone] { grid-area: auto; }
+    .m-sidebar > .m-left { display: none; position: fixed; inset: 0 auto 0 0; z-index: 3; width: min(82vw, var(--m-left, 300px)); overflow-y: auto; box-shadow: 0 0 0 100vmax rgb(5 9 10 / .6); }
+    .m-sidebar > .m-left[data-open='yes'] { display: flex; }
+    .m-sidebar > .m-toggle, .m-sidebar:has(> .m-left[data-open='no']) > .m-toggle { position: sticky; inset: 0 auto auto auto; min-height: 44px; padding-inline: 20px; text-align: start; background: var(--m-bg); border-width: 0 0 1px; border-radius: 0; }
+    .m-sidebar:has(> .m-left[data-open='yes']) > .m-toggle { position: fixed; z-index: 4; inset: 8px auto auto calc(min(82vw, var(--m-left, 300px)) - 64px); background: none; border: 0; }
+    :root:has([data-preset='側欄']) { scroll-padding-top: 44px; }
+    .m-sidebar:has(> .m-left) > .m-top { padding-inline-start: 24px; }
+    .m-sidebar > .m-center { padding: 14px 18px 40px; }
+    .m-sidebar > .m-right { width: auto; border-inline-start: 0; border-top: 1px solid var(--m-line); }
+  }
+
+  /* == 視覺小說 == */
+  .m-novel > .m-back { position: absolute; opacity: var(--m-back, 1); --m-caption-clip: none; }
+  .m-novel { display: grid; grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) auto; height: 100dvh; overflow: hidden; }
+  .m-novel > :is(.m-top, .m-left, .m-right, .m-bottom) { z-index: 1; }
+  .m-novel > .m-top { grid-area: 1 / 1 / 2 / 4; justify-content: space-between; padding: 14px 18px; }
+  .m-novel > .m-left { grid-area: 2 / 1; width: var(--m-left, 230px); padding: 0 0 12px 18px; gap: 10px; }
+  .m-novel > .m-right { grid-area: 2 / 3; width: var(--m-right, 230px); padding: 0 18px 12px 0; gap: 10px; }
+  .m-novel > .m-center { grid-area: 1 / 1 / 3 / 4; display: grid; grid-template-rows: minmax(0, 1fr); justify-content: center; padding: 24px 0 0; border: 0; overflow: hidden; }
+  .m-novel > .m-bottom { grid-area: 3 / 1 / 4 / 4; display: block; justify-self: center; width: min(var(--m-width, 900px), 100% - 36px); max-height: var(--m-box, 46dvh); margin-bottom: 18px; padding: 18px 24px 20px; overflow-y: auto; background: color-mix(in srgb, var(--m-bg) 90%, transparent); border: 1px solid var(--m-line); border-radius: var(--m-radius); }
+  .m-novel > .m-bottom > .m-column { display: flex; flex-direction: column; max-width: none; max-height: calc(var(--m-box, 46dvh) - 40px); }
+  .m-novel .m-scroll { flex: 0 1 auto; min-height: 5.5em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--m-line) transparent; }
+  [data-preset='視覺小說'] .m-scene-text { inset: 16px 0 auto; width: max-content; max-width: 36%; min-height: 0; margin: 0 auto; padding: 3px 12px; border-radius: var(--m-radius); background: color-mix(in srgb, var(--m-bg) 80%, transparent); color: var(--m-text); }
+  [data-preset='視覺小說'] .m-scene-text:empty { display: none; }
+  [data-preset='視覺小說'] [data-panel='actor'] { min-height: 0; }
+  [data-preset='視覺小說'] :is([data-panel='actor'], .m-actor) { height: 100%; }
+  [data-preset='視覺小說'] [data-panel='actor'] canvas { width: auto; max-width: 100%; height: var(--m-portrait, 100%); margin-inline: auto; object-fit: contain; object-position: bottom; }
+  [data-preset='視覺小說'] .m-actor { display: grid; grid-template-rows: minmax(0, 1fr); align-items: end; }
+  [data-preset='視覺小說'] .m-actor-text { display: none; }
+  /* 疊在背景上的面板要有底色才看得清楚 */
+  .m-novel > :is(.m-top, .m-left, .m-right) { --m-hud: 82%; --m-hud-pad: 8px 14px; }
+  [data-preset='視覺小說'] .m-panel { padding: var(--m-hud-pad, 0); border-radius: var(--m-radius); background: color-mix(in srgb, var(--m-bg) var(--m-hud, 0%), transparent); }
+  [data-preset='視覺小說'] .m-tools { margin-top: 0; padding: 0; background: none; }
+  [data-preset='視覺小說'] .m-choices:not(:empty) { margin-block-start: 14px; }
+  @media (max-width: 1023px) {
+    /* 左右兩塊都排在左邊，人往右邊站，才不會蓋到臉 */
+    .m-novel > :is(.m-left, .m-right) { grid-area: 2 / 1; width: 46vw; max-height: 100%; padding: 0 0 8px 10px; overflow-y: auto; font-size: var(--m-t1); --m-hud-pad: 6px 10px; }
+    .m-novel > .m-left:has(~ .m-right:not([hidden])) { max-height: 58%; }
+    .m-novel > .m-left:not([hidden]) ~ .m-right { align-self: end; max-height: 42%; }
+    .m-novel:has(> :is(.m-left, .m-right):not([hidden])) > .m-center { justify-content: end; }
+    .m-novel > .m-top { padding: 10px; flex-wrap: nowrap; gap: 8px; }
+    .m-novel > .m-bottom { width: calc(100% - 20px); max-height: var(--m-box, 54dvh); margin-bottom: 10px; padding: 14px 16px; overflow-y: auto; }
+    .m-novel > .m-bottom > .m-column { max-height: calc(var(--m-box, 54dvh) - 30px); }
+    [data-preset='視覺小說'] .m-scene-text { clip-path: inset(50%); }
+    [data-preset='視覺小說'] .m-tools { flex-wrap: nowrap; gap: 4px; }
+    [data-preset='視覺小說'] .m-tools .m-button { padding: 6px 8px; font-size: var(--m-t1); }
+    [data-preset='視覺小說'] .m-vital { grid-template-columns: auto 1fr; }
+    [data-preset='視覺小說'] .m-tier { display: none; }
+    [data-preset='視覺小說'] .m-place { padding: 4px 10px; flex-wrap: wrap; gap: 0 8px; }
+    [data-preset='視覺小說'] .m-place h1 { font-size: var(--m-t3); }
+    [data-preset='視覺小說'] .m-clock { font-size: calc(var(--m-base) * .75); }
+    [data-preset='視覺小說'] [data-panel='actor'] { width: 56vw; }
+  }
+
+  /* == 手機 == */
+  .m-phone { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1.6fr) minmax(0, 1fr); width: min(100%, var(--m-width, 460px)); height: 100dvh; margin-inline: auto; border-inline: 1px solid var(--m-line); }
+  .m-phone > .m-top { grid-area: 1 / 1 / 2 / 3; display: grid; gap: 8px; padding: 12px 16px; }
+  .m-phone > .m-left { grid-area: 2 / 1; padding: 0 8px 12px 16px; gap: 10px; }
+  .m-phone > .m-right { grid-area: 2 / 2; padding: 0 16px 12px 0; gap: 10px; }
+  .m-phone > :is(.m-left, .m-right) { max-height: 32dvh; overflow-y: auto; }
+  .m-phone:not(:has(> .m-right:not([hidden]))) > .m-left { grid-column-end: 3; padding-inline-end: 16px; }
+  .m-phone:not(:has(> .m-left:not([hidden]))) > .m-right { grid-column-start: 1; padding-inline-start: 16px; }
+  .m-phone > .m-center { grid-area: 3 / 1 / 4 / 3; padding: 14px 16px; border: 0; border-top: 1px solid var(--m-line); overflow-y: auto; }
+  .m-phone > .m-bottom { grid-area: 4 / 1 / 5 / 3; display: grid; gap: 10px; max-height: var(--m-box, 42dvh); padding: 12px 16px; overflow-y: auto; background: var(--m-raise); border-top: 1px solid var(--m-line); }
+  [data-preset='手機'] .m-vitals { grid-template-columns: 1fr 1fr; column-gap: 18px; }
+  [data-preset='手機'] .m-vital { grid-template-columns: auto 1fr; font-size: var(--m-t1); }
+  .m-phone > .m-back { position: absolute; }
+  [data-preset='手機'] .m-scene-text { position: absolute; clip-path: inset(50%); }
+  [data-preset='手機'] .m-actor-text { display: none; }
+  [data-preset='手機'] [data-panel='actor'] canvas { width: auto; max-width: 100%; max-height: var(--m-portrait, 18dvh); margin-inline: auto; }
+  [data-preset='手機'] .m-choices { margin-block-start: 0; }
+  [data-preset='手機'] .m-choice { background: var(--m-raise-2); }
+  [data-preset='手機'] .m-tools .m-button { background: none; }
+
+  /* == 書頁 == */
+  .m-book { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--m-width, 620px)) minmax(0, 1fr); column-gap: 36px; align-content: start; min-height: 100dvh; padding: 28px 24px 80px; }
+  .m-book > .m-region { overflow: visible; }
+  .m-book > .m-top { grid-area: 1 / 2; justify-content: space-between; padding: 0 0 12px; margin-bottom: 36px; border-bottom: 1px solid var(--m-line); }
+  .m-book > .m-center { grid-area: 2 / 2; padding: 0; border: 0; }
+  .m-book > .m-left { grid-area: 2 / 1; justify-self: end; width: min(100%, var(--m-left, 210px)); padding: 0; }
+  .m-book > .m-right { grid-area: 2 / 3; width: min(100%, var(--m-right, 210px)); padding: 0; }
+  .m-book > .m-bottom { grid-area: 3 / 2; margin-top: 40px; padding: 14px 0 0; border-top: 1px solid var(--m-line); }
+  [data-preset='書頁'] [data-panel='actor'] canvas { max-height: var(--m-portrait, 60dvh); }
+  [data-preset='書頁'] .m-tools { margin-top: 0; }
+  [data-preset='書頁'] .m-tools .m-button { padding: 2px 6px; border-color: transparent; background: none; color: var(--m-muted); }
+  [data-preset='書頁'] .m-choice { padding-inline: 4px; background: none; border: 0; border-bottom: 1px solid var(--m-line); border-radius: 0; font-family: var(--m-prose); }
+  [data-preset='書頁'] .m-choice:hover { color: var(--m-accent); }
+  @media (max-width: 1023px) {
+    .m-book { grid-template-columns: minmax(0, 1fr); padding: 18px 18px 60px; row-gap: 24px; }
+    .m-book > .m-region[data-zone] { grid-area: auto; }
+    .m-book > .m-center { order: 1; }
+    .m-book > :is(.m-left, .m-right) { order: 2; justify-self: stretch; width: auto; }
+    .m-book > .m-bottom { order: 3; margin-top: 0; }
+    .m-book > .m-top { margin-bottom: 0; }
+  }
+  /* == 完 == */
+}

@@ -14,7 +14,7 @@ import { TEXT_FX } from '../src/view/text-fx.js';
 import { Ticker } from '../src/view/ticker.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const source = Object.fromEntries(['core', 'view'].flatMap((dir) => readdirSync(new URL(`../src/${dir}/`, import.meta.url)).filter((name) => name.endsWith('.js')).map((name) => [['layout.js', 'settings.js'].includes(name) ? `${dir}/${name}` : name, read(`src/${dir}/${name}`)])));
+const source = Object.fromEntries(['core', 'view'].flatMap((dir) => readdirSync(new URL(`../src/${dir}/`, import.meta.url)).filter((name) => name.endsWith('.js')).map((name) => [['layout.js', 'settings.js', 'audio.js'].includes(name) ? `${dir}/${name}` : name, read(`src/${dir}/${name}`)])));
 const doc = Object.fromEntries(['game', 'story', 'layout', 'api', 'plugins'].map((name) => [name, read(`docs/${name}.md`)]));
 const types = read('src/index.d.ts');
 
@@ -58,7 +58,7 @@ test('game.js 的每個欄位都有文件和型別', () => {
 });
 
 test('每個事件都有文件和型別', () => {
-  const found = new Set([...Object.values(source), read('src/index.js')].flatMap((text) => [...text.matchAll(/\.emit\(([^,)]*)/g)].flatMap((match) => [...match[1].matchAll(/'([a-z:]+)'/g)].map((one) => one[1]))));
+  const found = new Set([...Object.values(source), read('src/index.js')].flatMap((text) => [...text.matchAll(/(?:\.emit\(|waiting\(E, )([^,)]*)/g)].flatMap((match) => [...match[1].matchAll(/'([a-z:]+)'/g)].map((one) => one[1]))));
   assert.ok(found.size > 10);
   same(found, members('Events'), '事件');
   documented(found, ['game'], '事件');

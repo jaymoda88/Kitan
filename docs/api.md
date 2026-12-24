@@ -105,6 +105,31 @@ for (const passage of compileNow(':: 新房間\n剛剛才蓋好。')) E.passages
 
 在一步裡面記的，整步成功才算數。
 
+### 聲音
+
+`E.audio`。寫法跟[劇本](story.md#聲音)的 `@audio`、`@playlist` 一樣，只是分成三格：對象、動作、設定。
+
+```js
+E.audio.run('海浪', 'play loop', { fade: 3, volume: 0.4 });
+E.audio.run(':環境', 'pause');
+E.audio.playlist('旅店', 'play shuffle');
+const { time, duration } = E.audio.info('海浪');
+```
+
+| 寫法 | 作用 |
+|---|---|
+| `E.audio.run(對象, 動作, 設定)` | 就是 `@audio`。對象可以是代號、檔名、`':群組'`，或它們的清單 |
+| `E.audio.playlist(名稱, 動作, 設定)` | 就是 `@playlist` |
+| `E.audio.info('海浪')` | 現在的狀況，沒在播就是 `null`。有 `name` `playing` `paused` `muted` `loop` `volume` `channel` `time` `duration` `remaining` `fading` `loading` `failed`。背景音樂是 `'bgm'`，清單是 `'清單:旅店'` |
+| `E.audio.load('海浪')` `E.audio.unload('海浪')` | 先載好、不要了 |
+| `E.audio.tracks` `E.audio.groups` `E.audio.lists` | 登記過的，都是 `Map` |
+| `E.audio.track('海浪')` | 一個聲音的設定；`assets/` 裡的檔名也行。沒有就是 `null` |
+| `E.audio.install({ tracks, groups, lists })` | 遊戲進行中再登記，寫法跟 `game.js` 的 `audio` 一樣 |
+
+- 在 `E.act` 裡面叫，回上一步會跟著退。在外面叫也可以，不算一步，適合做播放器的按鈕。
+- 播完要做事，聽 `audio` 事件：`E.on('audio', ({ what, name }) => { if (what === 'end') … })`。
+- `info` 裡的時間不會自己更新畫面，要顯示進度就用 `ticker` 一直讀。
+
 ### `E.store`：狀態庫
 
 用路徑讀寫：`E.store.get('人.顏.交情')`、`E.store.set('人.顏.交情', 3)`。`E.store.has('體力')` 是有沒有這個狀態，`E.store.rule('體力')` 是它的規則，`E.store.snapshot()` 是整份狀態的複本，`E.store.changes` 是最近一步改了哪些欄位，每個有 `path` `old` `now`。
@@ -223,6 +248,7 @@ const 自動有幾份 = list.filter((save) => save.slot.startsWith('auto')).leng
 | `motion` | `full` 或 `off` |
 | `theme` | 玩家選的配色，沒選是 `null` |
 | `fullscreen` | 是不是全螢幕。只能在玩家按下去的當下改，瀏覽器才會答應 |
+| `volume.mute` | 靜音 |
 | `volume.master` `volume.bgm` `volume.ambient` `volume.sfx` | 音量，0 到 1 |
 
 自己的設定寫在 [`game.js`](game.md#玩家的設定)，會出現在設定視窗。沒宣告的名稱也能存，只是玩家看不到。改了會發出 `settings` 事件。

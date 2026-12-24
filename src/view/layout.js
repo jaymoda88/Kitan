@@ -5,7 +5,9 @@
  * 換版面只換骨架，所以面板裡的捲動位置、輸入到一半的字、iframe、WebGL 畫面都不受影響。
  */
 
-import { BINDINGS, BUILTIN_ACTIONS, DEFAULT_LAYOUT, bindName } from '../core/layout.js';
+import { BINDINGS, BUILTIN_ACTIONS, BUILTIN_PANELS, PRESET_NAMES, bindName, hasLayout, layoutOf } from '../core/layout.js';
+import { regionOf } from '../core/presets.js';
+import { isStat } from '../core/store.js';
 import { hasSaves } from './dialogs.js';
 import { draw } from './draw.js';
 import { make } from './prose.js';
@@ -25,19 +27,24 @@ export function layoutSystem(app, api, run) {
   const assign = ({ el, id, region }) => {
     const has = (kind, name) => frame.querySelector(`slot[name="${CSS.escape(`${kind}:${name}`)}"]`);
     // 這個版面沒有放的面板不顯示，但還活著，換回來時和剛才一樣。
-    el.slot = has('panel', id) ? `panel:${id}` : has('passage', id) ? `passage:${id}` : region && has('region', region) ? `region:${region}` : 'none';
+    el.slot = has('panel', id) ? `panel:${id}` : has('passage', id) ? `passage:${id}` : region && has('region', region) ? `region:${region}` : region && !(id in BUILTIN_PANELS) && has('own', region) ? `own:${region}` : 'none';
   };
 
-  /** 內建三欄的右邊沒有東西可放（沒有立繪的遊戲）時，整欄讓給文字。 */
+  /** 這款遊戲沒有立繪、場景、數值時，內建的那塊面板是空的。 */
+  const blank = (id) => !E.panels.has(id) && ((id === 'actor' && !E.actors.size) || (id === 'scene' && !E.scenes.size) || (id === 'vitals' && !Object.values(E.schema).some((rule) => isStat(rule) && rule.hidden !== true)));
+
+  /** preset 的某一塊沒有東西可放時收起來，位置讓給別塊。 */
   function fold() {
-    const right = frame.querySelector('.m-columns > .m-right[data-region="right"]');
-    if (right?.children.length === 1) right.hidden = !panels.some(({ el, id }) => el.slot === 'region:right' && (id !== 'actor' || E.actors.size));
+    for (const zone of frame.querySelectorAll('.m-preset > [data-zone]')) {
+      const filled = panels.some(({ el, id }) => !blank(id) && zone.querySelector(`slot[name="${CSS.escape(el.slot)}"]`));
+      zone.hidden = !filled && !zone.querySelector(':not(slot, .m-put, .m-column, .m-scroll)');
+    }
   }
 
   function swap(name) {
-    let html = E.layouts.get(name);
-    if (html === undefined && name !== 'default') E.warn(E.unknown('版面', name, E.layouts.keys()));
-    html ??= E.layouts.get('default') ?? DEFAULT_LAYOUT;
+    const known = hasLayout(E, name);
+    if (!known) E.warn(E.unknown('版面', name, [...E.layouts.keys(), ...PRESET_NAMES]));
+    const { html } = layoutOf(E, known ? name : 'default');
 
     const next = make('div', 'm-frame');
     next.append(draw(E, html));
@@ -49,7 +56,8 @@ export function layoutSystem(app, api, run) {
     for (const kind of ['panel', 'region', 'passage']) {
       for (const node of next.querySelectorAll(`[data-${kind}]`)) {
         const slot = make('slot');
-        slot.name = `${kind}:${node.dataset[kind].trim()}`;
+        const id = node.dataset[kind].trim();
+        slot.name = kind === 'region' ? `${node.dataset.own === undefined ? 'region' : 'own'}:${regionOf(id)}` : `${kind}:${id}`;
         node.append(slot);
       }
     }
@@ -65,6 +73,9 @@ export function layoutSystem(app, api, run) {
     panels.forEach(assign);
     fold();
     app.dataset.layout = name;
+    const preset = frame.querySelector('[data-preset]')?.dataset.preset;
+    if (preset) app.dataset.preset = preset;
+    else delete app.dataset.preset;
     for (const resume of again) resume();
   }
 
@@ -92,7 +103,7 @@ export function layoutSystem(app, api, run) {
   /** 記下玩家正在讀哪一行、每個捲動框捲到哪；回傳換好之後要做的事。 */
   function keepPlace(name) {
     const boxes = (from) => [...from.querySelectorAll('*')].filter((node) => node.localName !== 'slot');
-    remembered.set(shown, boxes(frame).map((node) => node.scrollTop));
+    remembered.set(shown, boxes(frame).map((node) => [node.scrollTop, node.scrollLeft]));
     const log = panels.find((one) => one.id === 'log')?.el;
     const from = log && scrollerOf(log);
     // 上次換版面之後沒有再捲過，就沿用原本那一行；不然來回切幾次會越跑越遠。
@@ -102,9 +113,14 @@ export function layoutSystem(app, api, run) {
     return () => {
       const tops = remembered.get(name) ?? [];
       boxes(frame).forEach((node, i) => {
-        if (tops[i]) node.scrollTop = tops[i];
+        if (tops[i]) [node.scrollTop, node.scrollLeft] = tops[i];
       });
       if (!anchor) return;
+      if (getComputedStyle(log).writingMode.startsWith('vertical')) { // 直排沒有「第幾行在頂端」，從最新的一段看起
+        document.scrollingElement.scrollTop = 0;
+        log.lastElementChild?.scrollIntoView({ block: 'nearest', inline: 'start' });
+        return;
+      }
       const to = scrollerOf(log);
       const { top, height } = anchor.node.getBoundingClientRect();
       to.scrollTop += top + anchor.part * height + anchor.gap - viewTop(to);
@@ -112,9 +128,28 @@ export function layoutSystem(app, api, run) {
     };
   }
 
+  let going = false; // 正在等 layout:leave 的動畫
+  const change = () => {
+    const from = shown;
+    const to = S._layout ?? 'default';
+    if (to === from) return;
+    swap(to);
+    E.emit('layout', { from, to, el: app, still: isStill() });
+  };
   effect(() => {
     const name = S._layout ?? 'default';
-    if (name !== shown) E.store.untracked(() => swap(name));
+    if (going || name === shown) return;
+    E.store.untracked(() => {
+      const waits = shown === null ? null : waiting(E, 'layout:leave', { el: app, from: shown, to: name });
+      if (!waits) return change();
+      going = true;
+      app.inert = true;
+      return waits.then(() => {
+        going = false;
+        app.inert = false;
+        if (app.isConnected) E.store.untracked(change);
+      });
+    });
   });
 
   // 最外層的記號，給 style.css 用：[data-tags~="夜"] { --m-bg: … }
@@ -140,6 +175,7 @@ export function layoutSystem(app, api, run) {
     place(el, id, region) {
       const panel = { el, id, region };
       panels.push(panel);
+      el.toggleAttribute('data-empty', blank(id));
       assign(panel);
       fold();
       app.append(el);
@@ -162,7 +198,7 @@ function styles() {
  * 在 Shadow DOM 裡，最外層的 .m-app 要叫做 :host。
  * 把「[data-tags~="夜"] .fight」改成「:host([data-tags~="夜"]) .fight」，作者就能照平常的寫法寫。
  */
-const OUTER = /(^|,\s*)((?:\.m-app|\[data-(?:passage|tags|scene|phase|layout|theme|motion)(?:[~|^$*]?=(?:"(?:[^"\\]|\\.)*"|[^\]"]*))?\])+)(?=$|[\s>,:])/g;
+const OUTER = /(^|,\s*)((?:\.m-app|\[data-(?:passage|tags|scene|phase|layout|preset|theme|motion)(?:[~|^$*]?=(?:"(?:[^"\\]|\\.)*"|[^\]"]*))?\])+)(?=$|[\s>,:])/g;
 
 const translated = new WeakSet();
 function translate(sheet) {
@@ -224,6 +260,9 @@ function wire(root, scope, E, S, run) {
     } else if (id === 'fullscreen') {
       press(node, () => E.settings.set('fullscreen', !E.settings.get('fullscreen')));
       node.hidden = !document.fullscreenEnabled;
+    } else if (id === 'mute') {
+      press(node, () => E.settings.set('volume.mute', !E.settings.get('volume.mute')));
+      scope.effect(() => node.setAttribute('aria-pressed', String(Boolean(E.settings.get('volume.mute')))));
     } else if (id === 'continue') {
       press(node, () => run.saves.continue().catch((error) => E.fault(error, 'data-action="continue"')));
       hasSaves({ E, on: (name, listener) => scope.on(name, listener), signal: scope.signal }, run.saves, (yes) => able(node, yes));
@@ -242,6 +281,8 @@ function wire(root, scope, E, S, run) {
     } else E.warn(`版面的 data-action：${E.unknown('按鈕功能', id, [...BUILTIN_ACTIONS, ...E.actions.keys()])}`);
   }
 
+  for (const node of root.querySelectorAll('[data-toggle]')) drawer(root, node, scope, E, S);
+
   for (const node of root.querySelectorAll('[data-goto]')) {
     const name = node.dataset.goto.trim();
     press(node, () => E.go(name));
@@ -250,6 +291,38 @@ function wire(root, scope, E, S, run) {
       able(node, S._passage !== name && (name !== '@back' || E.canBack));
     });
   }
+}
+
+/** data-toggle：收起或打開一塊。窄螢幕上那一塊是蓋在上面的抽屜，按外面、按 Esc、換段落都會收起來。 */
+function drawer(root, node, scope, E, S) {
+  const name = regionOf(node.dataset.toggle.trim());
+  const zone = [...root.querySelectorAll('[data-zone]')].find((one) => regionOf(one.dataset.zone.trim()) === name);
+  if (!zone) return void E.warn(`版面的 data-toggle：這一頁沒有 data-zone="${node.dataset.toggle}"。`);
+  const label = E.t('收起或打開側欄');
+  if (!node.hasAttribute('aria-label')) Object.assign(node, { ariaLabel: label, title: label });
+  const isOpen = () => getComputedStyle(zone).display !== 'none';
+  const floats = () => getComputedStyle(zone).position === 'fixed';
+  const set = (open) => {
+    zone.dataset.open = open ? 'yes' : 'no';
+    node.setAttribute('aria-expanded', String(open));
+  };
+  const watch = new ResizeObserver(() => node.setAttribute('aria-expanded', String(isOpen())));
+  watch.observe(zone);
+  scope.cleanup(() => watch.disconnect());
+  press(node, () => set(!isOpen()));
+  const away = (event) => {
+    if (event.type === 'keydown' && event.key !== 'Escape') return;
+    // 面板是從外面放進來的，要看整條路徑才知道按的是不是抽屜裡面
+    if (event.type === 'pointerdown' && [zone, node].some((one) => event.composedPath().includes(one))) return;
+    if (isOpen() && floats()) set(false);
+  };
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, away, { signal: scope.signal });
+  let from = S._passage;
+  scope.effect(() => {
+    const now = S._passage;
+    if (now !== from && isOpen() && floats()) set(false);
+    from = now;
+  });
 }
 
 const plain = (html) => draw({ asset: () => null, lost: () => null }, html).textContent;
@@ -320,6 +393,24 @@ export function scrollerOf(node) {
     if (at.scrollHeight > at.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
   }
   return document.scrollingElement;
+}
+/** 直排時左右捲的是哪一層。 */
+export function sideScroller(node) {
+  for (let at = parentOf(node); at; at = parentOf(at)) {
+    if (at.scrollWidth > at.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(at).overflowX)) return at;
+  }
+  return document.scrollingElement;
+}
+/** 玩家把動態關小了，動畫就不要播。 */
+export const isStill = () => document.documentElement.dataset.motion !== 'full';
+
+/** 發一個可以等的事件：監聽的人呼叫 wait(動畫或 Promise)，引擎就等它做完。沒有人要等就回傳 null。最多等 5 秒，忘了結束也不會卡住。 */
+export function waiting(E, name, payload) {
+  const list = [];
+  const still = isStill();
+  E.emit(name, { ...payload, still, wait: (work) => void list.push(work?.finished ?? work) });
+  if (!list.length || still) return null;
+  return Promise.race([Promise.allSettled(list), new Promise((done) => setTimeout(done, 5000))]);
 }
 const parentOf = (node) => node.assignedSlot ?? node.parentElement ?? node.getRootNode().host ?? null;
 export const viewTop = (scroller) => (scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top);

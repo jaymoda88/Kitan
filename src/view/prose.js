@@ -1,6 +1,6 @@
 import { dialogOf, isCurrent, renderLive } from '../core/output.js';
 import { draw } from './draw.js';
-import { scrollerOf, viewTop } from './layout.js';
+import { isStill, scrollerOf, sideScroller, viewTop, waiting } from './layout.js';
 import { BUILTIN_DIALOGS, currentLayout } from '../core/layout.js';
 import { toRaw } from '../core/store.js';
 import { wireInputs } from './inputs.js';
@@ -26,6 +26,15 @@ export function float(node) {
 export function logPanel(el, api) {
   const { S } = api;
   pages(el, api, { entries: () => S._log, live: (entry) => isCurrent(S, entry), stage: null });
+  // 直排時滑鼠滾輪往下＝往後讀
+  el.addEventListener('wheel', (event) => {
+    const mode = getComputedStyle(el).writingMode;
+    if (!mode.startsWith('vertical') || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    const box = sideScroller(el.lastElementChild ?? el);
+    const before = box.scrollLeft;
+    box.scrollLeft += mode === 'vertical-lr' ? event.deltaY : -event.deltaY;
+    if (box.scrollLeft !== before) event.preventDefault();
+  }, { passive: false, signal: api.signal });
 }
 
 /**
@@ -65,7 +74,7 @@ export function pages(el, api, { entries: read, live, stage }) {
     E.store.untracked(watchHoles);
   });
 
-  /** 收掉一段。style.css 有寫 .m-entry.is-leaving 的動畫就播完再收，沒有就馬上收。 */
+  /** 收掉一段。style.css 有寫 .m-entry.is-leaving 的動畫，或 leave 事件有交出要等的東西，就等完再收；沒有就馬上收。 */
   function leave({ node, scope }) {
     const before = new Set(node.getAnimations());
     node.classList.add('is-leaving');
@@ -76,9 +85,10 @@ export function pages(el, api, { entries: read, live, stage }) {
       scope.dispose();
       node.remove();
     };
-    if (!last.length) return drop();
+    const waits = E.store.untracked(() => waiting(E, 'leave', { el: node, passage: node.dataset.from }));
+    if (!last.length && !waits) return drop();
     leaving.add(drop);
-    return Promise.allSettled(last.map((one) => one.finished)).then(() => leaving.has(drop) && drop());
+    return Promise.allSettled([waits, ...last.map((one) => one.finished)]).then(() => leaving.has(drop) && drop());
   }
 
   let first = true;
@@ -215,7 +225,7 @@ export function passageView(el, api, given, { choices = true } = {}) {
       markLinks(E, text, true);
       const placed = new Map(items.filter((item) => item.place).map((item) => [item.place, item]));
       for (const hole of within(text, '.m-hole')) fillHole(E, hole, placed.get(hole.dataset.hole));
-      if (choices) drawChoices(list, E, items.filter((item) => !item.placed && !item.link));
+      if (choices) drawChoices(list, api, items.filter((item) => !item.placed && !item.link), { stage: target });
       // 剛按的按鈕不見了（例如東西丟掉了）：焦點給原來那個位置的下一個
       if (at >= 0 && !el.contains(focused())) buttons()[Math.min(at, buttons().length - 1)]?.focus({ preventScroll: true });
     });
@@ -227,9 +237,18 @@ export function passageView(el, api, given, { choices = true } = {}) {
 /** 捲到新文字的開頭，而不是最底：玩家要從第一行讀起。 */
 function scrollTo(node) {
   if (!node.isConnected) return;
+  const behavior = document.documentElement.dataset.motion === 'full' ? 'smooth' : 'auto';
+  const mode = getComputedStyle(node).writingMode;
+  if (mode.startsWith('vertical')) { // 直排是左右捲：新的一段從第一行開始讀
+    const box = sideScroller(node);
+    const frame = box === document.scrollingElement ? { left: 0, right: innerWidth } : box.getBoundingClientRect();
+    const at = node.getBoundingClientRect();
+    box.scrollBy({ left: mode === 'vertical-lr' ? at.left - frame.left - 24 : at.right - frame.right + 24, behavior });
+    return;
+  }
   const scroller = scrollerOf(node);
   const top = node.getBoundingClientRect().top - viewTop(scroller) + scroller.scrollTop;
-  scroller.scrollTo({ top: Math.max(0, top - 24), behavior: document.documentElement.dataset.motion === 'full' ? 'smooth' : 'auto' });
+  scroller.scrollTo({ top: Math.max(0, top - 24 - (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0)), behavior });
 }
 
 /** 連結的狀態，給 style.css 用：去過的、指到不存在段落的、已經離開不能按的。 */
@@ -399,7 +418,7 @@ export function choicesPanel(el, api) {
     void S._turn;
     const placed = new Set(currentLayout(E).action.map(({ name }) => `action:${name}`));
     // 已經在文字裡，或做成版面按鈕了，就不用再列一次
-    keyed = drawChoices(el, E, E.menu().filter((item) => !item.placed && !placed.has(item.id)), true);
+    keyed = drawChoices(el, api, E.menu().filter((item) => !item.placed && !placed.has(item.id)), { numbered: true });
   });
   el.addEventListener('click', (event) => pickFrom(event, E, null));
   digitKeys(api, () => keyed, null, () => document.querySelector('dialog[open]') === null);
@@ -419,9 +438,15 @@ export function pickFrom(event, E, stage) {
   if (node) E.choose(node.dataset.id, stage);
 }
 
-/** 把選項畫成清單：依群組排列，鎖住的說明原因。回傳可以選的，照順序。 */
-export function drawChoices(el, E, items, numbered = false) {
+/** 把選項畫成清單：依群組排列，鎖住的說明原因。回傳可以選的，照順序。stage 是選項在哪裡，見 E.menu()。 */
+export function drawChoices(el, api, items, { stage = null, numbered = false } = {}) {
+  const { E } = api;
   el.classList.add('m-choices');
+  const ids = items.map((item) => item.id).join('\n');
+  const fresh = ids !== el.dataset.ids; // 跟剛才不是同一批，進場動畫才播
+  el.dataset.ids = ids;
+  el.classList.toggle('is-new', fresh);
+  let nth = 0;
   const at = focused();
   const held = el.contains(at) ? at.dataset.id : null;
   const groups = new Map();
@@ -433,43 +458,117 @@ export function drawChoices(el, E, items, numbered = false) {
   const order = [...groups].sort((a, b) => (looks[a[0]]?.order ?? 0) - (looks[b[0]]?.order ?? 0));
 
   const keyed = [];
-  el.replaceChildren(
-    ...order.map(([name, items]) => {
-      const group = make('section', `m-group${looks[name]?.compact ? ' is-compact' : ''}`);
-      if (name) group.append(make('h2', 'm-group-name', name));
-      const list = make('div', 'm-group-list');
-      const locked = new Map();
-      for (const item of items) {
-        if (!item.locked) {
-          list.append(choiceButton(E, item, numbered ? keyed.push(item.id) : null));
-          continue;
-        }
-        const reason = item.locked.join(E.t('；'));
-        if (!locked.has(reason)) locked.set(reason, []);
-        locked.get(reason).push(item);
+  const next = order.map(([name, items]) => {
+    const mount = looks[name]?.mount;
+    if (mount && !broken.has(mount)) return ownGroup(el, api, name, mount, items, { stage, keyed: numbered ? keyed : null, redraw: () => drawChoices(el, api, last.get(el), { stage, numbered }) });
+    const group = make('section', `m-group${looks[name]?.compact ? ' is-compact' : ''}`);
+    if (name) group.append(make('h2', 'm-group-name', name));
+    const list = make('div', 'm-group-list');
+    const locked = new Map();
+    for (const item of items) {
+      if (!item.locked) {
+        const node = choiceButton(E, item, numbered ? keyed.push(item.id) : null);
+        node.style.setProperty('--i', nth++);
+        list.append(node);
+        continue;
       }
-      group.append(list);
-      // 原因相同的合成一行，不會同一句話洗版。
-      for (const [reason, same] of locked) {
-        const row = make('div', 'm-locked');
-        const names = make('span', 'm-locked-names');
-        names.append(draw(E, same.map((item) => `<span>${item.label}</span>`).join('')));
-        const why = make('span', 'm-locked-why');
-        why.append(draw(E, reason));
-        row.append(names, why);
-        group.append(row);
-      }
-      return group;
-    }),
-  );
+      const reason = item.locked.join(E.t('；'));
+      if (!locked.has(reason)) locked.set(reason, []);
+      locked.get(reason).push(item);
+    }
+    group.append(list);
+    // 原因相同的合成一行，不會同一句話洗版。
+    for (const [reason, same] of locked) {
+      const row = make('div', 'm-locked');
+      const names = make('span', 'm-locked-names');
+      names.append(draw(E, same.map((item) => `<span>${item.label}</span>`).join('')));
+      const why = make('span', 'm-locked-why');
+      why.append(draw(E, reason));
+      row.append(names, why);
+      group.append(row);
+    }
+    return group;
+  });
+  last.set(el, items);
+  for (const [name, one] of ownGroups.get(el) ?? []) {
+    if (next.includes(one.node)) continue;
+    ownGroups.get(el).delete(name);
+    one.scope.dispose();
+  }
+  // 作者自己畫的那幾組留在原地不動：拿下來再放回去，焦點和播到一半的動畫就斷了
+  for (const node of [...el.childNodes]) if (!next.includes(node)) node.remove();
+  next.forEach((node, i) => el.childNodes[i] !== node && el.insertBefore(node, el.childNodes[i] ?? null));
   if (held) (el.querySelector(`[data-id="${CSS.escape(held)}"]`) ?? el.querySelector('button'))?.focus({ preventScroll: true });
+  E.store.untracked(() => E.emit('choices', { el, fresh, still: isStill() }));
   return keyed;
+}
+
+const ownGroups = new WeakMap(); // 選項區 → 作者自己畫的那幾組
+const last = new WeakMap(); // 選項區 → 上次畫的選項
+const broken = new WeakSet(); // 出過錯的 mount：改用一般的選項，玩家才不會卡住
+
+/** groups.名稱.mount：整組選項交給作者的元件畫。選項變了元件不會重掛，items() 會通知它。 */
+function ownGroup(el, api, name, mount, items, { stage, keyed, redraw }) {
+  const { E } = api;
+  if (!ownGroups.has(el)) ownGroups.set(el, new Map());
+  const mine = ownGroups.get(el);
+  const list = items.map((item) => ({
+    id: item.id, label: draw(E, item.label).textContent, html: item.label, hint: item.hint ?? '', costs: item.costs,
+    locked: item.locked ? item.locked.map((why) => draw(E, why).textContent).join(E.t('；')) : '',
+    key: keyed && !item.locked ? keyed.push(item.id) : null,
+  }));
+  if (mine.has(name)) {
+    const one = mine.get(name);
+    one.list = list;
+    E.store.trigger(one, 'list');
+    return one.node;
+  }
+  const node = make('section', 'm-group is-own');
+  node.dataset.group = name;
+  const one = { node, list, scope: api.child() };
+  mine.set(name, one);
+  const props = {
+    name,
+    items: () => (E.store.track(one, 'list'), one.list),
+    choose: (id) => E.choose(id, stage),
+  };
+  attach(E, one.scope, `選項群組「${name}」`, () => mount(node, { ...one.scope, props }));
+  const failed = () => {
+    if (mine.get(name) !== one || api.signal.aborted) return; // 正常收掉的
+    broken.add(mount);
+    mine.delete(name);
+    queueMicrotask(() => api.signal.aborted || E.store.untracked(redraw));
+  };
+  if (one.scope.signal.aborted) failed();
+  else one.scope.signal.addEventListener('abort', failed);
+  return node;
+}
+
+/** 作者自己的選項長相：game.js 的 choice，一段 HTML、layouts/ 裡的檔案，或函式。沒寫就是 null。 */
+function ownChoice(E, item) {
+  const { choice } = E.config;
+  const html = typeof choice === 'function' ? choice(item, E) : choice;
+  if (html === undefined || html === null || html === false) return null;
+  return html.endsWith('.html') ? (E.layouts.get(html.slice(0, -5)) ?? null) : html;
 }
 
 function choiceButton(E, item, number) {
   const node = make('button', `m-choice${number === null ? ' is-plain' : ''}`);
   node.type = 'button';
   node.dataset.id = item.id;
+  if (item.group) node.dataset.group = item.group;
+  const own = ownChoice(E, item);
+  if (own !== null) {
+    node.classList.add('is-own');
+    node.append(draw(E, own));
+    const parts = { key: number !== null && number <= 9 ? String(number) : '', label: item.label, cost: item.costs.join('　'), hint: item.hint ?? '' };
+    for (const part of node.querySelectorAll('[data-part]')) {
+      const html = parts[part.dataset.part.trim()];
+      if (html) part.replaceChildren(draw(E, html));
+      else part.remove();
+    }
+    return node;
+  }
   const key = number === null ? '' : `<kbd aria-hidden="true">${number <= 9 ? number : ''}</kbd>`;
   const costs = item.costs.length ? `<span class="m-cost">${item.costs.join('　')}</span>` : '';
   const hint = item.hint ? `<span class="m-hint">${item.hint}</span>` : '';

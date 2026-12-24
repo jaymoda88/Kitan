@@ -1,5 +1,6 @@
 import { actorPanel } from './actor.js';
 import { apiFactory } from './api.js';
+import { answerMotion } from './calm.js';
 import { audioSystem } from './audio.js';
 import { devPanel } from './dev.js';
 import { continueButton, modsList, savesList, slotText } from './dialogs.js';
@@ -69,6 +70,7 @@ export function mountApp(root, { E, saves, mods, restart, reload, images = new I
   E.on('error', report);
 
   const api = makeApi();
+  answerMotion(api);
   const windows = windowSystem(app, api, {
     saves: { title: '存檔', mount: (el, own) => savesList(el, own, { saves, restart, done: own.close }) },
     settings: {

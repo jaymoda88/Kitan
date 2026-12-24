@@ -1,6 +1,6 @@
 {
   "name": "mise-engine",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "文字為主、舞台常駐的 HTML 遊戲引擎",
   "type": "module",
   "private": true,
@@ -12,20 +12,30 @@
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
     },
+    "./react": {
+      "types": "./src/react.d.ts",
+      "default": "./src/react.js"
+    },
     "./core": "./src/core/index.js"
   },
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
     "test:browser": "node test/browser/run.mjs",
     "parity": "node tools/parity.js",
-    "demo": "node tools/cli.js dev examples/harbor-inn",
-    "demo:build": "node tools/cli.js build examples/harbor-inn",
-    "demo:check": "node tools/cli.js check examples/harbor-inn"
+    "demo": "node tools/cli.js dev examples/dive",
+    "demo:build": "node tools/cli.js build examples/dive",
+    "demo:check": "node tools/cli.js check examples/dive"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "^1.8.1",
+    "@fontsource-variable/inter": "^5.3.2"
   }
 }

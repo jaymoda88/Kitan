@@ -71,10 +71,10 @@ export async function storyFiles({ root }) {
 }
 
 /** game.js 沒寫 id、title 時，用 mise.json 的。 */
-const fallback = ({ config }) => Object.fromEntries(['id', 'title'].filter((key) => config[key]).map((key) => [key, config[key]]));
+const fallback = ({ config }) => Object.fromEntries(['id', 'title', 'layout', 'choice'].filter((key) => config[key]).map((key) => [key, config[key]]));
 
 /** 沒有 game.js 時用的定義。 */
-const plainGame = ({ root, config, title }) => ({ id: config.id ?? path.basename(root), title });
+const plainGame = ({ root, config, title }) => ({ id: config.id ?? path.basename(root), title, ...(config.layout ? { layout: config.layout } : {}) });
 
 /** 編譯全部劇本。一次收齊所有錯誤，不必改一個跑一次。 */
 export async function readStory(project) {
@@ -135,7 +135,7 @@ export async function readScripts({ root }) {
   for (const entry of await readdir(root, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || outside.test(entry.name)) continue;
     const files = entry.isDirectory() ? (await walk(path.join(root, entry.name))).map((file) => path.join(entry.name, file)) : [entry.name];
-    for (const file of files) if (/\.(?:m?js|ts|html)$/.test(file)) parts.push(await readFile(path.join(root, file), 'utf8'));
+    for (const file of files) if (/\.(?:m?jsx?|tsx?|html)$/.test(file)) parts.push(await readFile(path.join(root, file), 'utf8'));
   }
   return parts.join('\n');
 }
@@ -172,11 +172,19 @@ function plugin(project, { story, layouts = {}, data = {}, inline, dev, start = 
     name: 'mise',
     setup(b) {
       b.onResolve({ filter: /^mise:/ }, ({ path: id }) => ({ path: id, namespace: 'mise' }));
-      b.onResolve({ filter: /^mise-engine(\/.*)?$/ }, ({ path: id }) => ({ path: path.join(ENGINE, 'src', id === 'mise-engine' ? 'index.js' : 'core/index.js') }));
+      b.onResolve({ filter: /^mise-engine(\/.*)?$/ }, ({ path: id }) => ({ path: path.join(ENGINE, 'src', { 'mise-engine': 'index.js', 'mise-engine/react': 'react.js' }[id] ?? 'core/index.js') }));
+      // 引擎不帶 React：接頭用遊戲自己裝的那一份，才不會有兩份 React 打架
+      b.onResolve({ filter: /^react(?:-dom)?(?:\/|$)/ }, async ({ path: id, importer, kind, pluginData }) => {
+        if (pluginData === 'inner' || importer !== path.join(ENGINE, 'src/react.js')) return undefined;
+        const found = await b.resolve(id, { kind, resolveDir: root, pluginData: 'inner' });
+        return found.errors.length ? { errors: [{ text: '用 mise-engine/react 之前，要先在遊戲的資料夾裡執行 npm install react react-dom。' }] } : { path: found.path, sideEffects: found.sideEffects };
+      });
       b.onLoad({ filter: /^mise:entry$/, namespace: 'mise' }, async () => {
         const css = (await walk(path.join(root, 'vendor'))).filter((file) => file.endsWith('.css'));
         const lines = [
           `import ${JSON.stringify(path.join(ENGINE, 'src/style/mise.css'))};`,
+          `import ${JSON.stringify(path.join(ENGINE, 'src/style/presets.css'))};`,
+          project.config.fonts === false ? '' : `import ${JSON.stringify(path.join(ENGINE, 'src/style/fonts.css'))};`,
           ...css.map((file) => `import ${JSON.stringify(`mise:layer:${path.join(root, 'vendor', file)}`)};`),
           `import game from ${JSON.stringify(existsSync(path.join(root, 'game.js')) ? path.join(root, 'game.js') : 'mise:game')};`,
           existsSync(path.join(root, 'style.css')) ? `import ${JSON.stringify(path.join(root, 'style.css'))};` : '',
@@ -202,6 +210,15 @@ function plugin(project, { story, layouts = {}, data = {}, inline, dev, start = 
       b.onLoad({ filter: MEDIA_FILES }, async ({ path: file }) => ({ contents: `export default ${JSON.stringify(`data:${mimeOf(file)};base64,${(await readFile(file)).toString('base64')}`)}` }));
       b.onLoad({ filter: /^mise:assets$/, namespace: 'mise' }, async () => ({ contents: await assetModule(project, inline) }));
 
+      // 中文字型切成一百多片，每一片寫著管哪些字。只留劇本用得到的那幾片。
+      let used = null;
+      b.onLoad({ namespace: 'file', filter: /[\\/]node_modules[\\/].*\.css$/ }, async ({ path: file }) => {
+        const css = await readFile(file, 'utf8');
+        if (!css.includes('unicode-range') || project.config.fonts === 'all') return undefined;
+        used ??= usedLetters(project, JSON.stringify([layouts, data]));
+        return { contents: pickFaces(css, await used), loader: 'css', resolveDir: path.dirname(file) };
+      });
+
       // node_modules 裡的 CSS 換成 @import … layer(vendor)，連它自己 import 的檔案也一起包進去。
       // 'swiper/css' 這種寫法看不出是 CSS，所以套件名稱一律先問清楚實際是哪個檔案。
       b.onResolve({ filter: /\.css$|^[^./]/ }, async (args) => {
@@ -216,6 +233,31 @@ function plugin(project, { story, layouts = {}, data = {}, inline, dev, start = 
       });
     },
   };
+}
+
+/** 遊戲和介面會出現的字。玩家自己打的字、之後裝的模組不在裡面，那些會用電腦上的字型。 */
+async function usedLetters({ root, config }, more) {
+  const words = await import('../src/strings/en.js');
+  const hans = await import('../src/strings/zh-Hans.js');
+  const files = (await walk(root)).filter((file) => /\.(?:mise|md|jsx?|tsx?|json|html|css|csv|tsv|ya?ml|txt)$/i.test(file) && !/(?:^|\/)(?:node_modules|dist)\//.test(file));
+  const texts = await Promise.all(files.map((file) => readFile(path.join(root, file), 'utf8')));
+  const own = JSON.stringify(config.lang?.startsWith('zh-Hans') || config.lang === 'zh-CN' ? Object.values(Object.values(hans)[0]) : Object.keys(words.en));
+  let all = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz，。、；：？！「」『』（）…—';
+  for (const text of [more, own, ...texts]) all += text;
+  return [...new Set(all)].map((letter) => letter.codePointAt(0));
+}
+
+/** 拿掉一個字都用不到的 @font-face。沒寫 unicode-range 的照留。 */
+export function pickFaces(css, letters) {
+  return css.replace(/@font-face\s*{[^}]*}/g, (face) => {
+    const ranges = /unicode-range:\s*([^;}]+)/i.exec(face)?.[1];
+    if (!ranges) return face;
+    const spans = ranges.split(',').map((one) => {
+      const [from, to = from] = one.trim().replace(/^U\+/i, '').split('-');
+      return [parseInt(from.replaceAll('?', '0'), 16), parseInt(to.replaceAll('?', 'F'), 16)];
+    });
+    return letters.some((code) => spans.some(([from, to]) => code >= from && code <= to)) ? face : '';
+  });
 }
 
 const textLoaders = Object.fromEntries(TEXT_FILES.map((ext) => [ext, 'text']));
@@ -261,6 +303,7 @@ export async function bundle(project, { inline = true, dev = false, minify = !de
     charset: 'utf8',
     minify,
     keepNames: false,
+    jsx: 'automatic',
     sourcemap: dev ? 'inline' : false,
     logLevel: 'silent',
     loader: { ...Object.fromEntries(DATA_FILES.map((ext) => [ext, 'dataurl'])), ...textLoaders },
@@ -352,6 +395,7 @@ export async function loadDefinition(project) {
     outdir: path.join(project.root, 'dist'),
     format: 'esm',
     platform: 'node',
+    jsx: 'automatic',
     logLevel: 'silent',
     loader: { ...Object.fromEntries(DATA_FILES.map((ext) => [ext, 'empty'])), ...textLoaders, '.css': 'empty' },
     plugins: [plugin(project, { story: { code: 'export default []' }, inline: false, dev: false }), ...(await ownPlugins(project))],

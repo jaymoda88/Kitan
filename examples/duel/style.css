@@ -1,3 +1,9 @@
+/* 這款遊戲自己的字型和形狀，不用引擎預設的那一套 */
+:root {
+  --m-ui: 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', system-ui, sans-serif; --m-prose: 'Songti TC', 'Noto Serif TC', 'Source Han Serif TC', 'PMingLiU', serif; --m-display: var(--m-prose); --m-display-weight: 700; --m-display-width: 100%;
+  --m-radius: 4px; --m-leading: 1.95; --m-t4: 18px;
+}
+
 :root {
   --m-bg: #140d0c; --m-raise: #241816; --m-raise-2: #38231f; --m-line: #f6e9d2; --m-text: #f6e9d2; --m-muted: #b89f8c; --m-accent: #ff4a36; --m-warn: #ffb199;
   --m-prose: var(--m-ui);

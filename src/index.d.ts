@@ -216,6 +216,27 @@ export interface Panel {
   mount?(el: HTMLElement | ShadowRoot, api: Api): any;
 }
 
+/** groups.名稱.mount 收到的 props */
+export interface GroupProps {
+  name: string;
+  /** 現在的選項。在 effect 或 useGame 裡叫它，選項變了會通知 */
+  items(): { id: string; label: string; html: string; hint: string; costs: string[]; locked: string; key: number | null }[];
+  choose(id: string): boolean;
+}
+
+/** controls 收到的 props。toggle 的 get 和 set 用 true、false */
+export interface ControlProps {
+  id: string;
+  type: 'toggle' | 'range' | 'list';
+  label: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: [any, string][];
+  get(): any;
+  set(value: any): void;
+}
+
 /** 面板、元件、文字特效拿到的工具。收掉時，它開的東西會一起收。 */
 export interface Api {
   E: Engine;
@@ -275,6 +296,7 @@ export interface Ticker {
 
 export interface Settings {
   get(key: 'motion'): 'full' | 'off';
+  get(key: 'volume.mute'): boolean;
   get(key: 'size' | 'volume.master' | 'volume.bgm' | 'volume.ambient' | 'volume.sfx'): number;
   get(key: 'fullscreen'): boolean;
   get(key: 'theme'): string | null;
@@ -337,6 +359,9 @@ export interface Dialog {
 
 export type TurnInput = { type: 'start' | 'go' | 'act' | 'choice' | 'dialog' | 'timer'; id?: string; name?: string; label?: string };
 
+/** GSAP、anime.js 的動畫、element.animate() 或 Promise 都收。最多等 5 秒。 */
+type Wait = (work: PromiseLike<any> | { finished: PromiseLike<any> } | { then: (...args: any[]) => any }) => void;
+
 /** 事件名稱 → 監聽時拿到的東西。 */
 export interface Events {
   'start': {};
@@ -345,6 +370,13 @@ export interface Events {
   'turn:done': { input: TurnInput };
   'enter': { passage: Passage; from: string | null; o: Output };
   'render': { el: HTMLElement; passage: string | null; cleanup(run: () => void): void };
+  /** 一段文字要收掉了。wait() 收動畫或 Promise，做完才真的拿掉；still 是玩家關了動態 */
+  'leave': { el: HTMLElement; passage: string; still: boolean; wait: Wait };
+  /** 選項畫好了。fresh 是跟剛才不是同一批 */
+  'choices': { el: HTMLElement; fresh: boolean; still: boolean };
+  /** 要換版面了，做完 wait() 的才換 */
+  'layout:leave': { el: HTMLElement; from: string; to: string; still: boolean; wait: Wait };
+  'layout': { el: HTMLElement; from: string | null; to: string; still: boolean };
   'time': { from: number; to: number; minutes: number };
   'load': { save: Save };
   'back': {};
@@ -358,6 +390,7 @@ export interface Events {
   'effect': { name: string; target: string; [option: string]: any };
   'emote': { id: string; mark: string };
   'sfx': { src: string; volume: number };
+  'audio': { what: 'play' | 'pause' | 'stop' | 'end' | 'faded' | 'error'; name: string; key: string };
   'warn': { message: string };
   'error': { error: Error; where: string; input?: TurnInput; soft?: boolean };
 }
@@ -385,9 +418,20 @@ export interface Definition {
   /** 每幾步自動存一次；0 是不存 */
   autosave?: number;
   clock?: { day?: number; start?: string; phases?: string[][] };
-  layout?: { columns?: string; hide?: string[] };
+  layout?: Layout;
+  /** 選項的長相：一段 HTML、layouts/ 裡的檔名，或函式。標 data-part="label"（key、cost、hint）的地方會填進去；回傳 null 照原本的 */
+  choice?: string | ((item: any, E: Engine) => string | null | undefined);
   /** 選項分組的順序和樣子 */
-  groups?: Record<string, { order?: number; compact?: boolean }>;
+  groups?: Record<string, {
+    order?: number;
+    compact?: boolean;
+    /** 選了沒有印字的選項，不在文字區留下「› 選了什麼」 */
+    quiet?: boolean;
+    /** 整組交給自己的元件畫。api.props 是 GroupProps */
+    mount?(el: HTMLElement, api: Api & { props: GroupProps }): any;
+  }>;
+  /** 設定視窗裡的控制項換成自己的。鍵是類型（toggle、range、list）或某一條設定的名稱。api.props 是 ControlProps */
+  controls?: Record<string, (el: HTMLElement, api: Api & { props: ControlProps }) => any>;
   /** 一開始的顏色，內建 light；不寫就是深色 */
   theme?: string;
   /** 介面的語言：zh-Hant、zh-Hans、en。平常寫在 mise.json */
@@ -407,6 +451,8 @@ export interface Definition {
     /** 關掉再打開時：ask 先問，auto 直接接最近的存檔，false 連重新整理也從頭 */
     resume?: 'ask' | 'auto' | false;
   };
+  /** 聲音的代號、群組、播放清單。檔案放 assets/ 就能用，不一定要寫 */
+  audio?: AudioDefinition;
   /** 開場前先載好的素材：true 是全部的圖；清單可以用 *；函式可以等別的東西 */
   preload?: boolean | string | string[] | ((E: Engine) => any);
   /** 劇本裡的 data。平常放 data/ 就好。函式會收到舊的，false 是拿掉 */
@@ -426,7 +472,7 @@ export interface Definition {
   /** 用程式畫的視窗。叫 saves 或 settings 就是換掉內建的 */
   dialogs?: Record<string, Dialog | Dialog['mount'] | false>;
   /** 版面名稱 → HTML。平常放 layouts/ 就好，模組要加版面時才用得到 */
-  layouts?: Record<string, string | false>;
+  layouts?: Record<string, string | Layout | false>;
   /** @mount 用的元件 */
   mounts?: Record<string, ((el: HTMLElement, api: Api) => any) | false>;
   /** 劇本裡的 @名稱。this 是引擎 */
@@ -601,6 +647,8 @@ export class Engine {
   readonly data: Record<string, any>;
   /** 跨周目記憶 */
   readonly memory: Memory;
+  /** 聲音 */
+  readonly audio: Sound;
 
   readonly passages: Map<string, Passage>;
   readonly actions: Map<string, Action>;
@@ -622,7 +670,7 @@ export class Engine {
   readonly sceneFx: Map<string, Function>;
   readonly textFx: Map<string, Function>;
   readonly assets: Map<string, string>;
-  readonly layouts: Map<string, string>;
+  readonly layouts: Map<string, string | Layout>;
   readonly probes: Map<string, Function>;
   readonly migrations: Map<number, Function>;
 
@@ -678,6 +726,83 @@ export class Engine {
 }
 
 /** E.history() 的每一項。 */
+/** 版面的一塊：面板、段落、layouts/ 裡的 .html 檔名、直接寫的 HTML，或它們的清單。false 是不要這一塊。 */
+export type Zone = string | string[] | boolean;
+
+/** 選一個 UI preset，再換掉其中幾塊。沒寫到的照 preset。 */
+export interface Layout {
+  preset?: '簡潔' | '三欄' | '側欄' | '視覺小說' | '手機' | '書頁' | 'plain' | 'columns' | 'sidebar' | 'novel' | 'phone' | 'book';
+  背景?: Zone;
+  上?: Zone;
+  左?: Zone;
+  中?: Zone;
+  右?: Zone;
+  下?: Zone;
+  back?: Zone;
+  top?: Zone;
+  left?: Zone;
+  center?: Zone;
+  right?: Zone;
+  bottom?: Zone;
+  /** 三欄的寬度 */
+  columns?: string;
+  /** 藏掉哪些內建面板 */
+  hide?: string[];
+}
+
+export type Track = string | string[] | { src: string | string[]; volume?: number; loop?: boolean; channel?: string };
+
+export interface AudioDefinition {
+  tracks?: Record<string, Track | false>;
+  groups?: Record<string, string[] | false>;
+  lists?: Record<string, (string | { src?: string; name?: string; volume?: number })[] | false>;
+  /** 沒寫 fade 時淡入淡出多久：秒數，或 '1.5s' */
+  fade?: number | string;
+  /** true：切到別的分頁也繼續播 */
+  background?: boolean;
+}
+
+export interface AudioOptions {
+  volume?: number;
+  fade?: number | string;
+  time?: number | string;
+  loop?: boolean;
+  goto?: string;
+  channel?: string;
+}
+
+export interface AudioInfo {
+  name: string;
+  playing: boolean;
+  paused: boolean;
+  muted: boolean;
+  loop: boolean;
+  volume: number;
+  channel: string;
+  /** 播到第幾秒 */
+  time: number;
+  duration: number;
+  remaining: number;
+  fading: boolean;
+  loading: boolean;
+  failed: boolean;
+}
+
+/** 聲音。寫法跟劇本的 @audio、@playlist 一樣。 */
+export interface Sound {
+  readonly tracks: Map<string, { sources: string[]; volume: number; loop: boolean; channel: string | null }>;
+  readonly groups: Map<string, string[]>;
+  readonly lists: Map<string, { name: string; volume: number }[]>;
+  run(target: string | string[], actions?: string | string[], options?: AudioOptions): void;
+  playlist(name: string, actions?: string | string[], options?: AudioOptions): void;
+  /** 沒在播就是 null */
+  info(key: string): AudioInfo | null;
+  track(name: string): { sources: string[]; volume: number; loop: boolean; channel: string | null } | null;
+  install(definition: AudioDefinition): void;
+  load(name: string): void;
+  unload(name: string): void;
+}
+
 /** 跨周目記憶：跟著瀏覽器走，不跟著存檔。劇本的 @remember 和 recall() 就是用它。 */
 export interface Memory {
   get(name: string, fallback?: any): any;

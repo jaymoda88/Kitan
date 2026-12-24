@@ -1,0 +1,45 @@
+/* 元件在遊戲裡的位置和大小。動畫本身的樣式在 react-bits/ */
+.裝備 { display: grid; }
+.裝備 .spring-check { display: flex; inline-size: 100%; min-height: 0; min-block-size: 44px; padding: 0; padding-block: 7px; border: 0; border-block-end: 1px solid var(--m-line); }
+.裝備 .spring-check:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 2px; }
+.裝備 .spring-check:disabled { opacity: 1; color: var(--m-muted); }
+.裝備 .spring-check__label { display: block; flex: 1; min-inline-size: 0; }
+.裝備 .spring-check__word { display: grid; grid-template-columns: minmax(2.4em, auto) minmax(0, 1fr) auto; align-items: baseline; gap: 2px 14px; letter-spacing: 0; }
+.裝備 b { font-weight: 600; }
+.裝備 small { color: var(--m-muted); font-size: 14px; font-weight: 400; line-height: 1.4; }
+.裝備 i { font-style: normal; font-variant-numeric: tabular-nums; }
+
+.按住 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 18px; }
+.按住 small { color: var(--m-muted); font-size: 14px; }
+.按住 .hold-button:disabled { opacity: .55; }
+
+.聲納 { display: grid; justify-items: start; gap: 10px; }
+.聲納幕 { width: 250px; max-width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; }
+.聲納 .lattice-loader { font-family: inherit; }
+
+.壓載艙 { display: grid; justify-items: center; gap: 6px; }
+.壓載艙 small { color: var(--m-muted); font-size: 13px; }
+.照片 img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.雜訊 { color: var(--m-muted); }
+
+.設定列 { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.m-own .scrub-field { width: 100%; }
+
+.手冊 { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 28px; min-height: 420px; }
+.手冊 h3 { margin: 0 0 12px; color: var(--m-text); font-size: 22px; font-weight: 600; line-height: 1.3; }
+/* 整艘艇淡淡地墊在下面，看得出這個零件裝在哪裡 */
+.圖解 { position: relative; width: 210px; aspect-ratio: 420 / 640; margin-bottom: 12px; }
+.圖解 img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.圖解 img:first-child { opacity: .22; }
+.手冊 article p { margin: 0; line-height: 1.8; }
+@media (max-width: 560px) { .手冊 { grid-template-columns: minmax(0, 1fr); gap: 18px; } .圖解 { width: 150px; } }
+
+/* 直排：清單和按鈕跟著直過來；畫面、照片本身還是橫的 */
+[data-layout='直排'] :is(.聲納, .照片) { writing-mode: horizontal-tb; }
+[data-layout='直排'] .照片 { width: 250px; }
+[data-layout='直排'] .聲納幕 { width: 190px; }
+[data-layout='直排'] .m-group.is-own { display: flex; }
+[data-layout='直排'] .m-group.is-own > .裝備 { inline-size: 100%; }
+[data-layout='直排'] .按住 { margin: 0; flex-wrap: nowrap; }
+[data-layout='直排'] .hold-button { width: 58px; height: auto; padding: 26px 0; letter-spacing: .12em; }
+@media (max-width: 1023px) { [data-layout='直排'] .聲納幕 { width: 170px; } [data-layout='直排'] .照片 { width: 200px; } }

@@ -41,6 +41,44 @@ panels: {
 
 這時請在 `style.css` 把被改掉的地方寫回來（對付 `!important` 要一樣加上 `!important`）。`shadow: true` 只保護那塊面板裡面，救不了外面的介面。
 
+### React
+
+在遊戲資料夾 `npm install react react-dom`，元件寫成 `.jsx`，不用設定打包工具：
+
+```jsx
+// 聲納.jsx
+import { useGame } from 'mise-engine/react';
+
+export function 聲納({ 範圍, api }) {
+  const 深度 = useGame((S) => S.深度);       // 變了就重畫
+  return <button onClick={() => api.E.act(() => { api.S.深度 += 範圍; })}>{深度} 公尺</button>;
+}
+```
+
+```js
+// game.js
+import { react } from 'mise-engine/react';
+import { 聲納 } from './聲納.jsx';
+
+mounts: { 聲納: react(聲納) },                // 劇本裡寫 @mount 聲納 範圍=3
+```
+
+`react(元件)` 做出來的就是 `mount`，所以這些地方都能放：`mounts`、面板、[視窗](game.md#視窗)、`textFx`、[設定的控制項](game.md#玩家的設定)、[整組選項](layout.md#整組選項自己畫)。
+
+| | |
+|---|---|
+| `react(元件, { 固定的: 'props' })` | 元件收到固定的 props、`api.props` 和 `api`。包著字的（`textFx`）多一個 `text` |
+| `useGame((S, E) => S.深度)` | 讀狀態，變了就重畫。拿到的是複本，陣列和物件可以放心交給套件。只拿用得到的 |
+| `useApi()` | 在裡層的元件拿 `api`，不用一層一層傳 |
+
+- 改狀態要包在 `api.E.act()` 裡，或用 `api.E.choose()` 選一個選項，才能回上一步。
+- 元件自己的 `useState` 不會進存檔。要記得的東西放進狀態。
+- 讀檔、回上一步時不想重播進場動畫，掛上的時候看 `api.isCut()`。
+- 引擎本身不帶 React，沒用到的遊戲不會變大。用了大約多 200 KB，再加上動畫套件。
+- React Bits 這類網站的元件可以直接貼進來用，但先看授權：很多准你放進遊戲，不准你把元件本身拿去散佈。
+
+`examples/dive/ui` 有十個實際接好的。
+
 ## 外掛
 
 外掛就是一塊遊戲定義，可以帶數值、指令、面板、劇本：

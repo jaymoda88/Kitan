@@ -1,3 +1,5 @@
+import { PRESET_NAMES, hasLayout } from './layout.js';
+
 /** 內建的指令和設定。寫法和外掛完全相同，不喜歡就用同名的蓋掉。 */
 
 export const builtins = {
@@ -9,6 +11,7 @@ export const builtins = {
     theme: { label: '配色', type: 'value', start: null }, // 作者寫了 options 才會出現
     fullscreen: { label: '全螢幕', type: 'toggle', keep: false },
     聲音: { type: 'header' },
+    'volume.mute': { label: '靜音', type: 'toggle', start: false },
     'volume.master': { label: '主音量', type: 'range', min: 0, max: 1, step: 0.05, start: 0.7 },
     'volume.bgm': { label: '音樂', type: 'range', min: 0, max: 1, step: 0.05, start: 0.8 },
     'volume.ambient': { label: '環境音', type: 'range', min: 0, max: 1, step: 0.05, start: 0.8 },
@@ -89,7 +92,7 @@ export const builtins = {
 
     /** @layout 戰鬥：整頁換成 layouts/戰鬥.html；@layout default 換回來 */
     layout(o, [name = 'default']) {
-      if (name !== 'default' && !this.layouts.has(name)) throw new Error(this.unknown('版面', name, this.layouts.keys()));
+      if (!hasLayout(this, name)) throw new Error(this.unknown('版面', name, [...this.layouts.keys(), ...PRESET_NAMES]));
       this.S._layout = name === 'default' ? null : name;
     },
 
@@ -124,22 +127,27 @@ export const builtins = {
       this.emit('effect', { name, target, ...named });
     },
 
-    /** @bgm 檔案 volume=0.5 ／ @bgm stop；@ambient 同理 */
+    /** @bgm 檔案 volume=0.5 fade=3s ／ @bgm pause ／ @bgm stop；@ambient 同理 */
     bgm(o, args, named) {
-      loop.call(this, 'bgm', args, named);
+      this.audio.channel('bgm', args, named);
     },
     ambient(o, args, named) {
-      loop.call(this, 'ambient', args, named);
+      this.audio.channel('ambient', args, named);
     },
 
-    /** @sfx 檔案 volume=0.8 */
+    /** @sfx 檔案 volume=0.8 ／ @sfx stop */
     sfx(o, [src], named) {
-      this.emit('sfx', { src, volume: named.volume ?? 1 });
+      this.audio.effect(src, named);
+    },
+
+    /** @audio 海浪 play loop fade=3s volume=0.4 ／ @audio :環境 pause */
+    audio(o, args, named) {
+      this.audio.run(args, [], named);
+    },
+
+    /** @playlist 旅店 play shuffle ／ @playlist 旅店 skip */
+    playlist(o, [name, ...actions], named) {
+      this.audio.playlist(name, actions, named);
     },
   },
 };
-
-function loop(channel, [src], { volume = 1 }) {
-  if (src === 'stop') delete this.S._audio[channel];
-  else this.S._audio[channel] = { src, volume };
-}

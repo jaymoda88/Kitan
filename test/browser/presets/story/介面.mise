@@ -1,0 +1,48 @@
+// 這兩段在每一種畫面都看得到，位置由各個畫面決定。
+
+:: 觀測簿 [面板:左:40]
+**觀測簿**
+@for _行, _i of $紀錄.slice(-4)
+<p class="紀錄">{_行}</p>
+@end
+{if !$紀錄.length}還沒有東西可以寫。{/if}
+
+:: 換畫面 [面板:下]
+<div class="換畫面">
+<span class="{$畫面 is '三欄' ? '現在' : ''}">{+ 三欄}</span>
++ 三欄
+  @set $畫面 = '三欄'
+  @layout {$改過 ? '三欄改' : '三欄'}
+<span class="{$畫面 is '側欄' ? '現在' : ''}">{+ 側欄}</span>
++ 側欄
+  @set $畫面 = '側欄'
+  @layout {$改過 ? '側欄改' : '側欄'}
+<span class="{$畫面 is '視覺小說' ? '現在' : ''}">{+ 視覺小說}</span>
++ 視覺小說
+  @set $畫面 = '視覺小說'
+  @layout {$改過 ? '小說改' : '視覺小說'}
+<span class="{$畫面 is '手機' ? '現在' : ''}">{+ 手機}</span>
++ 手機
+  @set $畫面 = '手機'
+  @layout {$改過 ? '手機改' : '手機'}
+<span class="{$畫面 is '書頁' ? '現在' : ''}">{+ 書頁}</span>
++ 書頁
+  @set $畫面 = '書頁'
+  @layout {$改過 ? '書頁改' : '書頁'}
+<span class="{$改過 ? '現在' : ''}">{+ 只換一半}</span>
++ 只換一半
+  @set $改過 = not $改過
+  @layout {$改過 ? $畫面.replace('視覺', '') + '改' : $畫面}
+</div>
+
+// 下面這兩段只有「只換一半」的畫面會用到。
+
+:: 頭條
+<div class="頭條"><b>守夜的星圖</b><span>{clock.text}　{$_scene ?? ''}　星圖 {$星圖}／4</span></div>
+
+:: 儀表
+<svg class="儀表" viewBox="0 0 120 70" role="img" aria-label="精神 {Math.round($精神)}">
+<path d="M12 60a48 48 0 0196 0" fill="none" stroke="var(--m-line)" stroke-width="8"/>
+<path d="M12 60a48 48 0 0196 0" fill="none" stroke="#e9a24f" stroke-width="8" stroke-dasharray="{$精神 * 1.508} 200"/>
+<text x="60" y="58" text-anchor="middle" fill="currentColor" font-size="20">{Math.round($精神)}</text>
+</svg>

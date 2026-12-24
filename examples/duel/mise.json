@@ -1,1 +1,1 @@
-{ "title": "第十三聲鐘", "id": "demo-duel", "icon": "鐘塔.svg", "description": "鐘塔、三個守衛，和一口不該響的鐘。" }
+{ "title": "第十三聲鐘", "id": "demo-duel", "icon": "鐘塔.svg", "description": "鐘塔、三個守衛，和一口不該響的鐘。", "fonts": false }

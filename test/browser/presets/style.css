@@ -1,0 +1,21 @@
+:root {
+  --m-bg: #12162a; --m-raise: #1c2140; --m-raise-2: #272e55; --m-line: #3a4375;
+  --m-text: #ece8dc; --m-muted: #a4a9c6; --m-accent: #e9a24f; --m-calm: #7fd1b9;
+}
+.換畫面 { display: flex; flex-wrap: wrap; gap: 6px; font-size: 14px; }
+.換畫面 .現在 .m-inline { color: var(--m-bg); background: var(--m-accent); border-color: var(--m-accent); }
+.紀錄 { margin: 0; padding: 4px 0; font-size: 14px; color: var(--m-muted); border-bottom: 1px solid var(--m-line); }
+.頭條 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; }
+.頭條 b { color: var(--m-accent); font: 700 18px/1.5 var(--m-prose); }
+.儀表 { display: block; width: 100%; max-width: 190px; margin: auto; }
+.名牌 { display: grid; gap: 2px; padding-block-end: 12px; border-block-end: 3px double var(--m-accent); }
+.名牌 b { font: 700 24px/1.3 var(--m-prose); }
+.名牌 span { color: var(--m-muted); }
+
+/* 改過的版本：尺寸和長相也順手換掉 */
+[data-layout="三欄改"] { --m-left: 460px; --m-right: 220px; }
+[data-layout="側欄改"] { --m-left: 230px; --m-right: 330px; --m-portrait: 380px; }
+[data-layout="小說改"] { --m-width: 1160px; }
+[data-layout="手機改"] { --m-width: 520px; --m-bg: #0d1f22; --m-raise: #15323a; --m-raise-2: #1d454f; --m-line: #2c5f69; --m-accent: #7fd1b9; }
+[data-layout="手機改"] .儀表 { max-width: 150px; }
+[data-layout="書頁改"] { --m-width: 520px; }

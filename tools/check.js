@@ -7,7 +7,8 @@ import { boardOf, isWidget, tagged } from '../src/core/parse.js';
 import { candidates } from '../src/core/sanitize.js';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { BINDINGS, BUILTIN_ACTIONS, BUILTIN_DIALOGS, DEFAULT_LAYOUT, OVERLAY, bindName, currentLayout, holds, readLayout } from '../src/core/layout.js';
+import { ZONE_NAMES, compose, regionOf } from '../src/core/presets.js';
+import { BINDINGS, BUILTIN_ACTIONS, BUILTIN_DIALOGS, BUILTIN_PANELS, OVERLAY, PRESET_NAMES, allLayouts, bindName, currentLayout, hasLayout, holds, layoutOf, readLayout } from '../src/core/layout.js';
 import { filesOf } from '../src/view/preload.js';
 import { listAssets, loadDefinition, readData, readLayouts, readScripts, readStory, storyFiles } from './project.js';
 
@@ -44,7 +45,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   const scripts = await readScripts(project);
 
   const say = (kind, id, list) => E.unknown(kind, id, list);
-  const firstArg = { layout: ['版面', new Map([['default', ''], ...E.layouts])], scene: ['場景', E.scenes], cast: ['NPC', E.npcs], actor: ['立繪', E.actors], mount: ['元件', E.mounts], emote: ['NPC', E.npcs] };
+  const firstArg = { layout: ['版面', { has: (name) => hasLayout(E, name), keys: () => ['default', ...E.layouts.keys(), ...PRESET_NAMES] }], scene: ['場景', E.scenes], cast: ['NPC', E.npcs], actor: ['立繪', E.actors], mount: ['元件', E.mounts], emote: ['NPC', E.npcs] };
   checkVars();
   // setting('難度') 和 {#setting 難度} 的名字
   for (const { file, text } of sources) {
@@ -66,6 +67,8 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
     });
   }
   for (const p of story.passages) for (const { name, line, gone } of p.memories) if (gone && name !== 'all' && !known(name)) errors.push(`${p.file}:${line}  ${say('記憶', name, recalled)}`);
+  /** 劇本裡當場列出來的播放清單：@playlist 旅途 甲.mp3 乙.mp3 play */
+  const listed = new Set(story.passages.flatMap((p) => p.calls.filter(({ name, args }) => name === 'playlist' && args.slice(1).some((word) => /^[{$_]/.test(word) || E.audio.track(word))).map(({ args }) => args[0])));
   const slots = story.passages.flatMap((p) => p.slots.map(({ name }) => name));
   for (const p of story.passages) {
     const at = (line) => `${p.file}:${line}  `;
@@ -89,7 +92,8 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
       const [kind, map] = firstArg[name] ?? [];
       const id = args[0];
       if (map && id && !id.startsWith('{') && id !== 'none' && !map.has(id)) errors.push(at(line) + say(kind, id, map.keys()));
-      if (name === 'sfx' || ((name === 'bgm' || name === 'ambient') && id !== 'stop')) if (id && !id.startsWith('{') && !E.assets.has(id)) errors.push(at(line) + say('聲音檔', id, E.assets.keys()));
+      const wrongSound = checkSound(call);
+      if (wrongSound) errors.push(at(line) + wrongSound);
     }
     for (const { name, line } of p.swaps) {
       if (name.includes('{') || slots.some((slot) => shapeOf(slot).test(name)) || scripts.includes(name)) continue;
@@ -105,6 +109,28 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   /** 不是現成的文字（接起來的、寫在程式裡的）裡有選項：別人匯入你的存檔時會認不得，先說。 */
   function lateText(game, text) {
     if (/[{}<>@[\]()`=\\]/.test(text) && /^[ \t]*[+*]\s/m.test(text) && !game.ours(text)) remark(`當劇本印的文字「${brief(text)}」不在 data/ 裡，裡面又有選項。玩家匯入別人給的存檔後，這些選項會暫時不見，要再走進那一段才會出現。放進 data/ 就沒有這個問題。`);
+  }
+
+  /** 聲音的指令：檔名、群組、動作有沒有打錯。{變數} 要跑起來才知道。 */
+  function checkSound({ name, args }) {
+    if (!['sfx', 'bgm', 'ambient', 'audio', 'playlist'].includes(name)) return null;
+    const unsure = (word) => /^[{$_]/.test(word);
+    if (name === 'audio' || name === 'playlist') return reasonOf(() => E.audio.parse(name, args, { unsure, known: listed }));
+    const file = args.find((word) => !['stop', ...(name === 'sfx' ? [] : ['play', 'pause', 'loop', 'unloop', 'mute', 'unmute'])].includes(word));
+    return file && !unsure(file) && !E.audio.track(file) ? say('聲音檔', file, E.audio.names()) : null;
+  }
+
+  /** game.js 的 audio：列出來的檔案和音軌都要在。 */
+  function checkAudio() {
+    for (const [name, { sources, channel }] of E.audio.tracks) {
+      for (const file of sources) {
+        const lost = E.lost(file);
+        if (lost) errors.push(`game.js 的 audio.tracks「${name}」：${lost}`);
+      }
+      if (channel && !E.settings.rules.has(`volume.${channel}`)) errors.push(`game.js 的 audio.tracks「${name}」：沒有「volume.${channel}」這條設定，請在 settings 加上。`);
+    }
+    for (const [name, list] of E.audio.groups) for (const one of list) if (!E.audio.track(one)) errors.push(`game.js 的 audio.groups「${name}」：${say('聲音', one, E.audio.names())}`);
+    for (const [name, list] of E.audio.lists) for (const { name: one } of list) if (!E.audio.track(one)) errors.push(`game.js 的 audio.lists「${name}」：${say('聲音', one, E.audio.names())}`);
   }
 
   /** 指令、區塊、元件、句中標記：有沒有這個東西，參數對不對。 */
@@ -179,8 +205,9 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   if (Array.isArray(definition.preload) || typeof definition.preload === 'string') {
     for (const file of [definition.preload].flat()) if (!filesOf(file, E.assets.keys()).some((one) => E.lost(one) === null)) errors.push(`game.js 的 preload：${say('素材', file, E.assets.keys())}`);
   }
-  errors.push(...checkLayouts(E, say), ...(await checkThemes(project, story.passages, remark)));
-  for (const [name, html] of E.layouts) {
+  checkAudio();
+  errors.push(...checkLayouts(E, say, remark), ...(await checkThemes(project, story.passages, remark)));
+  for (const [name, html] of allLayouts(E)) {
     if (!holds(readLayout(html), 'choices', 'center')) remark(`版面「${name}」沒有放選項區（data-panel="choices"）。用這個版面的段落，要靠內文連結或版面上的按鈕才能往下走。`);
   }
   const start = E.config.start ?? E.passages.keys().next().value;
@@ -245,6 +272,13 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
         taken++;
         continue;
       }
+      const [cue] = dialog ? [] : game.audio.cues();
+      if (cue && (!open.length || next(4) === 0)) {
+        trail.push('（等聲音播完）');
+        if (!game.audio.ended(cue)) break;
+        taken++;
+        continue;
+      }
       if (!open.length && dialog) {
         const { file, line } = game.piece(dialog.name);
         deadEnds.set(dialog.name, `${file}:${line}  視窗「${dialog.name}」關不掉（close=false），裡面也沒有可以選的事，玩家會卡在這裡。`);
@@ -278,7 +312,7 @@ export async function check(project, { runs = 60, steps = 250 } = {}) {
   // 在 JavaScript 裡用 api.passage(el, '名稱')、api.dialog('名稱')、E.open('名稱') 畫的
   const drawn = new Set([...scripts.matchAll(/\b(?:passage|dialog|open)\(\s*(?:[^()'"`]*,\s*)?(['"`])(.+?)\1/g)].map((match) => match[2]));
   const included = new Set(story.passages.flatMap((p) => p.links.filter((link) => link.kind === 'include' || link.kind === 'tip').map((link) => link.target)));
-  for (const html of E.layouts.values()) for (const { name } of readLayout(html).passage) included.add(name);
+  for (const html of allLayouts(E).values()) for (const { name } of readLayout(html).passage) included.add(name);
   for (const name of BUILTIN_DIALOGS) included.add(name);
   const never = [...E.passages.keys()].filter((name) => !visited.has(name) && !included.has(name) && !drawn.has(name));
   if (never.length) notes.push(`亂走 ${taken} 步都沒走到：${never.join('、')}`);
@@ -411,11 +445,28 @@ function sorted(errors) {
 }
 
 /** 版面和面板的名字有沒有對上。 */
-function checkLayouts(E, say) {
+function checkLayouts(E, say, remark) {
   const found = [];
   const panels = new Map(E.panelList().filter(({ id, passage, region }) => !passage || region || E.piece(id)).map((def) => [def.id, def]));
-  const regions = new Set([...readLayout(DEFAULT_LAYOUT).region.map((one) => one.name), OVERLAY]);
+  const regions = new Set([OVERLAY]);
+  const placed = new Set();
+  const made = []; // game.js 裡寫錯的
+  // 自己寫了 layouts/default.html 的，還是可以用內建三欄的那幾區
+  if (typeof E.layouts.get('default') === 'string') {
+    for (const { name } of readLayout(compose(E, {}, () => {}).html).region) regions.add(name);
+    if (E.config.layout?.preset) remark('有 layouts/default.html，所以 layout 選的 preset 沒有用到。');
+  }
+  for (const name of new Set(['default', ...E.layouts.keys()])) {
+    if (typeof E.layouts.get(name) === 'string') continue;
+    const where = name === 'default' && !E.layouts.has(name) ? 'game.js 的 layout' : `game.js 的 layouts「${name}」`;
+    const layout = readLayout(layoutOf(E, name, (text) => made.push(`${where}：${text}`)).html);
+    for (const { name: region } of layout.region) regions.add(region);
+    const all = [...layout.panel, ...layout.passage].map((one) => one.name);
+    for (const id of all) placed.add(id);
+    for (const id of new Set(all.filter((one, i) => all.indexOf(one) !== i))) made.push(`${where}：「${id}」放了兩次。一塊面板只能在一個地方。`);
+  }
   for (const [name, html] of E.layouts) {
+    if (typeof html !== 'string') continue;
     const layout = readLayout(html);
     const errors = { push: (line, text) => found.push({ name, line, text }) };
     for (const { name: region } of layout.region) regions.add(region);
@@ -424,6 +475,10 @@ function checkLayouts(E, say) {
       if (!panels.has(id)) errors.push(line, say('面板', id, panels.keys()));
       if (seen.has(id)) errors.push(line, `面板「${id}」放了兩次。一塊面板只能在一個地方。`);
       seen.add(id);
+      placed.add(id);
+    }
+    for (const { name: target, line } of layout.toggle) {
+      if (![...html.matchAll(/data-zone\s*=\s*["']?([^"'\s>]+)/g)].some(([, zone]) => regionOf(zone) === regionOf(target))) errors.push(line, `data-toggle="${target}" 要收的那一塊，沒有標 data-zone="${target}"。`);
     }
     for (const { name: raw, line } of layout.bind) {
       const id = bindName(raw);
@@ -448,9 +503,12 @@ function checkLayouts(E, say) {
   const errors = found.sort((a, b) => (a.name === b.name ? a.line - b.line : 0)).map(({ name, line, text }) => `layouts/${name}.html:${line}  ${text}`);
   for (const [id, def] of panels) {
     const { region } = def;
-    if (region && !regions.has(region)) errors.push(`面板「${id}」要放在「${region}」，但沒有這一區。${say('區', region, regions)}可以用的有 ${[...regions].join('、')}。`);
+    if (id in BUILTIN_PANELS || placed.has(id)) continue; // 內建的可以不放；指名放的不用靠區
+    const zone = ZONE_NAMES.find((one) => regionOf(one) === region);
+    if (zone && !regions.has(region)) made.push(`「${id}」要放在「${zone}」，但 game.js 的 layout 把那一塊換掉或關掉了。把「${id}」也列進去，或換一塊。`);
+    else if (region && !regions.has(region)) errors.push(`面板「${id}」要放在「${region}」，但沒有這一區。${say('區', region, regions)}可以用的有 ${[...regions].join('、')}。`);
   }
-  return errors;
+  return [...made, ...errors];
 }
 
 /** @theme 用到的名字，樣式裡要真的有。 */

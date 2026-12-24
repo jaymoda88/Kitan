@@ -6,9 +6,11 @@ import { startValues } from './expr.js';
 import { compileNow, compileText } from './lang.js';
 import { boardOf, isOpening, isWidget, tagged } from './parse.js';
 import { builtins } from './builtins.js';
-import { BUILTIN_DIALOGS, BUILTIN_PANELS, readLayout } from './layout.js';
+import { BUILTIN_DIALOGS, BUILTIN_PANELS, allLayouts, readLayout } from './layout.js';
+import { regionOf } from './presets.js';
 import { Settings, settingRule } from './settings.js';
 import { Memory } from './memory.js';
+import { Sound } from './audio.js';
 import { translator } from './text.js';
 
 /** 引擎自己用的狀態，一律以底線開頭，跟著存檔走。 */
@@ -45,7 +47,7 @@ const WINDOW_LIMIT = 8;
 /** 頁首、頁尾的 _變數 放在 _local 的哪一格。 */
 const edgeKey = (name) => `@頁:${name}`;
 /** 這些事件發生時，這一步已經定案。監聽者出錯只回報，不能拖垮遊戲。 */
-const SETTLED = new Set(['start', 'turn:done', 'back', 'forward', 'saved', 'settings', 'warn', 'refresh', 'effect', 'emote', 'sfx', 'layout', 'render', 'dialog', 'dialog:open', 'dialog:close']);
+const SETTLED = new Set(['start', 'turn:done', 'back', 'forward', 'saved', 'settings', 'warn', 'refresh', 'effect', 'emote', 'sfx', 'audio', 'layout', 'layout:leave', 'leave', 'choices', 'render', 'dialog', 'dialog:open', 'dialog:close']);
 
 /** 場景和立繪沒寫畫布大小時用的。 */
 const CANVAS = { scenes: ['場景', [240, 144]], actors: ['立繪', [128, 200]] };
@@ -91,11 +93,13 @@ export class Engine {
     this.sceneFx = new Map();
     this.textFx = new Map();
     this.assets = new Map();
-    /** 版面名稱 → HTML，來自 layouts/ 或定義裡的 layouts。 */
+    /** 版面名稱 → HTML，或 { preset, 上, 左… }。來自 layouts/ 或定義裡的 layouts。 */
     this.layouts = new Map();
     /** 選單以外的操作（例如面板按鈕），給 mise check 的亂走測試用。 */
     this.probes = new Map();
     this.migrations = new Map();
+    /** 聲音：@audio、@bgm、@playlist 都走這裡。 */
+    this.audio = new Sound(this);
     /** 資料表，來自 data/ 或定義裡的 data。 */
     this.data = {};
     this.schema = {};
@@ -152,10 +156,11 @@ export class Engine {
     if (typeof part === 'function') part = part(this);
     if (!part) return;
     for (const plugin of part.plugins ?? []) this.#install(plugin, setups);
-    for (const key of ['id', 'title', 'version', 'start', 'flow', 'undo', 'strict', 'autosave', 'clock', 'layout', 'groups', 'theme', 'lang']) {
+    for (const key of ['id', 'title', 'version', 'start', 'flow', 'undo', 'strict', 'autosave', 'clock', 'layout', 'choice', 'groups', 'controls', 'theme', 'lang']) {
       if (part[key] !== undefined) this.config[key] = part[key];
     }
     Object.assign(this.config.strings, part.strings);
+    if (part.audio) this.audio.install(part.audio);
 
     for (const [id, def] of Object.entries(part.stats ?? {})) {
       const rule = stat({ ...this.schema[id], ...def, id, label: def.label ?? this.schema[id]?.label ?? id });
@@ -182,7 +187,7 @@ export class Engine {
         // 內建面板由畫面層提供，這裡沒有東西可刪，要留下「不要這塊」的記號。
         if (value === false && key === 'panels') map.set(id, false);
         else if (value === false) map.delete(id);
-        else map.set(id, typeof value === 'object' ? sized(key, id, { id, ...value }) : value);
+        else map.set(id, typeof value === 'object' && key !== 'layouts' ? sized(key, id, { id, ...value }) : value);
       }
     }
     // 改內建的設定時，只要寫不一樣的地方
@@ -517,10 +522,10 @@ export class Engine {
       else list.set(id, { id, region: 'right', ...list.get(id), ...def, ...(def.mount ? { passage: undefined } : {}) });
     }
     for (const id of this.config.layout?.hide ?? []) list.delete(id);
-    for (const html of this.layouts.values()) {
+    for (const html of allLayouts(this).values()) {
       for (const { name } of readLayout(html).passage) if (!list.has(name)) list.set(name, { id: name, region: null, passage: name });
     }
-    return [...list.values()].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+    return [...list.values()].map((def) => (def.region ? { ...def, region: regionOf(def.region) } : def)).sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
   }
 
   /**
@@ -791,8 +796,9 @@ export class Engine {
     if (!choice && id.startsWith('[')) this.warn('這個連結點了沒有反應：它的程式現在算不出來，多半是用到的 _變數 已經不在了。');
     if (!choice || choice.locked) return false;
     if (choice.jump) return this.go(choice.jump);
-    // 面板上的按鈕沒有印字的話，文字區就不用留下「› 丟掉」。
-    const input = choice.link ? { type: 'go', name: choice.to } : { type: 'choice', id: choice.id, label: choice.label, ...(base ? { quiet: true } : {}) };
+    // 面板上的按鈕、groups 標 quiet 的，沒有印字的話，文字區就不用留下「› 丟掉」。
+    const quiet = base || this.config.groups?.[choice.group]?.quiet;
+    const input = choice.link ? { type: 'go', name: choice.to } : { type: 'choice', id: choice.id, label: choice.label, ...(quiet ? { quiet: true } : {}) };
     return this.turn(input, (o) => {
       o.line = choice.line ?? 0;
       if (choice.once) this.S._once[choice.id] = this.S._turn;

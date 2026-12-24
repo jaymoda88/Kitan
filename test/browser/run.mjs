@@ -1,5 +1,5 @@
 /**
- * 瀏覽器檢查。先把 game/、ui/、en/、files/ 四個小遊戲打包成 out/checks*.html（-dev 是開發版），再用找得到的瀏覽器打開。
+ * 瀏覽器檢查。先把 game/、ui/、en/、files/、sound/、presets/、react/ 七個小遊戲 打包成 out/checks*.html（-dev 是開發版），再用找得到的瀏覽器打開。
  *
  *   npm run test:browser              用 Chromium 跑
  *   npm run test:browser -- --build   只打包。用 Safari、Firefox 打開那幾頁也會自己跑完
@@ -19,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export async function buildPage({ dev = false, game = 'game' } = {}) {
   const project = await openProject(path.join(here, game));
-  const files = game === 'game' ? ['checks.js', 'checks-layout.js', 'checks-api.js', 'checks-story.js'] : game === 'files' ? ['checks.js', 'checks-files.js'] : ['checks.js', 'checks-ui.js'];
+  const files = game === 'game' ? ['checks.js', 'checks-layout.js', 'checks-api.js', 'checks-story.js'] : game === 'presets' ? ['checks.js', 'checks-presets.js'] : game === 'react' ? ['checks.js', 'checks-react.js'] : game === 'sound' ? ['checks.js', 'checks-sound.js'] : game === 'files' ? ['checks.js', 'checks-files.js'] : ['checks.js', 'checks-ui.js'];
   const parts = await Promise.all(files.map((name) => readFile(path.join(here, name), 'utf8')));
   // 文件「常用的 class」表格裡寫到的，頁面上都要找得到。
   const table = /\| class \| 是什麼 \|([\s\S]*?)\n\n/.exec(await readFile(path.join(here, '../../docs/layout.md'), 'utf8'))[1];
@@ -53,17 +53,17 @@ async function playwright() {
 }
 
 const files = [];
-for (const one of [{}, { dev: true }, { game: 'ui' }, { game: 'ui', dev: true }, { game: 'en' }, { game: 'files' }]) files.push(await buildPage(one));
-const [file, devFile, uiFile, uiDevFile, enFile, filesFile] = files;
+for (const one of [{}, { dev: true }, { game: 'ui' }, { game: 'ui', dev: true }, { game: 'en' }, { game: 'files' }, { game: 'sound' }, { game: 'presets' }, { game: 'react' }]) files.push(await buildPage(one));
+const [file, devFile, uiFile, uiDevFile, enFile, filesFile, soundFile, presetFile, reactFile] = files;
 const tool = process.argv.includes('--build') ? null : await playwright();
 if (!tool) {
   console.log(`已打包：\n${files.join('\n')}\n${process.argv.includes('--build') ? '' : '找不到 playwright-core，所以沒有自動跑。'}用瀏覽器打開這幾頁，結果會直接顯示。`);
 } else {
   /** 一頁一個瀏覽器，同時跑。tail 接在網址後面，# 是要跑哪幾項。 */
-  const run = async (one, tail = '') => {
-    const browser = await tool.chromium.launch({ executablePath: findBrowser(), args: ['--no-sandbox', '--single-process'] });
+  const run = async (one, tail = '', viewport = { width: 1300, height: 800 }) => {
+    const browser = await tool.chromium.launch({ executablePath: findBrowser(), args: ['--no-sandbox', '--single-process', ...(one === soundFile ? ['--autoplay-policy=no-user-gesture-required'] : [])] });
     try {
-      const page = await browser.newPage({ viewport: { width: 1300, height: 800 } });
+      const page = await browser.newPage({ viewport });
       const heard = [];
       page.on('pageerror', (error) => heard.push(error.message));
       page.on('console', (message) => message.type() === 'error' && heard.push(message.text().slice(0, 300)));
@@ -76,7 +76,34 @@ if (!tool) {
       await browser.close();
     }
   };
-  const results = (await Promise.all([run(file, '#1,2,4,5,6'), run(file, '#7,8,9,10,11,13'), run(file, '#12,14,15'), run(devFile), run(uiFile), run(uiDevFile), run(uiDevFile, '?start=倉庫#start'), run(enFile), run(filesFile)])).flat();
+  /** 瀏覽器不准一開就出聲：要等玩家點一下。只有真的滑鼠算數，所以從外面點。 */
+  const blocked = async (one) => {
+    const name = '22 瀏覽器擋住聲音時，點一下就開始播';
+    const browser = await tool.chromium.launch({ executablePath: findBrowser(), args: ['--no-sandbox', '--single-process', '--autoplay-policy=document-user-activation-required'] });
+    try {
+      const page = await browser.newPage();
+      // page.evaluate 本身就算玩家點過，所以點之前的樣子要網頁自己記下來
+      await page.addInitScript(() => {
+        const timer = setInterval(() => {
+          if (!globalThis.checkResults) return;
+          clearInterval(timer);
+          document.querySelector('#check-results').remove();
+          Mise.engine.go('開場音樂');
+          setTimeout(() => (globalThis.before = Mise.engine.audio.info('bgm')), 400);
+        }, 50);
+      });
+      await page.goto(`${pathToFileURL(one).href}#沒有這一項`);
+      await page.waitForTimeout(1500);
+      await page.mouse.click(5, 5);
+      await page.waitForTimeout(500);
+      const [before, after] = await page.evaluate(() => [globalThis.before, Mise.engine.audio.info('bgm')]);
+      const ok = before.time === 0 && !before.playing && after.playing && after.time > 0;
+      return [{ ok, name, why: ok ? '' : JSON.stringify({ before, after }) }];
+    } finally {
+      await browser.close();
+    }
+  };
+  const results = (await Promise.all([run(file, '#1,2,4,5,6'), run(file, '#7,8,9,10,11,13'), run(file, '#12,14,15'), run(devFile), run(uiFile), run(uiDevFile), run(uiDevFile, '?start=倉庫#start'), run(enFile), run(filesFile), run(soundFile), run(presetFile), run(presetFile, '', { width: 390, height: 780 }), run(reactFile), blocked(soundFile)])).flat();
   for (const { ok, name, why } of results) console.log(`${ok ? '✓' : '✗'} ${name}${why ? `\n    ${why}` : ''}`);
   if (results.some((one) => !one.ok)) process.exitCode = 1;
 }

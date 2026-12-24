@@ -3,18 +3,23 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { check } from './check.js';
+import { PRESET_NAMES } from '../src/core/layout.js';
+import { presetName } from '../src/core/presets.js';
+import { eject } from './eject.js';
 import { ENGINE, assetSize, bundle, openProject, toHtml } from './project.js';
 
 /** mise new --from 可以選的範本，都是 examples/ 裡能玩的遊戲。 */
 const TEMPLATES = { 聊天: 'phone-chat', 商店: 'market', 戰鬥: 'duel', 小說: 'letter' };
 
 const HELP = `mise new <資料夾>          開一個新遊戲                        --from ${Object.keys(TEMPLATES).join('｜')}  從現成的遊戲改起
+                                                                    --ui ${PRESET_NAMES.join('｜')}  選一種畫面
 mise dev [資料夾]          開發伺服器，存檔就更新，進度不會掉   --port 4173 --start 段落名稱
+mise layout [畫面] [資料夾]  把 UI preset 複製成自己的檔案          --as 版面名稱
 mise build [資料夾]        打包成網頁，放在 dist/              --inline 全部塞進單一 HTML　--folder 素材分開放
 mise check [資料夾]        檢查連結、變數、素材，並亂走劇情找錯   --runs 60 --steps 250`;
 
 /** 後面要接東西的。 */
-const VALUED = new Set(['port', 'start', 'runs', 'steps', 'from']);
+const VALUED = new Set(['port', 'start', 'runs', 'steps', 'from', 'ui', 'as']);
 const [command, ...rest] = process.argv.slice(2);
 const flags = {};
 const args = [];
@@ -38,16 +43,20 @@ const commands = {
     if (existsSync(target)) throw Object.assign(new Error(`${target} 已經存在，不會覆蓋。`), { friendly: true });
     const { from } = flags;
     if (from !== undefined && !Object.hasOwn(TEMPLATES, from)) throw Object.assign(new Error(`--from 後面要接範本的名稱：${Object.keys(TEMPLATES).join('、')}`), { friendly: true });
+    const { ui } = flags;
+    if (ui !== undefined && !presetName(String(ui))) throw Object.assign(new Error(`--ui 後面要接畫面的名稱：${PRESET_NAMES.join('、')}`), { friendly: true });
+    if (ui && from) throw Object.assign(new Error('--from 的遊戲有自己的畫面，不能再選 --ui。'), { friendly: true });
     const source = path.join(ENGINE, from ? `examples/${TEMPLATES[from]}` : 'tools/template');
     await cp(source, target, { recursive: true, filter: (file) => !['dist', 'node_modules'].includes(path.basename(file)) });
     await mkdir(path.join(target, 'assets'), { recursive: true });
     // id 是存檔用的識別，資料夾以後改名也認得
     const title = path.basename(target);
     const { icon } = from ? JSON.parse(await readFile(path.join(source, 'mise.json'), 'utf8')) : {};
-    await writeFile(path.join(target, 'mise.json'), `${JSON.stringify({ title, id: title, icon }, null, 2)}\n`);
+    await writeFile(path.join(target, 'mise.json'), `${JSON.stringify({ title, id: title, icon, ...(ui ? { layout: { preset: ui } } : {}) }, null, 2)}\n`);
     // 讓編輯器認得 mise-engine，打字時會提示有哪些欄位。
     const types = path.relative(target, path.join(ENGINE, 'src/index.d.ts')).split(path.sep).join('/');
-    const editor = { compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler', paths: { 'mise-engine': [types.startsWith('.') ? types : `./${types}`] } }, exclude: ['dist', 'node_modules'] };
+    const near = types.startsWith('.') ? types : `./${types}`;
+    const editor = { compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx', paths: { 'mise-engine': [near], 'mise-engine/react': [near.replace(/index\.d\.ts$/, 'react.d.ts')] } }, exclude: ['dist', 'node_modules'] };
     await writeFile(path.join(target, 'jsconfig.json'), `${JSON.stringify(editor, null, 2)}\n`);
     console.log(`已建立 ${target}`);
   },
@@ -56,6 +65,15 @@ const commands = {
     const { serve } = await import('./dev.js');
     if (flags.start === true) throw Object.assign(new Error('--start 後面要接段落的名稱，例如 --start 廚房'), { friendly: true });
     await serve(await openProject(dir), flags.port ?? 4173, { start: flags.start });
+  },
+
+  async layout() {
+    const preset = args[0] && presetName(args[0]) ? args[0] : null;
+    if (args[0] && !preset && !existsSync(args[0])) throw Object.assign(new Error(`沒有「${args[0]}」這種畫面。可以用的有 ${PRESET_NAMES.join('、')}。`), { friendly: true });
+    const project = await openProject((preset ? args[1] : args[0]) ?? '.');
+    const { page, chosen, own } = await eject(project, { preset, name: flags.as });
+    console.log(`「${chosen}」複製好了，現在是你的：\n${page}　每一塊放什麼\nstyle.css　長什麼樣子，找 .${own}`);
+    if (flags.as) console.log(`劇本裡用 @layout ${flags.as} 換過去。`);
   },
 
   async build() {

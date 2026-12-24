@@ -1,0 +1,249 @@
+.艇況 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; }
+.艇況 > :only-child { grid-column: 2; }
+.艇況 .零件表 { margin: 0; }
+.零件表 { border-top: 3px solid var(--m-accent); }
+.零件表 div { display: flex; justify-content: space-between; padding: 9px 2px; border-bottom: 1px solid var(--m-line); color: var(--m-muted); }
+.零件表 .有 { color: var(--m-text); font-weight: 700; }
+.零件表 dd { font-family: var(--m-display); font-stretch: 125%; }
+
+.換畫面 { display: flex; gap: 6px 12px; }
+@media (min-width: 1024px) { [data-layout='規格'] .換畫面 { writing-mode: vertical-rl; justify-content: center; } [data-layout='規格'] [data-panel='換畫面'] { align-self: center; } }
+.換畫面 .m-inline { font: inherit; font-size: 14px; color: inherit; background: none; border: 0; padding: 6px; }
+.換畫面 .m-inline:hover:not(:disabled) { color: var(--m-on-accent); background: var(--m-accent); }
+.幕 { position: fixed; inset: 0; z-index: 30; background: var(--m-text); transform-origin: bottom; }
+[data-layout='規格'][data-theme='light'] .m-actor canvas { filter: brightness(.45) saturate(1.4); }
+/* 預設畫面沒有主題色，圖也轉成黑白 */
+[data-layout='default'] :is(.m-scene, .m-actor canvas, .照片, .圖解) { filter: grayscale(1); }
+[data-layout='default'] .m-scene, [data-layout='default'][data-theme='light'] .m-actor canvas { filter: grayscale(1) invert(1); }
+[data-layout='default'][data-theme='light'] .m-scene { filter: grayscale(1); }
+
+/* ---- 直排 ---- */
+[data-layout='直排'] {
+  --m-radius: 0;
+  --m-bg: #dde1dc; --m-raise: #d0d5cf; --m-raise-2: #c2c8c1; --m-line: #868d87; --m-text: #12151a; --m-muted: #5a615d; --m-accent: #b4230d; --m-on-accent: #fff; --m-calm: #12151a; --m-warn: #a32310;
+  --m-ui: 'Noto Serif TC Variable', serif; --m-prose: var(--m-ui); --m-display: var(--m-ui); --m-leading: 2.3;
+  color-scheme: light;
+}
+.紙 { position: relative; display: grid; grid-template: minmax(0, 1fr) 46px / minmax(0, 1fr) minmax(280px, 32vw) auto; height: 100dvh; }
+.紙 > .題 { overflow: clip; grid-area: 1 / 3 / 3 / 4; writing-mode: vertical-rl; padding: 5vh 2.4vw 0; }
+[data-layout='直排'] .m-place { display: flex; flex-direction: column; justify-content: flex-start; gap: 20px; }
+[data-layout='直排'] .m-place h1 { font-size: clamp(90px, 23vh, 250px); font-weight: 900; line-height: 1; letter-spacing: .04em; }
+[data-layout='直排'] .m-clock { font-size: 15px; letter-spacing: .3em; text-orientation: upright; }
+.紙 > .直文 { grid-area: 1 / 2; writing-mode: vertical-rl; padding: 6vh 28px 5vh; border-inline: 0; border-right: 1px solid var(--m-text); overflow: auto hidden; scrollbar-width: thin; }
+[data-layout='直排'] .m-log { height: 100%; font-size: calc(21px * var(--m-size, 1)); font-weight: 500; letter-spacing: .06em; text-align: justify; }
+[data-layout='直排'] .m-echo { color: var(--m-accent); font-size: 15px; }
+[data-layout='直排'] .m-echo::before { content: '○'; margin-block-end: .4em; }
+.紙 > .直選 { grid-area: 1 / 1; z-index: 1; justify-self: end; align-self: start; writing-mode: vertical-rl; max-width: 100%; height: 46vh; padding: 6vh 26px 0 0; overflow-x: auto; }
+[data-layout='直排'] .m-choices { margin: 0; height: 100%; display: flex; flex-direction: column; gap: 22px; container-type: normal; }
+[data-layout='直排'] .m-group + .m-group { margin: 0; }
+[data-layout='直排'] .m-group-name { font-size: 13px; letter-spacing: .4em; }
+[data-layout='直排'] .m-group-list { display: flex; flex-direction: column; gap: 12px; }
+[data-layout='直排'] .m-choice { display: flex; gap: 10px; align-items: center; inline-size: auto; min-height: 100%; padding: 16px 11px; font-size: 19px; font-weight: 700; letter-spacing: .12em; background: var(--m-bg); border: 1.5px solid var(--m-text); outline-offset: 3px; transition: background .2s, color .2s; }
+[data-layout='直排'] .m-choice:hover { color: var(--m-on-accent); background: var(--m-accent); border-color: var(--m-accent); }
+[data-layout='直排'] .m-choice kbd { display: none; }
+[data-layout='直排'] .m-choice :is(.m-hint, .m-cost) { color: inherit; font-size: 13px; font-weight: 500; letter-spacing: 0; }
+[data-layout='直排'] .m-locked { margin: 0; padding: 0 4px; border: 0; }
+.紙 > .圖 { grid-area: 1 / 1; align-self: end; margin: 0; }
+[data-layout='直排'] .m-scene { background: none; filter: grayscale(1) contrast(1.5) brightness(1.25); mix-blend-mode: multiply; }
+.紙 > .邊 { grid-area: 2 / 1 / 3 / 3; display: flex; align-items: center; gap: 26px; padding-inline: 26px; border-top: 1px solid var(--m-text); border-right: 1px solid var(--m-text); font-size: 14px; }
+:is(.邊, .報頭) nav { display: flex; align-items: center; gap: 18px; margin-inline-start: auto; }
+:is(.邊, .報頭) nav button { padding: 0; background: none; border: 0; }
+:is(.邊, .報頭) nav button:disabled { opacity: .35; }
+
+/* ---- 海報 ---- */
+[data-layout='海報'] {
+  --m-radius: 0;
+  --m-bg: #ff5222; --m-raise: #f04410; --m-raise-2: #e03c0a; --m-line: #100c0b; --m-text: #100c0b; --m-muted: #3d1107; --m-accent: #100c0b; --m-on-accent: #ff5222; --m-calm: #100c0b; --m-warn: #100c0b;
+  --m-ui: 'DM Sans Variable', 'Noto Sans TC Variable', sans-serif; --m-prose: var(--m-ui); --m-display: 'Archivo Variable', 'Noto Sans TC Variable', sans-serif;
+  color-scheme: light;
+}
+.報 { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 5fr) minmax(0, 7fr); height: 100dvh; }
+.報頭 { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 34px; padding: 14px 2vw; font-weight: 700; }
+.報 > .大字 { grid-column: 1 / -1; overflow: hidden; border-block: 10px solid var(--m-text); }
+[data-panel='大字'] > div { display: flex; justify-content: space-between; font: 900 min(calc(96vw / var(--n, 2)), 44dvh)/1.12 var(--m-display); }
+[data-panel='大字'] span { display: block; flex: 1; text-align: center; }
+.報文 { padding: 26px 2vw 30px; overflow: hidden auto; scrollbar-width: none; }
+[data-layout='海報'] .m-log { font-size: calc(21px * var(--m-size, 1)); line-height: 1.6; font-weight: 600; }
+[data-layout='海報'] .m-echo { display: none; }
+.報選 { padding: 18px 2vw 24px 3vw; overflow-y: auto; border-inline-start: 10px solid var(--m-text); }
+[data-layout='海報'] .m-choices { margin: 0; }
+[data-layout='海報'] .m-group + .m-group { margin: 0; }
+[data-layout='海報'] .m-group-name { display: none; }
+[data-layout='海報'] .m-group-list { display: block; }
+[data-layout='海報'] .m-choice { display: flex; align-items: baseline; gap: 14px; min-height: 44px; padding: 0 12px; background: none; border: 0; transition: none; }
+[data-layout='海報'] .m-choice b { font: 900 clamp(30px, 3.7vw, 64px)/1.2 var(--m-display); letter-spacing: -.02em; }
+[data-layout='海報'] .m-choice:is(:hover, :focus-visible) { color: var(--m-bg); background: var(--m-text); }
+[data-layout='海報'] .m-locked { margin: 4px 0 0; padding: 0 12px; border: 0; font-weight: 600; }
+
+@media (max-width: 1023px) {
+  .紙 { grid-template: 62dvh auto auto auto / minmax(0, 1fr) auto; height: auto; min-height: 100dvh; }
+  .紙 > .題 { grid-area: 1 / 2; padding: 18px 12px 0; }
+  [data-layout='直排'] .m-place h1 { font-size: min(21vw, 15dvh); }
+  .紙 > .直文 { grid-area: 1 / 1; padding: 20px 14px; }
+  .紙 > .直選 { grid-area: 2 / 1 / 3 / 3; justify-self: stretch; height: 250px; padding: 18px 14px; border-top: 1px solid var(--m-text); }
+  [data-layout='直排'] .m-choice { grid-template-columns: none; }
+  .紙 > .圖 { grid-area: 3 / 1 / 4 / 3; }
+  .紙 > .邊 { grid-area: 4 / 1 / 5 / 3; flex-wrap: wrap; padding-block: 12px; border-right: 0; gap: 10px 18px; }
+  .邊 nav { margin: 0; }
+  .報 { grid-template: auto auto auto 1fr / minmax(0, 1fr); height: auto; min-height: 100dvh; }
+  .報文 { overflow: visible; }
+  .報選 { border-inline-start: 0; border-top: 10px solid var(--m-text); padding-inline: 2vw; }
+  [data-layout='海報'] .m-choice b { font-size: 11vw; }
+  [data-layout='海報'] .m-choice { flex-wrap: wrap; gap: 0 12px; padding-block: 4px; }
+}
+
+/* ---- 規格 ---- */
+[data-layout='規格'] {
+  --m-bg: #1d191c;
+  --m-raise: #282327;
+  --m-raise-2: #362f34;
+  --m-line: #51474e;
+  --m-text: #eaf1ef;
+  --m-muted: #aca2a9;
+  --m-accent: #97ded3;
+  --m-on-accent: #211c20;
+  --m-calm: #97ded3;
+  --m-warn: #ff9d7a;
+  --m-slab: #97ded3;
+  --m-slab-2: #79c4b9;
+  --m-on-slab: #211c20;
+  --m-ui: 'DM Sans Variable', 'Noto Sans TC Variable', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+  --m-prose: var(--m-ui);
+  --m-display: 'Archivo Variable', 'Noto Sans TC Variable', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+  --m-display-weight: 800;
+  --m-display-width: 125%;
+  --m-base: 16px;
+  --m-t1: calc(var(--m-base) * .8125);
+  --m-t2: calc(var(--m-base) * .875);
+  --m-t3: var(--m-base);
+  --m-t4: calc(var(--m-base) * 1.1875);
+  --m-t5: calc(var(--m-base) * 1.5);
+  --m-t6: calc(var(--m-base) * 2.25);
+  --m-leading: 1.9;
+  --m-radius: 0px;
+  --m-gap: 28px;
+  --m-speed: .28s;
+  --m-ease: cubic-bezier(.2, .8, .2, 1);
+  color-scheme: dark;
+}
+[data-layout='規格'][data-theme='light'] {
+  --m-bg: #e9f3f0;
+  --m-raise: #dbe9e5;
+  --m-raise-2: #c8dad5;
+  --m-line: #9db5af;
+  --m-text: #211c20;
+  --m-muted: #55605d;
+  --m-accent: #0d5f56;
+  --m-on-accent: #e9f3f0;
+  --m-calm: #0d5f56;
+  --m-warn: #a4361a;
+  --m-slab: #282327;
+  --m-slab-2: #463d43;
+  --m-on-slab: #97ded3;
+  color-scheme: light;
+}
+/* 從 preset「規格」複製來的，隨便改 */
+/* 四條直帶：標題和選單、整塊色面、文字、立繪 */
+.規格 { --m-pad: clamp(18px, 2vw, 32px); --m-rail: 68px; display: grid; grid-template: minmax(0, 1fr) auto / auto auto minmax(0, 1fr) auto; height: 100dvh; }
+.規格 > .m-top { grid-area: 1 / 1 / 3 / 2; width: var(--m-rail); flex-flow: column nowrap; align-items: stretch; justify-content: space-between; gap: 0; padding: 0; overflow: hidden auto; }
+.規格 > .m-top > .m-brand { writing-mode: vertical-rl; align-self: center; padding: var(--m-pad) 0; font-size: var(--m-t4); letter-spacing: .08em; }
+.規格 > .m-left { grid-area: 1 / 2; width: var(--m-left, clamp(330px, 37vw, 680px)); padding: var(--m-pad); gap: var(--m-pad); color: var(--m-on-slab); background: var(--m-slab);
+  /* 色面上的東西全部換成墨色 */
+  --m-bg: var(--m-slab); --m-text: var(--m-on-slab); --m-muted: color-mix(in srgb, var(--m-on-slab) 80%, var(--m-slab)); --m-line: color-mix(in srgb, var(--m-on-slab) 42%, var(--m-slab)); --m-raise: var(--m-slab-2); --m-raise-2: var(--m-slab-2); --m-accent: var(--m-on-slab); --m-on-accent: var(--m-slab); --m-calm: var(--m-on-slab); --m-warn: var(--m-on-slab); --m-scene-bleed: calc(var(--m-pad) * -1); scrollbar-color: var(--m-on-slab) transparent; }
+.規格 > .m-center { grid-area: 1 / 3; padding: 0; border: 0; overflow: hidden; }
+.規格 > .m-center > .m-column { display: flex; flex-direction: column; height: 100%; max-width: var(--m-width, 760px); margin-inline: 0; padding-inline: clamp(24px, 3.4vw, 64px); }
+.規格 .m-scroll { flex: 1 1 0; min-height: 0; padding-block: calc(var(--m-pad) + 6px) 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--m-line) transparent; }
+.規格 > .m-right { grid-area: 1 / 4; width: var(--m-right, clamp(230px, 23vw, 420px)); padding: var(--m-pad) var(--m-pad) 0; gap: var(--m-pad); background: var(--m-raise); }
+.規格 > .m-bottom { grid-area: 2 / 2 / 3 / 5; border-top: 1px solid var(--m-line); }
+
+[data-layout='規格'] .m-tools { flex-flow: column nowrap; gap: 0; margin: 0; }
+[data-layout='規格'] .m-tools .m-button { flex: none; writing-mode: vertical-rl; width: 100%; min-height: 92px; padding: 14px 0; line-height: var(--m-rail, 68px); letter-spacing: .14em; text-align: center; background: none; border: 0; border-top: 1px solid var(--m-line); }
+[data-layout='規格'] .m-button { transition: background var(--m-speed) var(--m-ease), color var(--m-speed) var(--m-ease); }
+[data-layout='規格'] .m-button:hover:not(:disabled) { color: var(--m-on-accent); background: var(--m-accent); }
+
+[data-layout='規格'] .m-panel[data-panel='place'] { display: block; margin-bottom: auto; container-type: inline-size; }
+[data-layout='規格'] .m-place h1 { font-size: clamp(44px, 25cqi, 148px); font-weight: 900; line-height: 1; letter-spacing: -.02em; text-wrap: balance; }
+[data-layout='規格'] .m-clock { margin-top: 14px; padding-top: 9px; border-top: 3px solid var(--m-text); color: var(--m-text); font-weight: 600; }
+[data-layout='規格'] .m-panel[data-panel='scene']:not([data-empty]) { flex: 1 1 0; min-height: 120px; display: grid; grid-template-rows: minmax(0, 1fr) auto; margin-inline: var(--m-scene-bleed, 0px); }
+[data-layout='規格'] .m-scene { height: var(--m-scene-height, 100%); min-height: 0; object-fit: var(--m-scene-fit, cover); border-radius: 0; background: none; }
+[data-layout='規格'] .m-scene-text { padding-inline: calc(var(--m-scene-bleed, 0px) * -1); }
+
+/* 數值：一格一根柱子，粗線是現在的位置。快見底的整格反白 */
+[data-layout='規格'] .m-vitals { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 0; border-top: 1px solid var(--m-line); }
+[data-layout='規格'] .m-vital { grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 0; border-inline-start: 1px solid var(--m-line); transition: background var(--m-speed), color var(--m-speed); }
+[data-layout='規格'] .m-vital dt { padding: 8px 10px 0; font-size: var(--m-t1); font-weight: 600; }
+[data-layout='規格'] .m-vital dd { display: block; padding: 2px 10px 10px; }
+[data-layout='規格'] .m-value { display: block; font: 700 var(--m-t5)/1.15 var(--m-display); font-stretch: 110%; letter-spacing: -.02em; }
+[data-layout='規格'] .m-tier { display: block; min-height: 1.5em; color: inherit; }
+[data-layout='規格'] .m-delta { position: absolute; inset: 8px 8px auto auto; font-size: var(--m-t1); }
+[data-layout='規格'] .m-bar { height: var(--m-chart, clamp(44px, 9dvh, 96px)); border-radius: 0; background: none; }
+[data-layout='規格'] .m-bar::before { height: 100%; border-top: 5px solid currentColor; background: var(--m-stat, var(--m-raise-2)); transform: translateY(calc((1 - var(--ratio, 0)) * (100% - 5px))); transition: transform calc(var(--m-speed) * 2) var(--m-ease); }
+[data-layout='規格'] .m-vital.is-low { color: var(--m-bg); background: var(--m-text); }
+[data-layout='規格'] .m-vital.is-low :is(dt, .m-value, .m-tier, .m-delta) { color: inherit; }
+[data-layout='規格'] .m-vital.is-low .m-bar::before { background: color-mix(in srgb, currentColor 30%, transparent); }
+
+[data-layout='規格'] .m-panel[data-panel='actor']:not([data-empty]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+[data-layout='規格'] .m-actor { flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+[data-layout='規格'] .m-actor canvas { width: 100%; height: 100%; max-height: var(--m-portrait, none); object-fit: contain; object-position: bottom; }
+[data-layout='規格'] .m-actor-text:empty { display: none; }
+[data-layout='規格'] .m-actor-text { margin: 0; padding: 12px 0 var(--m-pad, 18px); border-top: 1px solid var(--m-line); }
+
+/* 選項：細線隔開的清單，滑過整行翻色 */
+[data-layout='規格'] .m-panel[data-panel='choices'] { flex: none; max-height: 56dvh; margin: 0; padding-bottom: clamp(18px, 2vw, 32px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--m-line) transparent; }
+[data-layout='規格'] .m-group-list { gap: 0; border-top: 1px solid var(--m-line); }
+[data-layout='規格'] .m-group-list:empty { border: 0; }
+[data-layout='規格'] .m-group + .m-group { margin-block-start: 18px; }
+[data-layout='規格'] .m-group-name { margin-bottom: 6px; font-size: var(--m-t1); }
+[data-layout='規格'] .m-choice:not(.is-own) { grid-template-columns: 2.2em minmax(0, 1fr) auto; min-height: 52px; padding: 13px 14px 13px 4px; align-items: baseline; background: linear-gradient(var(--m-accent), var(--m-accent)) 0 100% / 100% 0 no-repeat; border: 0; border-bottom: 1px solid var(--m-line); border-radius: 0; transition: background-size var(--m-speed) var(--m-ease), color calc(var(--m-speed) / 2), padding var(--m-speed) var(--m-ease); }
+[data-layout='規格'] .m-choice.is-plain:not(.is-own) { grid-template-columns: minmax(0, 1fr) auto; }
+[data-layout='規格'] .m-choice kbd { font: 700 var(--m-t2)/1 var(--m-display); font-stretch: var(--m-display-width); color: var(--m-accent); }
+[data-layout='規格'] .m-choice:not(.is-own):is(:hover, :focus-visible, :active) { color: var(--m-on-accent); background-size: 100% 100%; padding-inline-start: 14px; }
+[data-layout='規格'] .m-choice:not(.is-own):is(:hover, :focus-visible, :active) :is(kbd, .m-cost, .m-hint) { color: inherit; }
+[data-layout='規格'] .m-choices.is-new .m-choice { animation: m-in .3s var(--m-ease) calc(var(--i, 0) * 35ms) both; }
+[data-layout='規格'] .m-locked { margin: 0; padding: 12px 4px; border: 0; border-bottom: 1px solid var(--m-line); }
+@container (min-width: 460px) { [data-layout='規格'] .m-group-list:has(> :nth-child(5)) { grid-template-columns: 1fr 1fr; column-gap: 20px; } }
+@container (min-width: 460px) { [data-layout='規格'] .m-group-list:not(:has(> :nth-child(5))) { grid-template-columns: 1fr; } }
+
+[data-layout='規格'] .m-dialog { border: 0; }
+[data-layout='規格'] .m-dialog > header { padding: 22px 24px; color: var(--m-on-slab); background: var(--m-slab); border: 0; --m-text: var(--m-on-slab); --m-line: var(--m-on-slab); --m-raise: transparent; --m-accent: var(--m-on-slab); --m-on-accent: var(--m-slab); }
+[data-layout='規格'] .m-dialog h2 { font-size: var(--m-t6); font-weight: 900; line-height: 1.1; }
+[data-layout='規格'] .m-dialog-body { padding: 20px 24px 28px; }
+[data-layout='規格'] .m-slot, [data-layout='規格'] .m-slot.is-empty { background: none; border: 0; border-bottom: 1px solid var(--m-line); padding-inline: 0; }
+[data-layout='規格'] .m-slots { gap: 0; border-top: 1px solid var(--m-line); }
+[data-layout='規格'] .m-notice { border-inline-start: 6px solid var(--m-accent); }
+
+/* 窄螢幕：標題變成上面一條，數值縮成一排，立繪縮成右上角一格 */
+@media (max-width: 1023px) {
+  .規格 { --m-pad: 16px; --m-rail: 48px; grid-template: none / minmax(0, 1fr); height: auto; min-height: 100dvh; align-content: start; }
+  .規格 > .m-top { grid-area: 1 / 1; position: sticky; top: 0; z-index: 3; width: auto; flex-flow: row nowrap; align-items: center; padding-inline-start: 16px; background: var(--m-bg); overflow: visible; }
+  .規格 > .m-top > .m-brand { writing-mode: horizontal-tb; align-self: center; padding: 0; font-size: var(--m-t3); letter-spacing: 0; }
+  :root:has([data-layout='規格']) { scroll-padding-top: 48px; }
+  .規格 > .m-left { grid-area: 2 / 1; width: auto; gap: 12px; padding-bottom: 0; overflow: hidden; --m-chart: 26px; --m-scene-height: clamp(140px, 42vw, 38dvh); }
+  .規格 > .m-left > [data-panel='scene'] { display: block; order: 1; }
+  .規格 > .m-right:not([hidden]) { display: contents; }
+  .規格 > .m-right > [data-panel='actor'] { display: block; grid-area: 2 / 1; align-self: start; justify-self: end; width: 31vw; max-width: 260px; height: 118px; background: var(--m-raise); overflow: hidden; }
+  .規格:has(> .m-right:not([hidden])) > .m-left { --m-place-inset: min(31vw, 260px); }
+  .規格 > .m-right > [data-region] { display: block; grid-area: 5 / 1; padding: 0 16px 24px; }
+  .規格 > .m-center { grid-area: 3 / 1; overflow: visible; }
+  .規格 > .m-center > .m-column { height: auto; max-width: none; padding-inline: 16px; }
+  .規格 .m-scroll { flex: none; overflow: visible; padding-block: 22px 26px; }
+  .規格 > .m-bottom { grid-area: 4 / 1; padding-inline: 16px; }
+  [data-layout='規格'] .m-tools { flex-flow: row nowrap; }
+  [data-layout='規格'] .m-tools .m-button { writing-mode: horizontal-tb; width: auto; min-height: 0; padding: 0 13px; line-height: 48px; letter-spacing: 0; border: 0; border-inline-start: 1px solid var(--m-line); }
+  [data-layout='規格'] .m-panel[data-panel='place'] { min-height: 102px; padding-inline-end: var(--m-place-inset, 0px); }
+  [data-layout='規格'] .m-place h1 { font-size: clamp(36px, 19cqi, 96px); }
+  [data-layout='規格'] .m-clock { margin-top: 8px; padding-top: 6px; }
+  [data-layout='規格'] .m-vitals { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+  [data-layout='規格'] .m-vital dt { padding: 6px 7px 0; }
+  [data-layout='規格'] .m-vital dd { padding: 0 7px 6px; }
+  [data-layout='規格'] .m-value { font-size: var(--m-t4); }
+  [data-layout='規格'] .m-tier { min-height: 0; }
+  [data-layout='規格'] .m-panel[data-panel='actor'] { height: 100%; }
+  [data-layout='規格'] .m-actor { height: 100%; }
+  [data-layout='規格'] .m-actor canvas { object-fit: cover; object-position: 50% 20%; }
+  [data-layout='規格'] .m-actor-text { position: absolute; clip-path: inset(50%); }
+  [data-layout='規格'] .m-panel[data-panel='choices'] { max-height: none; overflow: visible; }
+  [data-layout='規格'] .m-choice:not(.is-own) { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
+@media (max-width: 1023px) { [data-layout='規格'] .換畫面 { gap: 0; } [data-layout='規格'] .換畫面 .m-inline { padding: 6px 3px; } }

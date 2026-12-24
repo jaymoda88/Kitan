@@ -14,7 +14,7 @@
   };
   const saves = async () => {
     Mise.engine.open('saves');
-    await wait(80);
+    for (let i = 0; i < 50 && !top()?.querySelector('.m-slot'); i++) await wait(20); // 清單要等資料庫
     return top();
   };
   const session = 'mise:session:mise-file-checks';

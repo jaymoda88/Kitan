@@ -27,7 +27,7 @@
   check('16 標 [面板:左] 的段落變成側欄，數值一變就更新', async () => {
     await fresh();
     yes(text(bag()).startsWith('背包（3／8）'), text(bag()));
-    same(bag().slot, 'region:left');
+    same(bag().slot, 'own:left');
     S().包包.push('水壺');
     await wait();
     yes(text(bag()).startsWith('背包（4／8）') && text(bag()).includes('水壺'), text(bag()));

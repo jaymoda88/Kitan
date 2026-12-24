@@ -31,7 +31,7 @@ const SAY = /^\[(?!\[)(\{[^}]*\}|[^\]\s]+)(?:\s+(\{[^}]*\}|[^\]]+))?\]\s*(.+)$/s
 /** 值是網址的屬性。用到變數時，印出前要檢查。 */
 const URL_ATTRS = new Set(['href', 'src', 'poster', 'action', 'formaction', 'data', 'xlink:href']);
 /** 內建指令不會帶選項進來，選單可以略過它們。 */
-const PLAIN = new Set('scene cast look actor layout theme advance restart mount dialog emote effect bgm ambient sfx'.split(' '));
+const PLAIN = new Set('scene cast look actor layout theme advance restart mount dialog emote effect bgm ambient sfx audio playlist'.split(' '));
 /** 可以綁的位置：$名稱、$人物.名字、$清單[_i].數量、_暫存。 */
 const PLACE = /^([$_])([\p{ID_Start}_][\p{ID_Continue}]*)((?:\.[\p{ID_Start}_][\p{ID_Continue}]*|\[[^[\]]*\])*)$/u;
 const FIELD = /^(input|textarea|number|range|check|radio|select|cycle)\s+([$_](?:[^\s[]|\[[^\]]*\])*)(?:\s+(.*))?$/s;
@@ -375,6 +375,10 @@ class Generator {
     const { args, named, plain } = this.params(node.rest, node.line, scope);
     this.calls.push({ name: node.name, args: plain, named: named.map(([name]) => name), block: Boolean(node.nodes), live: this.inLive, line: node.line });
     if (node.name === 'dialog' && plain[0] && plain[0] !== 'close' && !/^[{$_]/.test(plain[0])) this.refer(plain[0], node.line, 'dialog');
+    if (['audio', 'playlist', 'bgm', 'ambient'].includes(node.name)) {
+      const to = named.find(([name]) => name === 'goto')?.[1];
+      if (to?.startsWith('"')) this.refer(JSON.parse(to), node.line);
+    }
     const given = `${str(node.name)},[${args}],{${named.map(([name, value]) => `${str(name)}:${value}`)}}`;
     if (PLAIN.has(node.name)) return `o.call(${given});if(o.dest)return;`;
     this.asks = true;
