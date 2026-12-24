@@ -1,3 +1,5 @@
+![Kitan 綺譚](../assets/banner.jpg)
+
 # Kitan 綺譚
 
 [English](../../README.md) | **繁體中文** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Français](README.fr.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Português (BR)](README.pt-BR.md)
