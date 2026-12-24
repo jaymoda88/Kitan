@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { check, collectText } from './check.js';
@@ -8,6 +8,7 @@ import { PRESET_NAMES } from '../src/core/layout.js';
 import { presetName } from '../src/core/presets.js';
 import { eject } from './eject.js';
 import { ENGINE, assetSize, bundle, openProject, toHtml } from './project.js';
+import { zip } from './zip.js';
 
 /** mise new --from 可以選的範本，都是 examples/ 裡能玩的遊戲。 */
 const TEMPLATES = { 聊天: 'phone-chat', 商店: 'market', 戰鬥: 'duel', 小說: 'letter' };
@@ -18,7 +19,8 @@ mise dev [資料夾]          開發伺服器，存檔就更新，進度不會�
 mise import <舊遊戲> <資料夾>  把 SugarCube 遊戲（.html、.twee）轉成 Mise 專案   --report 只看能轉多少，不寫檔
 mise layout [畫面] [資料夾]  把 UI preset 複製成自己的檔案          --as 版面名稱
 mise lang <語言> [資料夾]   把要翻的字整理成 lang/語言.csv，填好譯文就多一種語言。再跑一次會補上新的句子
-mise build [資料夾]        打包成網頁，放在 dist/              --inline 全部塞進單一 HTML　--folder 素材分開放
+mise build [資料夾]        打包成網頁，放在 dist/              --inline 全部塞進單一 HTML　--folder 素材分開放　--itch 打包成 itch.io 的 .zip
+mise mod <check|pack>      檢查或打包模組                        check <模組> [遊戲]　pack <模組資料夾> [輸出.zip]
 mise check [資料夾]        檢查連結、變數、素材，並亂走劇情找錯   --runs 60 --steps 250`;
 
 /** 後面要接東西的。 */
@@ -127,10 +129,39 @@ const commands = {
     const out = path.join(project.root, 'dist');
     await rm(out, { recursive: true, force: true });
     await mkdir(out, { recursive: true });
-    const file = path.join(out, `${project.title.replace(/[\\/:*?"<>|]/g, "_")}.html`);
+    const safe = project.title.replace(/[\\/:*?"<>|]/g, '_');
+    const assetsDir = path.join(project.root, 'assets');
+    if (flags.itch) {
+      const index = path.join(out, 'index.html');
+      await writeFile(index, html);
+      const entries = [{ path: 'index.html', bytes: Buffer.from(html, 'utf8') }];
+      if (!inline && existsSync(assetsDir)) {
+        await cp(assetsDir, path.join(out, 'assets'), { recursive: true });
+        const walk = async (sub = '') => {
+          for (const item of await readdir(path.join(assetsDir, sub), { withFileTypes: true })) {
+            if (item.name.startsWith('.')) continue;
+            const rel = sub ? `${sub}/${item.name}` : item.name;
+            if (item.isDirectory()) await walk(rel);
+            else entries.push({ path: `assets/${rel}`, bytes: await readFile(path.join(assetsDir, rel)) });
+          }
+        };
+        await walk();
+      }
+      const archive = path.join(out, `${safe}-itch.zip`);
+      const zipped = zip(entries);
+      await writeFile(archive, zipped);
+      console.log(`${archive}\n${size(zipped.length)}（itch.io 套件，共 ${entries.length} 個檔案）`);
+      return;
+    }
+    const file = path.join(out, `${safe}.html`);
     await writeFile(file, html);
-    if (!inline) await cp(path.join(project.root, 'assets'), path.join(out, 'assets'), { recursive: true });
+    if (!inline) await cp(assetsDir, path.join(out, 'assets'), { recursive: true });
     console.log(`${file}\n${size(Buffer.byteLength(html))}${inline ? '，單一檔案' : `，另有素材 ${size(total)} 在 assets/，要一起搬`}`);
+  },
+
+  async mod() {
+    const { runModCommand } = await import('./mod.js');
+    await runModCommand(args);
   },
 
   async check() {

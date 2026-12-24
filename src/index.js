@@ -14,7 +14,7 @@ import { hans } from './strings/zh-Hans.js';
 import { mountApp } from './view/app.js';
 import { Images } from './view/images.js';
 import { loadingScreen, preload } from './view/preload.js';
-import { Mods, applyStyles } from './view/mods.js';
+import { Mods, applyStyles, matchesGameVersion } from './view/mods.js';
 import { make } from './view/prose.js';
 
 export { Engine, Saves, stat, escapeHtml, make };
@@ -63,6 +63,11 @@ export async function boot(definition, { target = document.getElementById('mise'
   document.documentElement.lang = speaks;
   const t = translator(words, definition.strings, table && ((text) => table.look(text)), speaks);
   mods.t = t;
+  for (const mod of extra) {
+    if (mod.gameVersion !== null && !matchesGameVersion(mod.gameVersion, definition.version ?? 0)) {
+      mods.note(mod.id, t('模組「{名}」是給遊戲版本 {要} 做的，目前是 {有}，可能不相容。', { 名: mod.name, 要: String(mod.gameVersion), 有: String(definition.version ?? 0) }));
+    }
+  }
 
   // 沒有要改的，就不用打開原文
   const files = source && (foreign || extra.some((mod) => mod.patches.length)) ? await unpack(source) : null;

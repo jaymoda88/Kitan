@@ -14,7 +14,7 @@ import { BUILTIN_PANELS, PRESETS, compose, presetName, regionOf } from './preset
 
 export { BUILTIN_PANELS };
 
-export const BUILTIN_ACTIONS = ['saves', 'settings', 'back', 'forward', 'fullscreen', 'mute', 'continue', 'restart'];
+export const BUILTIN_ACTIONS = ['saves', 'settings', 'back', 'forward', 'fullscreen', 'mute', 'continue', 'restart', 'auto', 'skip'];
 
 /** 內建的視窗。寫一段同名的段落，或 game.js 的 dialogs，就能換掉。 */
 export const BUILTIN_DIALOGS = ['saves', 'settings'];

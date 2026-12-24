@@ -2,6 +2,8 @@
 
 以文字為主的 HTML 遊戲引擎。內建場景動畫、數值、主角立繪，畫面怎麼排由你決定。
 
+> **線上演示與免安裝 Playground（支援繁中／簡中／English／日本語／한국어）**：<https://jaymoda88.github.io/Mise/>
+
 - 劇本用 `.mise` 純文字寫，先編譯成 JavaScript 再執行。只有一個 `.mise` 也能玩，變數不用先宣告。
 - 按鈕、輸入框、計時、自己做的元件都寫在劇本裡，不用 JavaScript。
 - 立繪由圖層組成，可以做差分、染色、遮罩、逐格動畫、眨眼。
@@ -75,7 +77,8 @@ node tools/cli.js dev ../我的遊戲
 | `mise check` | 檢查斷掉的連結、打錯的變數、缺少的素材、`game.js` 和資料表的錯，指出檔名和行號，再自動亂走劇情找錯。[會抓什麼](docs/game.md#mise-check-會抓什麼) |
 | `mise layout 側欄` | 把那種畫面複製成自己的檔案，之後隨便改 |
 | `mise lang en` | 把要翻的字整理成 `lang/en.csv`，填好就多一種語言。再跑一次會補上新句子 |
-| `mise build` | 打包到 `dist/`。素材在 12 MB 以內會做成單一 HTML，超過就分開放 |
+| `mise build` | 打包到 `dist/`。素材在 12 MB 以內會做成單一 HTML，超過就分開放；加 `--itch` 產出可直接上傳 itch.io 的 `.zip` |
+| `mise mod` | `mise mod check <模組> [遊戲]` 檢查模組並乾跑 `[修補]`；`mise mod pack <資料夾>` 壓成 `.zip` |
 
 沒有全域安裝時，把 `mise` 換成 `node tools/cli.js`。
 
@@ -125,13 +128,14 @@ node tools/cli.js dev ../我的遊戲
 ## 文件
 
 - [劇本語法](docs/story.md)
-- [常見的做法](docs/recipes.md)：原地更新的商店、看得到倒數的選擇、看之前的文字
+- [常見的做法](docs/recipes.md)：原地更新的商店、看得到倒數的選擇、看之前的文字、CG 畫廊與結局收集
 - [版面與樣式](docs/layout.md)
 - [game.js：數值、立繪、NPC、場景、面板](docs/game.md)
 - [API：寫面板和外掛時用的](docs/api.md)
 - [外掛、模組與第三方套件](docs/plugins.md)
 - [跟 SugarCube 差在哪](docs/sugarcube.md)
 - [路線圖](docs/roadmap.md)
+- [VS Code 擴充](editors/vscode/README.md)（`.mise` 語法高亮、段落大綱、跳轉與存檔檢查）；[線上五語系 Showcase 與 Playground](https://jaymoda88.github.io/Mise/)（本機 `npm run showcase:build` 產出 `showcase/dist/index.html`）
 
 ## 測試
 

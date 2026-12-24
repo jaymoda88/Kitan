@@ -306,7 +306,15 @@ function wire(root, scope, E, S, run) {
       press(node, () => run.saves.continue().catch((error) => E.fault(error, 'data-action="continue"')));
       hasSaves({ E, on: (name, listener) => scope.on(name, listener), signal: scope.signal }, run.saves, (yes) => able(node, yes));
     } else if (id === 'restart') press(node, twice(node, E.t('確定重新開始'), run.restart));
-    else if (typeof run[id === 'saves' ? 'openSaves' : id] === 'function') press(node, run[id === 'saves' ? 'openSaves' : id]);
+    else if (id === 'auto' && run.auto) {
+      if (!node.textContent.trim() && !node.children.length) node.textContent = E.t('自動播放');
+      press(node, () => run.auto.toggleAuto());
+      scope.effect(() => node.setAttribute('aria-pressed', String(run.auto.mode === 'auto')));
+    } else if (id === 'skip' && run.auto) {
+      if (!node.textContent.trim() && !node.children.length) node.textContent = E.t('快轉已讀');
+      press(node, () => run.auto.toggleSkip());
+      scope.effect(() => node.setAttribute('aria-pressed', String(run.auto.mode === 'skip')));
+    } else if (typeof run[id === 'saves' ? 'openSaves' : id] === 'function') press(node, run[id === 'saves' ? 'openSaves' : id]);
     else if (E.actions.has(id)) {
       press(node, () => E.choose(`action:${id}`));
       const empty = !node.textContent.trim() && !node.children.length;

@@ -1,0 +1,184 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Mise",
+  "scopeName": "source.mise",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#passage"
+    },
+    {
+      "include": "#patch-marker"
+    },
+    {
+      "include": "#directive"
+    },
+    {
+      "include": "#choice"
+    },
+    {
+      "include": "#speaker"
+    },
+    {
+      "include": "#links"
+    },
+    {
+      "include": "#inline"
+    },
+    {
+      "include": "#variables"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.mise",
+          "match": "^\\s*//.*$"
+        },
+        {
+          "name": "comment.block.mise",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "passage": {
+      "match": "^(::)\\s+([^\\[\\r\\n]+?)(?:\\s*(\\[[^\\r\\n\\]]+\\]))?\\s*$",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.heading.mise"
+        },
+        "2": {
+          "name": "entity.name.section.passage.mise"
+        },
+        "3": {
+          "name": "entity.other.attribute-name.tag.mise"
+        }
+      }
+    },
+    "patch-marker": {
+      "match": "^(===)\\s+(找全部|找|換成|前面加|後面加|最前面|最後面|find all|find|replace|before|after|top|bottom)\\b.*$",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.mise"
+        },
+        "2": {
+          "name": "keyword.control.patch.mise"
+        }
+      }
+    },
+    "directive": {
+      "patterns": [
+        {
+          "match": "^\\s*(@(?:/?[\\w\\p{L}]+))\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.mise"
+            }
+          }
+        },
+        {
+          "match": "->\\s*(@(?:back|return)|[^\\s\\]]+)",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.target.mise"
+            }
+          }
+        }
+      ]
+    },
+    "choice": {
+      "match": "^\\s*([+*])\\s+(.+?)(?:\\s*(->)\\s*([^\\r\\n]+))?$",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.list.choice.mise"
+        },
+        "2": {
+          "name": "string.unquoted.choice.mise"
+        },
+        "3": {
+          "name": "keyword.operator.arrow.mise"
+        },
+        "4": {
+          "name": "entity.name.function.target.mise"
+        }
+      }
+    },
+    "speaker": {
+      "match": "^\\s*(\\[)([^\\]\\s]+)(?:\\s+([^\\]]+))?(\\])",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.bracket.mise"
+        },
+        "2": {
+          "name": "entity.name.type.speaker.mise"
+        },
+        "3": {
+          "name": "constant.language.mood.mise"
+        },
+        "4": {
+          "name": "punctuation.definition.bracket.mise"
+        }
+      }
+    },
+    "links": {
+      "match": "(\\[\\[)([^\\]|>]+?)(?:(->|\\||<-|\\?\\?)([^\\]]+))?(\\]\\])",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.link.mise"
+        },
+        "2": {
+          "name": "string.other.link.mise"
+        },
+        "3": {
+          "name": "keyword.operator.link.mise"
+        },
+        "4": {
+          "name": "entity.name.function.target.mise"
+        },
+        "5": {
+          "name": "punctuation.definition.link.mise"
+        }
+      }
+    },
+    "inline": {
+      "patterns": [
+        {
+          "match": "(\\{)(/?(?:if|elseif|else|for|reveal|slot|fx|live|mise|html|#|\\+|input|check|radio|select|cycle|number|range|textarea)\\b[^}]*)(\\})",
+          "captures": {
+            "1": {
+              "name": "punctuation.section.embedded.mise"
+            },
+            "2": {
+              "name": "keyword.other.inline.mise"
+            },
+            "3": {
+              "name": "punctuation.section.embedded.mise"
+            }
+          }
+        },
+        {
+          "match": "(\\{)([$_][\\w\\p{L}.\\[\\]'\"]+)(\\})",
+          "captures": {
+            "1": {
+              "name": "punctuation.section.embedded.mise"
+            },
+            "2": {
+              "name": "variable.other.mise"
+            },
+            "3": {
+              "name": "punctuation.section.embedded.mise"
+            }
+          }
+        }
+      ]
+    },
+    "variables": {
+      "match": "([$_][\\w\\p{L}]+)",
+      "name": "variable.other.mise"
+    }
+  }
+}

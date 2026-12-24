@@ -1,5 +1,6 @@
 import { actorPanel } from './actor.js';
 import { apiFactory } from './api.js';
+import { autoSystem } from './auto.js';
 import { answerMotion } from './calm.js';
 import { audioSystem } from './audio.js';
 import { devPanel } from './dev.js';
@@ -95,7 +96,8 @@ export function mountApp(root, { E, saves, mods, restart, reload, images = new I
   E.mounts.set('@log', (el, own) => pastLog(el, own));
   E.mounts.set('@mods', (el, own) => modsList(el, own, { mods, reload }));
 
-  const stage = layoutSystem(app, makeApi(), { settings: open.settings, openSaves: open.saves, restart, saves });
+  const auto = autoSystem(app, makeApi());
+  const stage = layoutSystem(app, makeApi(), { settings: open.settings, openSaves: open.saves, restart, saves, auto });
 
   for (const def of E.panelList()) {
     const el = make('section', 'm-panel');

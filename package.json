@@ -1,9 +1,16 @@
 {
   "name": "mise-engine",
-  "version": "0.0.10",
+  "version": "0.1.0",
   "description": "文字為主、舞台常駐的 HTML 遊戲引擎",
   "type": "module",
+  "license": "MIT",
   "private": true,
+  "files": [
+    "src/",
+    "tools/",
+    "README.md",
+    "docs/"
+  ],
   "bin": {
     "mise": "tools/cli.js"
   },
@@ -24,7 +31,8 @@
     "parity": "node tools/parity.js",
     "demo": "node tools/cli.js dev examples/dive",
     "demo:build": "node tools/cli.js build examples/dive",
-    "demo:check": "node tools/cli.js check examples/dive"
+    "demo:check": "node tools/cli.js check examples/dive",
+    "showcase:build": "node tools/showcase.js"
   },
   "engines": {
     "node": ">=20"

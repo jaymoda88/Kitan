@@ -654,4 +654,37 @@
     same([asked, text(top().querySelector('.m-source .is-here'))], [['/source/a.mise'], `第 ${line} 行`]);
     await press('關閉', top());
   }, { dev: true });
+
+  // ---- 33. 自動播放與快轉已讀 ----
+
+  check('33 自動播放與快轉已讀：遇到分支或未讀段落會停下來', async () => {
+    localStorage.removeItem('mise:read:mise-ui-checks');
+    await fresh();
+    await pick('橫的');
+    await go('自動起點');
+    const frame = $('.m-app').shadowRoot;
+    const autoBtn = frame.querySelector('[data-action="auto"]');
+    const skipBtn = frame.querySelector('[data-action="skip"]');
+    same([text(autoBtn), text(skipBtn), autoBtn.getAttribute('aria-pressed')], ['自動播放', '快轉已讀', 'false']);
+
+    // 第一次沒讀過，按快轉不會跳走
+    skipBtn.click();
+    await wait(200);
+    same([S()._passage, skipBtn.getAttribute('aria-pressed')], ['自動起點', 'false'], '未讀不快轉：');
+
+    // 自動播放：走完 自動起點 -> 自動中段 -> 自動終點，在兩選項分支自動停下
+    autoBtn.click();
+    await wait(120);
+    same(autoBtn.getAttribute('aria-pressed'), 'true');
+    const deadline = Date.now() + 4500;
+    while (S()._passage !== '自動終點' && Date.now() < deadline) await wait(120);
+    await wait(120);
+    same([S()._passage, autoBtn.getAttribute('aria-pressed')], ['自動終點', 'false'], '遇到分支要停下：');
+
+    // 回到自動起點（現在三段都讀過了），快轉應一口氣跳到自動終點並停在分支
+    await go('自動起點');
+    skipBtn.click();
+    await wait(450);
+    same([S()._passage, skipBtn.getAttribute('aria-pressed')], ['自動終點', 'false'], '快轉停在分支：');
+  });
 }

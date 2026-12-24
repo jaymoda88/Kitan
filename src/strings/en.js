@@ -8,6 +8,8 @@ export const en = {
   關閉: 'Close',
   重新開始: 'Restart',
   確定重新開始: 'Yes, restart',
+  自動播放: 'Auto',
+  快轉已讀: 'Skip',
 
   // 存檔視窗
   手動存檔: 'Manual saves',
@@ -86,6 +88,7 @@ export const en = {
   '「{名}」打不開：壓縮檔壞了，或是有加密。': 'Can’t open “{名}”. The archive is damaged or encrypted.',
   '這是 SugarCube ModLoader 的模組，格式不一樣，裝不進來。': 'This is a SugarCube ModLoader mod. The format is different, so it can’t be installed here.',
   '要先裝「{別的}」。': 'It needs “{別的}” installed first.',
+  '模組「{名}」是給遊戲版本 {要} 做的，目前是 {有}，可能不相容。': 'Mod “{名}” targets game version {要}, but this game is {有}. It may not be compatible.',
   '先後順序互相矛盾，照清單的順序裝：{別的}': 'These mods each want to load before the other, so the list order is used: {別的}',
   '「{別的}」也換掉了整段「{段落}」，用的是這一個。': '“{別的}” also replaces the whole passage “{段落}”. This one is used.',
   '「{別的}」也換掉了{什麼}「{名}」，用的是這一個。': '“{別的}” also replaces the {什麼} “{名}”. This one is used.',

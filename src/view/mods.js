@@ -33,6 +33,25 @@ const langOf = (path) => path.split('/')[1].replace(/\.\w+$/, '');
 /** 一段文字或一個檔案的所有名字：['甲'] 或 '甲'。 */
 const listOf = (value) => [value ?? []].flat().map(String);
 
+/** 檢查模組要求的遊戲版本，例如 1、">=1"、">=1 <3"。 */
+export function matchesGameVersion(spec, current = 0) {
+  if (spec === undefined || spec === null || spec === '') return true;
+  const ver = Number(current);
+  if (!Number.isFinite(ver)) return false;
+  for (const clause of String(spec).trim().split(/\s+/)) {
+    const match = /^(>=|<=|>|<|==|=)?\s*(\d+(?:\.\d+)?)$/.exec(clause);
+    if (!match) return false;
+    const target = Number(match[2]);
+    const op = match[1] || '=';
+    if ((op === '=' || op === '==') && ver !== target) return false;
+    if (op === '>=' && !(ver >= target)) return false;
+    if (op === '<=' && !(ver <= target)) return false;
+    if (op === '>' && !(ver > target)) return false;
+    if (op === '<' && !(ver < target)) return false;
+  }
+  return true;
+}
+
 export class Mods {
   /** t 是介面文字，見 core/text.js。 */
   constructor(saves, t) {
@@ -159,13 +178,14 @@ export class Mods {
     const { t } = this;
     const found = [];
     for (const mod of (await this.all()).filter((item) => item.on)) {
-      const one = { id: mod.id, name: mod.name, after: [], before: [], needs: [], pieces: [], patches: [], parts: [], assets: {}, styles: [], langs: {} };
+      const one = { id: mod.id, name: mod.name, after: [], before: [], needs: [], gameVersion: null, pieces: [], patches: [], parts: [], assets: {}, styles: [], langs: {} };
       const define = (definition) => {
         if (typeof definition === 'function') return void one.parts.push(definition);
-        const { name, version, after, before, needs, patch, langs, story, id, lang, ...part } = definition;
+        const { name, version, after, before, needs, gameVersion, patch, langs, story, id, lang, ...part } = definition;
         one.after.push(...listOf(after));
         one.before.push(...listOf(before));
         one.needs.push(...listOf(needs));
+        if (gameVersion !== undefined && gameVersion !== null) one.gameVersion = gameVersion;
         for (const [passage, list] of Object.entries(patch ?? {})) one.patches.push({ passage, steps: stepsOf(list) });
         for (const [code, table] of Object.entries(langs ?? {})) (one.langs[code] ??= []).push(...Object.entries(table));
         if (typeof story === 'string') add(one, readStory(story, mod.name));
@@ -182,8 +202,8 @@ export class Mods {
           else if (kind === 'words') (one.langs[langOf(path)] ??= []).push(...readWords(path, data));
           else if (kind === 'style') one.styles.push({ path, css: data });
           else if (kind === 'meta') {
-            const { after, before, needs } = JSON.parse(data);
-            define({ after, before, needs });
+            const { after, before, needs, gameVersion } = JSON.parse(data);
+            define({ after, before, needs, gameVersion });
           } else new Function('Mise', data)({ ...api, mod: define });
         }
         found.push(one);

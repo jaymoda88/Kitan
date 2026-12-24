@@ -1,0 +1,47 @@
+{
+  "name": "mise-vscode",
+  "displayName": "Mise Script",
+  "description": "Syntax highlighting, passage outline, go-to-definition, completion, and live mise check diagnostics for Mise (.mise).",
+  "version": "0.1.0",
+  "publisher": "mise-engine",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "activationEvents": [
+    "onLanguage:mise"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "mise",
+        "aliases": [
+          "Mise",
+          "mise"
+        ],
+        "extensions": [
+          ".mise"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "mise",
+        "scopeName": "source.mise",
+        "path": "./syntaxes/mise.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "mise.check",
+        "title": "Mise: Check Project"
+      }
+    ]
+  }
+}
