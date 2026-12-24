@@ -21,7 +21,7 @@ import SpotlightCard from './kit/SpotlightCard/SpotlightCard.jsx';
 import { INTERACTIVE_BY_LANG, PLAYGROUND_TEMPLATES_BY_LANG, STAGE_ASSETS } from './templates.js';
 
 const LANG_STORAGE_KEY = 'kitan:showcase:lang';
-const REPO_URL = 'https://github.com/jaymoda88/Mise';
+const REPO_URL = 'https://github.com/jaymoda88/Kitan';
 const ENGINE_PACKS = {
   'zh-Hant': {},
   en: packEn,
@@ -285,7 +285,7 @@ export default function App() {
 
             <div className="sc-metrics">
               <div className="sc-metric">
-                <div className="sc-metric-num"><Counter value={491} fontSize={narrow ? 24 : 32} textColor="#f3efe6" fontWeight={600} /></div>
+                <div className="sc-metric-num"><Counter value={511} fontSize={narrow ? 24 : 32} textColor="#f3efe6" fontWeight={600} /></div>
                 <div className="sc-metric-label">{copy.hero.metrics[0]}</div>
               </div>
               <div className="sc-metric">

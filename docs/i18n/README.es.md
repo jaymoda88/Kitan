@@ -4,7 +4,7 @@
 
 Un motor de juegos HTML centrado en el texto, con animaciones de escena integradas, reglas de estadísticas, retratos por capas y diseño totalmente personalizable.
 
-> **Vitrina UI/UX en 5 idiomas y Playground sin instalación**: <https://jaymoda88.github.io/Mise/?lang=en>
+> **Vitrina UI/UX en 5 idiomas y Playground sin instalación**: <https://jaymoda88.github.io/Kitan/?lang=en>
 
 - Los guiones se escriben en archivos de texto `.kitan` y se compilan a JavaScript antes de ejecutarse. Basta un único `.kitan` para jugar, sin declarar variables previamente.
 - Botones, campos de texto, temporizadores y componentes propios viven en el guion, sin necesidad de JavaScript.
@@ -114,7 +114,7 @@ mi-juego/
 - [Plugins, mods y librerías externas](../plugins.md)
 - [Kitan frente a SugarCube 2](../sugarcube.md)
 - [Hoja de ruta](../roadmap.md)
-- [Extensión de VS Code](../../editors/vscode/README.md); [Showcase y Playground en línea](https://jaymoda88.github.io/Mise/?lang=en)
+- [Extensión de VS Code](../../editors/vscode/README.md); [Showcase y Playground en línea](https://jaymoda88.github.io/Kitan/?lang=en)
 
 ## Pruebas
 

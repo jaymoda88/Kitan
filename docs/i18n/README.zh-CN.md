@@ -4,7 +4,7 @@
 
 以文字为主的 HTML 游戏引擎。内置场景动画、数值、主角立绘，画面怎么排由你决定。
 
-> **在线五语系 UI/UX 演示与免安装 Playground**：<https://jaymoda88.github.io/Mise/?lang=zh-Hans>
+> **在线五语系 UI/UX 演示与免安装 Playground**：<https://jaymoda88.github.io/Kitan/?lang=zh-Hans>
 
 - 剧本用 `.kitan` 纯文本编写，打包时先编译成 JavaScript 再执行。只有一个 `.kitan` 也能玩，变量无需预先声明。
 - 按钮、输入框、计时器、自定义组件都写在剧本里，无需手写 JavaScript。
@@ -136,7 +136,7 @@ my-game/
 - [插件、模组与第三方库](../plugins.md)
 - [与 SugarCube 对比](../sugarcube.md)
 - [开发路线图](../roadmap.md)
-- [VS Code 扩展](../../editors/vscode/README.md)（`.kitan` 语法高亮、大纲、跳转定义与保存自动检查）；[在线五语系 Showcase 与 Playground](https://jaymoda88.github.io/Mise/?lang=zh-Hans)
+- [VS Code 扩展](../../editors/vscode/README.md)（`.kitan` 语法高亮、大纲、跳转定义与保存自动检查）；[在线五语系 Showcase 与 Playground](https://jaymoda88.github.io/Kitan/?lang=zh-Hans)
 
 ## 测试
 

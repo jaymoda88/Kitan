@@ -4,7 +4,7 @@
 
 Eine textbasierte HTML-Game-Engine mit integrierten Szenenanimationen, Statusregeln, mehrschichtigen Charakterporträts und frei gestaltbarem Layout.
 
-> **5-sprachiges UI/UX-Showcase & Installationsfreier Online-Playground**: <https://jaymoda88.github.io/Mise/?lang=en>
+> **5-sprachiges UI/UX-Showcase & Installationsfreier Online-Playground**: <https://jaymoda88.github.io/Kitan/?lang=en>
 
 - Skripte werden in Klartext-`.kitan`-Dateien geschrieben und beim Build in JavaScript vorkompiliert. Eine einzige `.kitan`-Datei genügt; Variablen müssen nicht vorab deklariert werden.
 - Schaltflächen, Eingabefelder, Timer und eigene Komponenten stehen direkt im Skript – ganz ohne JavaScript.
@@ -114,7 +114,7 @@ mein-spiel/
 - [Plugins, Mods & Drittanbieter-Bibliotheken](../plugins.md)
 - [Kitan vs. SugarCube 2](../sugarcube.md)
 - [Roadmap](../roadmap.md)
-- [VS-Code-Erweiterung](../../editors/vscode/README.md); [Online-Showcase & Playground](https://jaymoda88.github.io/Mise/?lang=en)
+- [VS-Code-Erweiterung](../../editors/vscode/README.md); [Online-Showcase & Playground](https://jaymoda88.github.io/Kitan/?lang=en)
 
 ## Tests
 

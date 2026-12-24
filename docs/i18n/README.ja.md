@@ -4,7 +4,7 @@
 
 テキスト中心の HTML ゲームエンジン。シーンアニメーション、パラメータ管理、立ち絵、自由なレイアウト設計を標準で備えています。
 
-> **5言語対応 UI/UX ショーケース & インストール不要 Playground**：<https://jaymoda88.github.io/Mise/?lang=ja>
+> **5言語対応 UI/UX ショーケース & インストール不要 Playground**：<https://jaymoda88.github.io/Kitan/?lang=ja>
 
 - スクリプトはプレーンテキストの `.kitan` で記述し、ビルド時に JavaScript へ事前コンパイルされます。`.kitan` ファイル 1 つだけでも動作し、変数の事前宣言は不要です。
 - ボタン、入力欄、タイマー、カスタムコンポーネントをスクリプト内に直接記述できます（JS 不要）。
@@ -114,7 +114,7 @@ my-game/
 - [プラグイン・MOD・外部ライブラリ連携](../plugins.md)
 - [SugarCube 2 との比較](../sugarcube.md)
 - [ロードマップ](../roadmap.md)
-- [VS Code 拡張](../../editors/vscode/README.md)（シンタックスハイライト、アウトライン、定義ジャンプ、保存時チェック）；[オンライン 5言語 Showcase & Playground](https://jaymoda88.github.io/Mise/?lang=ja)
+- [VS Code 拡張](../../editors/vscode/README.md)（シンタックスハイライト、アウトライン、定義ジャンプ、保存時チェック）；[オンライン 5言語 Showcase & Playground](https://jaymoda88.github.io/Kitan/?lang=ja)
 
 ## テスト
 

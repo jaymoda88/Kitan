@@ -83,7 +83,7 @@ export const SHOWCASE_COPY = {
     },
     hud: {
       title: 'React 套件 × Kitan 雙向狀態同步',
-      desc: '面板常駐不隨翻頁重建。左邊是從本地「React 套件」直接接入的液體儀表與訊號球，右邊是真實運作的 Kitan Engine；按下 Undo，所有元件會同步回退。',
+      desc: '面板常駐不隨翻頁重建。左邊是基於 React Bits 元件打造的液體儀表與訊號球，右邊是真實運作的 Kitan Engine；按下 Undo，所有元件會同步回退。',
       panelEyebrow: 'REACT TELEMETRY PANEL',
       runtimeEyebrow: 'KITAN ENGINE RUNTIME',
       lowPowerWarn: '低電量警告',
@@ -122,7 +122,7 @@ export const SHOWCASE_COPY = {
     },
     footer: {
       left: 'Kitan Engine v0.1.0 — 本頁由 esbuild 打包為離線單檔 HTML，內建真實 Kitan 編譯器與執行期',
-      right: 'React 19 + 自有動畫元件庫',
+      right: 'React 19 + React Bits 動畫元件',
       githubLabel: 'GitHub 倉庫',
     },
   },
@@ -213,7 +213,7 @@ export const SHOWCASE_COPY = {
     },
     footer: {
       left: 'Kitan Engine v0.1.0 — Bundled offline with esbuild, running the real Kitan compiler & runtime',
-      right: 'React 19 + Custom UI Components',
+      right: 'React 19 + React Bits UI Components',
       githubLabel: 'GitHub Repository',
     },
   },
@@ -304,7 +304,7 @@ export const SHOWCASE_COPY = {
     },
     footer: {
       left: 'Kitan Engine v0.1.0 — 本页由 esbuild 打包为离线单文件 HTML，内置真实 Kitan 编译器与运行时',
-      right: 'React 19 + 自有动画组件库',
+      right: 'React 19 + React Bits 动画组件',
       githubLabel: 'GitHub 仓库',
     },
   },
@@ -395,7 +395,7 @@ export const SHOWCASE_COPY = {
     },
     footer: {
       left: 'Kitan Engine v0.1.0 — esbuild による完全オフライン HTML（実コンパイラ＆ランタイム内蔵）',
-      right: 'React 19 + カスタム UI コンポーネント',
+      right: 'React 19 + React Bits コンポーネント',
       githubLabel: 'GitHub リポジトリ',
     },
   },
@@ -486,7 +486,7 @@ export const SHOWCASE_COPY = {
     },
     footer: {
       left: 'Kitan Engine v0.1.0 — esbuild로 번들링된 완전 오프라인 단일 HTML (실제 Kitan 컴파일러·런타임 내장)',
-      right: 'React 19 + 커스텀 애니메이션 컴포넌트',
+      right: 'React 19 + React Bits 컴포넌트',
       githubLabel: 'GitHub 저장소',
     },
   },

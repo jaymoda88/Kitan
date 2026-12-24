@@ -4,7 +4,7 @@
 
 텍스트 중심의 HTML 게임 엔진. 배경 애니메이션, 스탯 규칙, 다층 스탠딩 일러스트, 자유로운 레이아웃 구성을 기본 제공합니다.
 
-> **5개 국어 UI/UX 쇼케이스 & 설치 없는 Playground**: <https://jaymoda88.github.io/Mise/?lang=ko>
+> **5개 국어 UI/UX 쇼케이스 & 설치 없는 Playground**: <https://jaymoda88.github.io/Kitan/?lang=ko>
 
 - 대본은 일반 텍스트 `.kitan` 파일로 작성하며 빌드 시 JavaScript로 사전 컴파일됩니다. `.kitan` 파일 하나만으로도 실행되며 변수 사전 선언이 필요 없습니다.
 - 버튼, 입력창, 타이머, 커스텀 컴포넌트를 JS 없이 대본 안에서 바로 작성합니다.
@@ -114,7 +114,7 @@ my-game/
 - [플러그인·모드·외부 라이브러리](../plugins.md)
 - [SugarCube 2와의 차이점](../sugarcube.md)
 - [로드맵](../roadmap.md)
-- [VS Code 확장](../../editors/vscode/README.md) (문법 강조, 개요, 정의 이동, 저장 시 검사); [온라인 5개 국어 Showcase & Playground](https://jaymoda88.github.io/Mise/?lang=ko)
+- [VS Code 확장](../../editors/vscode/README.md) (문법 강조, 개요, 정의 이동, 저장 시 검사); [온라인 5개 국어 Showcase & Playground](https://jaymoda88.github.io/Kitan/?lang=ko)
 
 ## 테스트
 

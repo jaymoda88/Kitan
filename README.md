@@ -4,7 +4,7 @@
 
 A text-first HTML game engine with built-in scene animations, stat rules, layered character portraits, and a fully customizable layout.
 
-> **Live 5-Language UI/UX Showcase & Zero-Setup Playground**: <https://jaymoda88.github.io/Mise/?lang=en>
+> **Live 5-Language UI/UX Showcase & Zero-Setup Playground**: <https://jaymoda88.github.io/Kitan/?lang=en>
 
 - Scripts are authored in plain-text `.kitan` files and compiled into JavaScript at build time. A single `.kitan` file is enough to play, with no variable pre-declaration required.
 - Buttons, inputs, timers, and custom components live right in your script—no JavaScript needed.
@@ -141,7 +141,7 @@ Visit <http://localhost:4173/map> for the passage graph highlighting unreachable
 - [Kitan vs. SugarCube 2](docs/sugarcube.md)
 - [Roadmap (0.0.2 → 0.1.0)](docs/roadmap.md)
 - [VS Code Extension](editors/vscode/README.md) (`.kitan` syntax highlighting, passage outline, go-to-definition, and `kitan check` diagnostics)
-- [Live 5-Language UI/UX Showcase & Playground](https://jaymoda88.github.io/Mise/?lang=en) (build locally with `npm run showcase:build` → `showcase/dist/index.html`)
+- [Live 5-Language UI/UX Showcase & Playground](https://jaymoda88.github.io/Kitan/?lang=en) (build locally with `npm run showcase:build` → `showcase/dist/index.html`)
 
 ## Testing
 
